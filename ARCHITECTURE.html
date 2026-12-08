@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>LeanRein アーキテクチャ設計書 v0.9.5（純Goモノリシック・マルチLLM統制ハーネス）</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f8fafc; --bg-dark: #0b1120;
+      --surface-light: #ffffff; --surface-dark: #111827;
+      --surface-alt-light: #f1f5f9; --surface-alt-dark: #1e293b;
+      --border-light: #e2e8f0; --border-dark: #273549;
+      --text-light: #0f172a; --text-dark: #e2e8f0;
+      --muted-light: #475569; --muted-dark: #94a3b8;
+      --accent-light: #2563eb; --accent-dark: #60a5fa;
+      --tier0-bg-light: #fef3c7; --tier0-bg-dark: #451a03;
+      --tier0-fg-light: #92400e; --tier0-fg-dark: #fcd34d;
+      --tier1-bg-light: #dcfce7; --tier1-bg-dark: #052e16;
+      --tier1-fg-light: #166534; --tier1-fg-dark: #86efac;
+      --tier2-bg-light: #e0e7ff; --tier2-bg-dark: #1e1b4b;
+      --tier2-fg-light: #3730a3; --tier2-fg-dark: #a5b4fc;
+      --code-bg-light: #0f172a; --code-bg-dark: #020617;
+      --scroll-track-light: #e2e8f0; --scroll-track-dark: #1e293b;
+      --scroll-thumb-light: #64748b; --scroll-thumb-dark: #64748b;
+
+      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
+      --border: var(--border-light); --text: var(--text-light); --muted: var(--muted-light);
+      --accent: var(--accent-light); --tier0-bg: var(--tier0-bg-light); --tier0-fg: var(--tier0-fg-light);
+      --tier1-bg: var(--tier1-bg-light); --tier1-fg: var(--tier1-fg-light);
+      --tier2-bg: var(--tier2-bg-light); --tier2-fg: var(--tier2-fg-light);
+      --code-bg: var(--code-bg-light); --scroll-track: var(--scroll-track-light); --scroll-thumb: var(--scroll-thumb-light);
+
+      @media (prefers-color-scheme: dark) {
+        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
+        --border: var(--border-dark); --text: var(--text-dark); --muted: var(--muted-dark);
+        --accent: var(--accent-dark); --tier0-bg: var(--tier0-bg-dark); --tier0-fg: var(--tier0-fg-dark);
+        --tier1-bg: var(--tier1-bg-dark); --tier1-fg: var(--tier1-fg-dark);
+        --tier2-bg: var(--tier2-bg-dark); --tier2-fg: var(--tier2-fg-dark);
+        --code-bg: var(--code-bg-dark); --scroll-track: var(--scroll-track-dark); --scroll-thumb: var(--scroll-thumb-dark);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --tier0-bg: light-dark(var(--tier0-bg-light), var(--tier0-bg-dark));
+        --tier0-fg: light-dark(var(--tier0-fg-light), var(--tier0-fg-dark));
+        --tier1-bg: light-dark(var(--tier1-bg-light), var(--tier1-bg-dark));
+        --tier1-fg: light-dark(var(--tier1-fg-light), var(--tier1-fg-dark));
+        --tier2-bg: light-dark(var(--tier2-bg-light), var(--tier2-bg-dark));
+        --tier2-fg: light-dark(var(--tier2-fg-light), var(--tier2-fg-dark));
+        --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
+        --scroll-track: light-dark(var(--scroll-track-light), var(--scroll-track-dark));
+        --scroll-thumb: light-dark(var(--scroll-thumb-light), var(--scroll-thumb-dark));
+      }
+
+      accent-color: var(--accent);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      line-height: 1.72;
+      background: var(--bg);
+      color: var(--text);
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 295px minmax(0, 1fr);
+      max-inline-size: 1480px;
+      margin-inline: auto;
+      gap: 2rem;
+      padding: 1.5rem;
+    }
+    @media (width < 960px) {
+      .layout { grid-template-columns: minmax(0, 1fr); padding: 1rem; gap: 1.25rem; }
+    }
+
+    .sidebar {
+      position: sticky;
+      inset-block-start: 1.25rem;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      max-block-size: calc(100dvh - 2.5rem);
+      overflow-y: auto;
+    }
+    @media (width < 960px) { .sidebar { position: static; max-block-size: none; } }
+    .sidebar h2 { margin: 0 0 0.75rem; font-size: 0.84rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .toc { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.32rem; font-size: 0.85rem; }
+    .toc a { display: block; padding: 0.24rem 0.5rem; border-radius: 6px; color: var(--text); }
+    .toc a:hover { background: var(--surface-alt); color: var(--accent); text-decoration: none; }
+
+    main { display: grid; gap: 1.75rem; min-inline-size: 0; }
+    .hero, section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.85rem;
+      min-inline-size: 0;
+    }
+    .hero h1 { margin: 0 0 0.75rem; font-size: clamp(1.5rem, 2.5vw, 2.1rem); line-height: 1.25; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 1rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.76rem; font-weight: 600;
+      padding: 0.22rem 0.65rem; border-radius: 999px; background: var(--surface-alt);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .badge.tier0 { background: var(--tier0-bg); color: var(--tier0-fg); border-color: transparent; }
+    .badge.tier1 { background: var(--tier1-bg); color: var(--tier1-fg); border-color: transparent; }
+    .badge.tier2 { background: var(--tier2-bg); color: var(--tier2-fg); border-color: transparent; }
+
+    section.card h2 { margin: 0 0 1rem; font-size: 1.34rem; padding-block-end: 0.5rem; border-block-end: 1px solid var(--border); }
+    section.card h3 { margin: 1.5rem 0 0.75rem; font-size: 1.06rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+    .subcard { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.15rem; }
+    .subcard h4 { margin: 0 0 0.45rem; font-size: 0.97rem; }
+    .subcard p, .subcard ul { margin: 0; font-size: 0.89rem; color: var(--muted); }
+    .subcard ul { padding-inline-start: 1.2rem; }
+
+    .table-wrapper {
+      overflow: auto; max-inline-size: 100%; max-block-size: min(560px, 75vh);
+      container-type: inline-size; border: 1px solid var(--border); border-radius: 10px; margin-block: 1rem;
+    }
+    .table-wrapper:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+    caption { text-align: start; font-weight: 600; padding: 0.65rem 0.9rem; background: var(--surface-alt); border-block-end: 1px solid var(--border); }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
+    thead th { background: var(--surface-alt); text-align: start; padding: 0.65rem 0.8rem; border-block-end: 1px solid var(--border); white-space: nowrap; }
+    tbody th, tbody td { padding: 0.65rem 0.8rem; border-block-end: 1px solid var(--border); vertical-align: top; background: var(--surface); }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; font-weight: 700; border-inline-end: 1px solid var(--border); }
+    tr.highlight th, tr.highlight td { background: var(--surface-alt); }
+
+    @container (width < 640px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr { margin-block-end: 0.9rem; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+      tbody th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--surface-alt); border-inline-end: none; }
+      tbody td:last-child { border-block-end: none; }
+      tbody td::before { content: attr(data-label) ": "; font-weight: 700; color: var(--muted); display: inline-block; margin-inline-end: 0.35rem; }
+    }
+
+    pre {
+      background: var(--code-bg); color: #e2e8f0; color-scheme: dark; padding: 1.1rem 1.25rem;
+      border-radius: 10px; overflow-x: auto; font-size: 0.82rem; line-height: 1.55; border: 1px solid #1e293b; margin-block: 0.9rem;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88em; }
+    :not(pre) > code { background: var(--surface-alt); border: 1px solid var(--border); padding: 0.1rem 0.38rem; border-radius: 5px; }
+    .callout { border-inline-start: 4px solid var(--accent); background: var(--surface-alt); padding: 0.9rem 1.1rem; border-radius: 0 8px 8px 0; margin-block: 1rem; font-size: 0.9rem; }
+    footer { text-align: center; color: var(--muted); font-size: 0.84rem; padding-block: 1rem 2rem; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <nav class="sidebar" aria-label="目次">
+      <h2>LeanRein v0.9.5 (JA)</h2>
+      <p style="margin:0 0 0.75rem;font-size:0.8rem;">
+        🏠 <a href="README.ja.md">README</a> ｜ 🌐 <a href="ARCHITECTURE.en.html"><strong>English HTML</strong></a> ｜ <a href="ARCHITECTURE.md">JA MD</a> ｜ <a href="ARCHITECTURE.en.md">EN MD</a>
+      </p>
+      <ol class="toc">
+        <li><a href="#sec-1">1. 戦略的位置づけ・2大解放・5階層</a></li>
+        <li><a href="#sec-2">2. v1凍結の5大コア契約</a></li>
+        <li><a href="#sec-3">3. 全体構成と中核Goモジュール</a></li>
+        <li><a href="#sec-4">4. 配車保証範囲 &amp; OS/プロキシ隔離</a></li>
+        <li><a href="#sec-5">5. JSON SSOT &amp; SQLite DDL構成</a></li>
+        <li><a href="#sec-6">6. 公開API v1・プラン枠・Step巻戻し</a></li>
+        <li><a href="#sec-7">7. 3サーフェス &amp; Tier E成立条件</a></li>
+        <li><a href="#sec-8">8. Lean 4 全23定理 &amp; Gates 0–5</a></li>
+        <li><a href="#sec-9">9. Go プロジェクト構成</a></li>
+        <li><a href="#sec-10">10. 実装順序とv1出荷合格基準</a></li>
+        <li><a href="#sec-11">11. 3プロトコル直実装・承認疲れ解消</a></li>
+        <li><a href="#sec-12">12. 公認ACP・盲検査読・5資産公開</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <header class="hero">
+        <div class="meta-row">
+          <span class="badge">LeanRein v0.9.5 (Initial-Verified Freeze)</span>
+          <span class="badge">2026-12-08</span>
+          <span class="badge tier1">Lean 4.36.0: 23 Theorems (0 sorry)</span>
+          <span class="badge tier0">SQLite Kernel: 51+2 Tables / 48 Triggers</span>
+          <span class="badge tier2"><a href="ARCHITECTURE.en.html" style="color:inherit;">Switch to English →</a></span>
+        </div>
+        <h1>LeanRein アーキテクチャ設計書（純Goモノリシック・マルチLLM統制ハーネス）</h1>
+        <p style="margin:0;color:var(--muted);">
+          <em>Deterministic First, Prose Last</em> に基づき、インライン設定JSONとSQLite DDLを機械検証済みSSOT（<a href="spec/LeanRein.lean"><code>spec/LeanRein.lean</code></a>・<a href="db/schema.sql"><code>db/schema.sql</code></a>・<a href="config/default.leanrein.json"><code>config/default.leanrein.json</code></a>）へ完全分離した初期検証済み v0.9.5 仕様。<strong>① 資格情報ゼロ端末から全資産を統御する WebAuthn 1回限りチャレンジ生体ハブ</strong>、および <strong>② 既存IDEのモデル制約を SQLite 統制下で突破する双方向マルチLLM MCPブローカー（<code>leanrein mcp-serve --project</code>）</strong>を提供する。
+        </p>
+      </header>
+
+      <section class="card" id="sec-1">
+        <h2>1. 背景・戦略的位置づけ・ユーザー階層とリリースゲート方針</h2>
+        <div class="callout">
+          <strong>2大解放ユースケース：</strong><strong>解放①「資格情報ゼロ端末 → 単一主権ハブ」</strong>（APIキーはハブ一括保管・端末は自身の署名鍵のみ保持；1回限り <code>approval_challenges</code> に対する WebAuthn UV検証/端末秘密鍵署名を直接検証できる端末のみ <code>hardware_biometric</code> 高リスク単体承認を許し、ベンダークラウド経由ウェアラブル［Muse Charm等］は直接署名API公開まで <code>session_token</code> 標準操作＋スマホ承認転送として誠実に扱う）＋ <strong>解放②「統制付き双方向マルチLLM MCPブローカー」</strong>（Antigravity 等の既存IDEから Grok・GPT・OpenRouter［200+］・自宅 <code>LeanSonic</code> 100B GPU を SQLite <code>peer_dispatch</code> トリガ・秘密パス除外・6階層予算・異種定足数の統制下で呼び出す）。
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="cap-pyramid" class="table-wrapper">
+          <table>
+            <caption id="cap-pyramid">5階層ユーザー・ピラミッド（Tier A〜E）と外部SDKゼロ3プロトコル方針</caption>
+            <thead>
+              <tr><th>階層</th><th>代表的環境（2026-12時点）</th><th><code>LeanRein</code> のルーティング・統制最適化</th></tr>
+            </thead>
+            <tbody>
+              <tr class="highlight"><th>Tier A: ヘテロ／マルチGPUクラスタ</th><td data-label="環境">大容量統合メモリ機(96-512GB)＋AIサーバ群＋複数GPU</td><td data-label="方針"><code>trusted_lan</code> マルチノード統合配車。クラウド課金ゼロ自走可。</td></tr>
+              <tr class="highlight"><th>Tier B: プロエンジニア単体完結</th><td data-label="環境">128GB級 統合メモリ機 (<code>darwin/arm64</code> / <code>windows/arm64</code>)</td><td data-label="方針">100B級MoE ＋ Decision小規模LLM を同一機に同時常駐（<code>compute_domain</code> 調停）。</td></tr>
+              <tr class="highlight"><th>Tier C: 高速ローカルワーカー主力</th><td data-label="環境">12〜32GB GPU 1枚＋Host RAM＋NVMe SSD</td><td data-label="方針">数千tps Prefill・数百tps Decode。日常処理とクラウド枠95%逼迫時の退避先。</td></tr>
+              <tr><th>Tier D: モバイル開発者ハイブリッド</th><td data-label="環境">32GBノート(9B常駐)＋Tailscale/ZeroTier＋Cloud/ACP＋スマホ</td><td data-label="方針">手元9B即応 ＋ 死活 <code>200ms</code> ブレーカによる自宅機／Cloud切替。</td></tr>
+              <tr><th>Tier E: エッジ常駐 My Own Agent</th><td data-label="環境">Cloudflare Computer (VM + DO SQLite + R2) [Phase 5]</td><td data-label="方針">DO先行耐久受付＋<code>writer_epoch</code> 副作用フェンシング（§7.2 独立検収）。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sec-2">
+        <h2>2. v1 凍結の「5大コア契約」</h2>
+        <div class="grid-2">
+          <div class="subcard">
+            <h4>契約1＆2：複合FK境界・時点Fork・DM/共有3層識別</h4>
+            <p>全接続で <code>PRAGMA foreign_keys == 1</code> 必須。3重複合FKで別案件参照を物理拒否し、分岐後の親イベント混入を遮断（<code>fork_point_in_time_isolated</code>）。共有空間削除は <code>owner/admin</code> 限定、外部GWは双方向HMAC署名。</p>
+          </div>
+          <div class="subcard">
+            <h4>契約3：Egress降格・同意撤回と連動する単一勝者Outbox</h4>
+            <p><code>external_effects</code> は単一勝者リースと2軸Egressトリガを持ち、Egress降格や発言者の <code>consent_external_ai</code> 撤回時は未送信 <code>prepared</code> 行を同一Txで自動取消＋本文NULL消去（<code>outbox_single_winner_and_revoke_cancel</code>）。</p>
+          </div>
+          <div class="subcard">
+            <h4>契約4：Gate0保護プロキシ・未精算合算6階層予算・枠退避</h4>
+            <p>全6階層で <code>spent + reserved &lt;= cap</code> を強制（<code>no_overspend</code>）。<code>plan_quota_windows</code> 80%で新規バッチ抑止・95%でチェックポイント退避（<code>quota_evacuates_before_exhaustion</code>）。</p>
+          </div>
+          <div class="subcard">
+            <h4>契約5：<code>transport×zone</code>拘束・公認ACP・抜粋墓標不可逆化</h4>
+            <p>外部通信ピアの <code>loopback</code> 偽装と <code>workspace_worktree</code> 編集をDB拒否（<code>transport_zone_sound</code>）。<code>(share_id,project_id)</code> 複合FK抜粋共有と元発言削除時の不可逆墓標スクラブを保証。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-3">
+        <h2>3. システム全体アーキテクチャと中核 Go モジュール構造</h2>
+        <p>
+          単一静的バイナリ（<code>CGO_ENABLED=0</code>、手書きGo <code>&lt;= 15,000</code>行・<code>&lt;= 30 MiB</code>）内に、<strong>① 入口・AIピア/公認ACP認証・1回限りチャレンジ生体認可層</strong>（<code>api</code> / <code>channel</code> / <code>principal</code>）、<strong>② 差し替え可能ループ・<code>step_snapshots</code> 巻戻し・不変 <code>collab_rounds</code>・自動Yank付き5資産リリース工場層</strong>（<code>run</code> / <code>session</code> / <code>topic</code> / <code>profile</code> / <code>automation</code>）、<strong>③ 外部SDKゼロ3プロトコル直実装・配車・6階層予算＋プラン枠台帳層</strong>（<code>capability</code> / <code>router</code> / <code>budget</code>）、<strong>④ Lean生成JSON設定・Gate0/Egressプロキシ・MIOU対策 <code>mcp_servers</code>・<code>wazero</code> 2秒停止・純Go SQLite（<code>modernc v1.64+</code> / <code>ncruces v0.38+ fts5.Register</code>）単一Writer層</strong>を統合する。
+        </p>
+      </section>
+
+      <section class="card" id="sec-4">
+        <h2>4. Capability 配車・1スロット保証範囲・OS×ツール×プロキシ隔離仕様</h2>
+        <p>
+          <code>probe_dial_timeout_ms (200ms)</code> と <code>prefill_ttft_timeout_ms (60s)</code> を分離し、対話ターンが割り込んだ Gate 4 ABBA 計測は自動無効化・再計測する。子プロセス（<code>bash</code> / <code>stdio MCP</code> / <code>CDP</code>）は macOS Seatbelt・Linux <code>unshare -n</code>＋Landlock（任意 <code>gVisor runsc</code>）・Windows WFP＋AppContainer＋Job Object で直接通信・DNS・資格情報を全遮断し、コア内 <strong>Egressプロキシ</strong> と <strong>Gate 0 保護 SCMプロキシ</strong> のみを経由させる。
+        </p>
+      </section>
+
+      <section class="card" id="sec-5">
+        <h2>5. 設定管理（Self-Documented JSON SSOT）＆ SQLite カーネル DDL 構成</h2>
+        <div class="callout">
+          <strong>実行可能SSOTへの完全分離：</strong>22項目の4フィールド設定JSONは <a href="spec/LeanRein/ConfigSchema.lean"><code>spec/LeanRein/ConfigSchema.lean</code></a> から <a href="config/default.leanrein.json"><code>config/default.leanrein.json</code></a> へ直接出力・ドリフト検査し、通常表51＋FTS仮想表2（<code>sqlite_master</code> 計61）・全48トリガの完全DDLは <a href="db/schema.sql"><code>db/schema.sql</code></a> に単一情報源化し <a href="tests/sqlite_adversarial_test.py"><code>tests/sqlite_adversarial_test.py</code></a> で常時逆境検証する。
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="cap-ddl" class="table-wrapper">
+          <table>
+            <caption id="cap-ddl"><code>db/schema.sql</code> ドメイン別構成（通常表51＋<code>trigram</code> FTS仮想表2・全48トリガ）</caption>
+            <thead>
+              <tr><th>ドメイン群</th><th>主なテーブル</th><th>SQLiteトリガ・複合FKで強制される中核不変条件</th></tr>
+            </thead>
+            <tbody>
+              <tr><th>0–3. 主体・案件・空間</th><td data-label="表"><code>principals</code>, <code>peer_connectors</code>, <code>projects</code>, <code>sessions</code>, <code>space_members</code></td><td data-label="不変条件"><code>transport×trust_zone</code> 拘束、公認ACP人間1人1垢拘束、最後のowner保護、外部クラウド/ACPの <code>workspace_worktree</code> 物理拒否。</td></tr>
+              <tr><th>4–5. 協業・Run・Taint</th><td data-label="表"><code>collab_chains</code>, <code>collab_rounds</code>, <code>runs</code>, <code>step_snapshots</code>, <code>review_verdicts</code></td><td data-label="不変条件"><code>spent+reserved&lt;=budget</code>、<code>collab_round_immutable</code>、自己査読/系列偽装拒否、<code>runs_taint_monotonic</code> 単調昇格。</td></tr>
+              <tr><th>6–8. FTS5・共有・Outbox</th><td data-label="表"><code>events(_fts)</code>, <code>topic_shares</code>, <code>topic_share_items(_fts)</code>, <code>external_effects</code></td><td data-label="不変条件">日本語 <code>trigram</code> FTS5、安全デタッチ、削除時 <code>[deleted_by_author]</code> 不可逆墓標、Egress降格・同意撤回時の未送信Outbox自動取消。</td></tr>
+              <tr class="highlight"><th>9–11. 検疫・生体承認・公開</th><td data-label="表"><code>mcp_servers</code>, <code>paired_devices</code>, <code>approval_challenges</code>, <code>approvals</code>, <code>release_ledgers</code>, <code>release_asset_receipts</code>, <code>release_rechecks</code></td><td data-label="不変条件"><code>stdio</code> MCP SHA必須、1回限りチャレンジ消費＋生体端末検証、外部Taint委任公開禁止、全5資産（<code>&lt;=30MiB</code>）スモーク完了強制＋再検査失敗時自動 <code>yanked</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sec-6">
+        <h2>6. 公開 API v1・透明性/プラン枠可視化・Step巻き戻し・受信MCP仕様</h2>
+        <p>
+          <strong><code>GET /api/v1/status</code></strong>（心拍、<code>continues_if_laptop_closed</code>、<code>tools_dropped[]</code>、<code>egress_denied_recent[]</code>、<code>instruction_files[]</code>、<code>model_regression_suspected</code>）、<strong><code>GET /api/v1/usage</code></strong>（6階層 <code>spent+reserved</code>＋<code>plan_quota_windows</code>）、事前費用見積り <strong><code>POST /runs?dry_estimate=true</code></strong>（<code>p50/p90</code>）、Bash変更ごと復元する <strong><code>POST /api/v1/runs/{id}/rewind</code></strong>、1回限りチャレンジ発行 <strong><code>POST /api/v1/approvals/{id}/challenge</code></strong>、双方向MCP <strong><code>POST /api/v1/mcp</code></strong>（90日後方互換保証）を提供する。
+        </p>
+      </section>
+
+      <section class="card" id="sec-7">
+        <h2>7. サーフェス設計と Tier E（Cloudflare Computer）成立条件</h2>
+        <p>
+          <strong>① 携帯音声・WebAuthn生体端末ハブ</strong>（直接署名端末は <code>hardware_biometric</code> 高リスク承認完結、クラウド中継ウェアラブルは <code>session_token</code> 標準操作＋スマホ承認転送）、<strong>② 既存IDE用 <code>leanrein mcp-serve --project</code></strong>、<strong>③ 軽量PWAワークスペース（<code>&lt;=200KB</code>）</strong>を単一API契約で提供。Tier E（DO先行耐久・<code>writer_epoch</code> フェンシング・0秒失効）は Phase 5 独立検収とする。
+        </p>
+      </section>
+
+      <section class="card" id="sec-8">
+        <h2>8. 形式検証の保証範囲（Lean 4 全23定理）＆ <code>Gates 0–5</code> 機械ゲート仕様</h2>
+        <div tabindex="0" role="region" aria-labelledby="cap-g9" class="table-wrapper">
+          <table>
+            <caption id="cap-g9"><code>spec/LeanRein.lean</code> コンパイル時検証済み23定理と実装・ゲートの対応</caption>
+            <thead>
+              <tr><th>モジュール</th><th>検証済み Lean 4 定理</th><th>保証内容</th></tr>
+            </thead>
+            <tbody>
+              <tr><th><code>ConfigSchema</code></th><td data-label="定理"><code>ceiling_monotone</code>, <code>ceiling_idempotent</code>, <code>canonical_leaf_count</code></td><td data-label="保証">Owner Ceiling 超過不能・再投影冪等・全22設定葉SSOT一致。</td></tr>
+              <tr><th><code>AgentLoop</code></th><td data-label="定理"><code>terminates</code>, <code>stall_halts_after_warning</code>, <code>hop_limit_safe_checkpoint</code></td><td data-label="保証">上限ターン停止・8 Step意味的停滞の警告後停止・ホップ/予算上限時の安全遷移。</td></tr>
+              <tr><th><code>CapabilityRouter</code></th><td data-label="定理"><code>transport_zone_sound</code>, <code>egress_no_leak</code></td><td data-label="保証">外部通信ピアのworktree隔離・2軸Egress＆全員同意なし送出遮断。</td></tr>
+              <tr><th><code>BudgetLedger</code></th><td data-label="定理"><code>no_overspend</code>, <code>parallel_unsettled_blocks_overrun</code>, <code>quota_evacuates_before_exhaustion</code></td><td data-label="保証">6階層 <code>spent+reserved&lt;=cap</code> 維持・並列予約突破遮断・枠95%自動退避。</td></tr>
+              <tr><th><code>SessionRun</code></th><td data-label="定理"><code>fork_point_in_time_isolated</code>, <code>share_same_project_and_frozen</code>, <code>tombstone_irreversible</code>, <code>outbox_single_winner_and_revoke_cancel</code></td><td data-label="保証">時点Fork隔離・同一案件凍結抜粋・墓標不可逆・Outbox単一勝者と失効取消。</td></tr>
+              <tr class="highlight"><th><code>ApprovalAcl</code> &amp; <code>HashEdit</code></th><td data-label="定理"><code>taint_monotonic</code>, <code>write_local_no_approval_fatigue</code>, <code>high_risk_requires_fresh_biometric_challenge</code>, <code>delegated_policy_blocks_external_taint_release</code>, <code>cross_family_quorum_sound</code>, <code>release_requires_five_smoke_and_auto_yanks</code>, <code>atomic_preserve_on_mismatch</code>, <code>rewind_restores_exact_tree</code></td><td data-label="保証">Taint単調昇格・worktree承認疲れゼロ(1500&lt;2500)・高リスク生体1回チャレンジ必須・外部Taint委任公開禁止・異種系列定足数・5資産検収＆自動Yank・HashEdit原子保護とStep巻戻し復元。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sec-9">
+        <h2>9. Go プロジェクト構成</h2>
+<pre><code>leanrein/
+├── cmd/leanrein/main.go         # serve / mcp-serve / devices / status / usage / prompt-size / egress / rewind / chat / run / approve
+├── internal/                    # 手書きGo &lt;= 15,000行 (config, principal, api, session, topic, run, artifact, capability, router, budget, profile, channel, connector, plugin, automation, tools, store, cli)
+├── spec/                        # Gate 0 保護: Lean 4.36.0 全7モジュール・23定理 + leanrein-gen
+├── db/schema.sql                # Gate 0 保護: 通常表51 + trigram FTS2 + 全48トリガ
+├── config/default.leanrein.json # Gate 0 保護: Lean SSOT 生成 22設定葉
+└── capability/catalog.json, ci/{trust_core.paths,gates_manifest.json,check_lean_axioms.py}, scripts/check_all_gates.sh, tests/</code></pre>
+      </section>
+
+      <section class="card" id="sec-10">
+        <h2>10. 実装順序とマイルストーン合格基準（v1 コア出荷優先）</h2>
+        <p>
+          <strong>Phase 0</strong>（Lean 4 全23定理・<code>db/schema.sql</code> 全48トリガ・5ターゲット <code>modernc/ncruces</code> FTS5検収）→ <strong>Phase 1–2</strong>（標準 <code>net/http</code> 3プロトコル・WebAuthn 1回限りチャレンジ承認・<code>leanrein mcp-serve --project</code>・<code>rewind</code>）→ <strong>Phase 3［v1コア出荷］</strong>（各OSサンドボックス・Egress/Gate0 SCMプロキシ・公認ACP/A2Aピア・盲検査読・5資産公開＆自動Yank）→ <strong>Phase 4［v1.x］</strong>（WebRTC音声SLO・週次カナリア）→ <strong>Phase 5</strong>（Tier E クラウド独立検収）。
+        </p>
+      </section>
+
+      <section class="card" id="sec-11">
+        <h2>11. エージェント実行・3プロトコル直実装・承認疲れ解消・供給網検疫仕様</h2>
+        <div class="grid-2">
+          <div class="subcard">
+            <h4>11.1–11.3 8 Step意味的停滞・外部SDKゼロ3プロトコル</h4>
+            <ul>
+              <li>連続3回・10回窓5回反復＋8 Step意味的停滞検知、<code>.leanrein/trusted_instructions.json</code> SHAピン、80% Compaction DB事実照合。</li>
+              <li>標準 <code>net/http</code> 約1,000行で ① <code>openai_compat</code>（OpenAI/Grok/OpenRouter/Local <code>LeanSonic</code>等）、② <code>anthropic_messages</code>、③ <code>google_genai</code> のみを直実装。</li>
+            </ul>
+          </div>
+          <div class="subcard">
+            <h4>11.4–11.9 承認疲れゼロ・MIOU検疫・<code>wazero</code> 2秒停止</h4>
+            <ul>
+              <li>隔離worktree内 <code>write_local</code> は常時 <code>1500 bps &lt; 2500</code> 自動許可＋<code>step_snapshots</code> 即巻戻し。</li>
+              <li><code>&gt;= 7500 bps</code> は WebAuthn/端末鍵署名＋未使用チャレンジ単一Tx消費必須（<code>&gt;= 9500</code> は15m失効、<code>trust_core_override</code> は <code>visual_diff_capable=1</code> 必須）。</li>
+              <li><code>stdio</code> MCP <code>artifact_sha256</code> 固定＆初回通信遮断検疫、<code>wazero</code> 2秒強制中断。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-12">
+        <h2>12. 公認ACP・固定名簿盲検査読・単一認可表・5資産自動Yank公開・双方向MCP</h2>
+        <div tabindex="0" role="region" aria-labelledby="cap-auth" class="table-wrapper">
+          <table>
+            <caption id="cap-auth">単一決定表による統一アクション認可マトリクス（<code>taint_class</code> × <code>decision_mode</code>）</caption>
+            <thead>
+              <tr><th>アクション種別</th><th><code>none</code></th><th><code>repo_pinned</code></th><th><code>external</code></th><th><code>merge_policies</code> 委任</th><th>必須ロール・DB/プロキシ強制条件</th></tr>
+            </thead>
+            <tbody>
+              <tr class="highlight"><th>隔離 <code>worktree</code> 編集 (<code>write_local</code>)</th><td data-label="none">自動(<code>1500</code>)</td><td data-label="repo"><strong>自動(<code>1500</code>)</strong></td><td data-label="ext"><strong>自動(<code>1500</code>)</strong></td><td data-label="委任">不要（自動）</td><td data-label="条件"><code>step_snapshots</code> 常時 <code>rewind</code> 可</td></tr>
+              <tr><th>同一スレッド返信 / 別転送</th><td data-label="none">自動 / 初回承認</td><td data-label="repo">自動 / 毎回承認</td><td data-label="ext">自動 / <strong>毎回承認</strong></td><td data-label="委任">不要 / <strong>不可</strong></td><td data-label="条件">同一スレッド固定 / 現役 <code>member</code> 以上</td></tr>
+              <tr><th>作業 push / PR (<code>scm_push/pr</code>)</th><td data-label="none"><code>leanrein/*</code> 自動</td><td data-label="repo">上限内(<code>&lt;=3,&lt;=5/日</code>)</td><td data-label="ext">PR時 <code>interactive</code></td><td data-label="委任">非コアDraft可</td><td data-label="条件"><code>main</code> 直接push拒否・Review Packet必須</td></tr>
+              <tr class="highlight"><th>PR マージ (<code>scm_merge</code>)</th><td data-label="none"><code>owner</code> / 方針</td><td data-label="repo"><code>owner</code> / 方針</td><td data-label="ext"><code>owner</code> / 方針(再検証)</td><td data-label="委任">非コアのみ</td><td data-label="条件"><code>merge_queue</code>＋全必須Gates合格＋異種定足数</td></tr>
+              <tr class="highlight"><th>リリース公開 (<code>scm_release</code>)</th><td data-label="none"><code>owner</code> 生体 / 方針</td><td data-label="repo"><code>owner</code> 生体 / 方針</td><td data-label="ext"><strong><code>owner</code> 生体1回チャレンジのみ</strong></td><td data-label="委任"><code>external</code> 無しのみ</td><td data-label="条件">全5資産スモーク完了＋再検査失敗時自動 <code>yanked</code></td></tr>
+              <tr><th>保護領域変更 (<code>trust_core_override</code>)</th><td data-label="none"><strong>画面差分＋生体</strong></td><td data-label="repo"><strong>画面差分＋生体</strong></td><td data-label="ext"><strong>画面差分＋生体(15m)</strong></td><td data-label="委任"><strong>絶対不可</strong></td><td data-label="条件"><code>visual_diff_capable=1</code>＋1回チャレンジ消費</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer>
+        LeanRein Architecture Specification v0.9.5 (Japanese HTML) — Synchronized with <code>ARCHITECTURE.md</code>, <code>ARCHITECTURE.en.md</code>, <code>ARCHITECTURE.en.html</code>, <code>spec/LeanRein.lean</code> &amp; <code>db/schema.sql</code>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

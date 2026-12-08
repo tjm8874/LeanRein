@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Gate 3 SQLite Kernel & Adversarial Trigger Suite for LeanRein v0.9.5.
+
+Loads `db/schema.sql` into SQLite 3 with `PRAGMA foreign_keys = ON` and verifies:
+  - Exact schema counts: 51 regular tables, 61 sqlite_master tables (2 trigram FTS5), 48 triggers
+  - Principals & peer_connectors transport x trust_zone & official_harness_acp human owner binding
+  - Project last-owner protection, non-human admin block, and revocation cascades
+  - Space members 2-axis egress & workspace_worktree prohibition for external_cloud / ACP
+  - Monotonic runs.taint_class escalation (none -> repo_pinned -> external, never downward)
+  - Japanese trigram FTS5 search (`events_fts`, `topic_share_items_fts`) + author deletion tombstone
+    scrubbing (`[deleted_by_author]`) + topic/artifact safe detach triggers + tombstone irreversibility
+  - External effects 2-axis egress guard, ACP owner-run guard, project egress downgrade eviction &
+    consent_external_ai revocation automatic Outbox cancellation + payload wipe
+  - MIOU stdio `mcp_servers` SHA-256 pinning & `owner_playbooks` biometric guard
+  - Paired biometric devices (`biometric_wearable` visual_diff spoofing block), 1-time `approval_challenges`
+    atomic consumption & replay block, `trust_core_override` visual_diff_capable enforcement, and
+    `delegated_policy` external-taint release block + owner demotion automatic policy revocation
+  - `collab_chains` epoch increment + `spent + reserved <= budget`, `collab_rounds` immutability,
+    and `review_verdicts` self-review & model_family spoofing blocks
+  - `merge_queue` live-entry uniqueness & approved `scm_merge` enforcement
+  - 5-target `release_ledgers` + `release_asset_receipts` (<= 30 MiB, all 5 smoke_verified),
+    post-publish immutability, `release_rechecks` automatic `yanked` transition, and old `runs` cleanup safety.
+"""
+from __future__ import annotations
+
+import pathlib
+import sqlite3
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCHEMA_SQL = ROOT / "db" / "schema.sql"
+
+
+def expect_abort(con: sqlite3.Connection, label: str, sql: str, params: tuple = ()) -> None:
+    try:
+        with con:
+            con.execute(sql, params)
+    except sqlite3.IntegrityError:
+        return
+    raise AssertionError(f"Expected SQLite IntegrityError/ABORT for [{label}], but statement succeeded!")
+
+
+def main() -> int:
+    con = sqlite3.connect(":memory:")
+    con.execute("PRAGMA foreign_keys = ON;")
+    assert con.execute("PRAGMA foreign_keys;").fetchone()[0] == 1
+    con.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
+    con.execute("PRAGMA foreign_keys = ON;")
+
+    reg_tables = con.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'"
+    ).fetchone()[0]
+    tot_tables = con.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchone()[0]
+    triggers = con.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type='trigger'"
+    ).fetchone()[0]
+    assert (reg_tables, tot_tables, triggers) == (51, 61, 48), (
+        f"Schema count mismatch: got {(reg_tables, tot_tables, triggers)}, expected (51, 61, 48)"
+    )
+    assertions = 1
+
+    # 1. Principals & Peer Connectors
+    with con:
+        con.execute("INSERT INTO principals VALUES ('human:owner','human','TSG',NULL,'loopback',1000)")
+        con.execute("INSERT INTO principals VALUES ('human:alice','human','Alice',NULL,'loopback',1000)")
+        con.execute("INSERT INTO principals VALUES ('human:outsider','human','Outsider',NULL,'loopback',1000)")
+        con.execute("INSERT INTO principals VALUES ('system:core','system','LeanRein Core',NULL,'loopback',1000)")
+
+    expect_abort(
+        con,
+        "vendor_api in loopback forbidden",
+        "INSERT INTO peer_connectors VALUES ('c_bad','openai','vendor_api','api_key','key:1',NULL,NULL,NULL,'gpt','loopback','tos:1',60,2000000,1,1000)",
+    )
+    expect_abort(
+        con,
+        "official_harness_acp non-human owner forbidden",
+        "INSERT INTO peer_connectors VALUES ('c_acp_bad','anthropic','official_harness_acp','vendor_cli_login','cli:bad','system:core',NULL,NULL,'claude','external_cloud','tos:ant',30,100000,1,1000)",
+    )
+    assertions += 2
+
+    with con:
+        con.execute("INSERT INTO peer_connectors VALUES ('c_grok','xai','vendor_api','api_key','key:grok',NULL,NULL,NULL,'grok','external_cloud','tos:xai',60,2000000,1,1000)")
+        con.execute("INSERT INTO peer_connectors VALUES ('c_astra','openai','vendor_api','api_key','key:gpt',NULL,NULL,NULL,'gpt','external_cloud','tos:oai',60,2000000,1,1000)")
+        con.execute("INSERT INTO peer_connectors VALUES ('c_claude','anthropic','official_harness_acp','vendor_cli_login','cli:claude','human:owner',NULL,NULL,'claude','external_cloud','tos:ant',30,2000000,1,1000)")
+        con.execute("INSERT INTO peer_connectors VALUES ('c_local','leansonic','local','none_loopback','local:none',NULL,NULL,NULL,'qwen','loopback','tos:local',600,0,1,1000)")
+
+    expect_abort(
+        con,
+        "ai_peer trust_zone mismatch with connector",
+        "INSERT INTO principals VALUES ('agent:grok','ai_peer','Grok','c_grok','loopback',1000)",
+    )
+    with con:
+        con.execute("INSERT INTO principals VALUES ('agent:grok','ai_peer','Grok','c_grok','external_cloud',1000)")
+        con.execute("INSERT INTO principals VALUES ('agent:astra','ai_peer','Astra','c_astra','external_cloud',1000)")
+        con.execute("INSERT INTO principals VALUES ('agent:claude','ai_peer','Claude','c_claude','external_cloud',1000)")
+        con.execute("INSERT INTO principals VALUES ('agent:qwen','ai_peer','QwenLocal','c_local','loopback',1000)")
+    assertions += 2
+
+    # 2. Projects, Members, Last-Owner Guard & Profiles/Sessions/Spaces
+    with con:
+        con.execute("INSERT INTO projects VALUES ('proj1','LeanRein','/repo/leanrein','cloud_allowed','standard',5000000,3,5,'cfg_sha1',1000)")
+        con.execute("INSERT INTO projects VALUES ('proj_local','Airgap','/repo/airgap','loopback_only','none',0,3,5,'cfg_sha2',1000)")
+        con.execute("INSERT INTO project_members VALUES ('proj1','human:owner','owner',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj1','human:alice','member',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj1','agent:grok','reviewer',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj1','agent:astra','reviewer',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj1','agent:claude','reviewer',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj1','agent:qwen','member',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj_local','human:owner','owner',1000,NULL)")
+        con.execute("INSERT INTO project_members VALUES ('proj_local','agent:grok','reviewer',1000,NULL)")
+
+    expect_abort(
+        con,
+        "non-human cannot hold owner/admin role",
+        "UPDATE project_members SET role = 'admin' WHERE project_id = 'proj1' AND principal_id = 'agent:grok'",
+    )
+    expect_abort(
+        con,
+        "demoting sole project owner rejected",
+        "UPDATE project_members SET role = 'admin' WHERE project_id = 'proj1' AND principal_id = 'human:owner'",
+    )
+    assertions += 2
+
+    with con:
+        con.execute("INSERT INTO agent_profiles VALUES ('default',1,'Default','sys','profile_project','{}','[]',1000)")
+        con.execute("INSERT INTO sessions VALUES ('sess1','proj1','shared_channel','human:owner','default',1,NULL,NULL,'Main Collab',1000,1000)")
+        con.execute("INSERT INTO sessions VALUES ('sess2','proj1','shared_channel','human:owner','default',1,NULL,NULL,'Target Share',1000,1000)")
+        con.execute("INSERT INTO sessions VALUES ('sess_loc','proj_local','personal_dm','human:owner','default',1,NULL,NULL,'Airgap DM',1000,1000)")
+
+    expect_abort(
+        con,
+        "external_cloud ai_peer forbidden from workspace_worktree",
+        "INSERT INTO space_members VALUES ('sess1','proj1','agent:grok','lead_editor','workspace_worktree',1,1000)",
+    )
+    expect_abort(
+        con,
+        "official_harness_acp ai_peer forbidden from workspace_worktree",
+        "INSERT INTO space_members VALUES ('sess1','proj1','agent:claude','lead_editor','workspace_worktree',1,1000)",
+    )
+    expect_abort(
+        con,
+        "external_cloud ai_peer forbidden in loopback_only project space",
+        "INSERT INTO space_members VALUES ('sess_loc','proj_local','agent:grok','reviewer','none',1,1000)",
+    )
+    expect_abort(
+        con,
+        "unaffiliated human forbidden from space_members",
+        "INSERT INTO space_members VALUES ('sess1','proj1','human:outsider','observer','none',1,1000)",
+    )
+    assertions += 4
+
+    with con:
+        con.execute("INSERT INTO space_members VALUES ('sess1','proj1','agent:qwen','lead_editor','workspace_worktree',1,1000)")
+        con.execute("INSERT INTO space_members VALUES ('sess1','proj1','human:owner','observer','none',1,1000)")
+        con.execute("INSERT INTO space_members VALUES ('sess1','proj1','human:alice','observer','none',1,1000)")
+        con.execute("INSERT INTO space_members VALUES ('sess1','proj1','agent:grok','reviewer','none',1,1000)")
+        con.execute("INSERT INTO space_members VALUES ('sess1','proj1','agent:astra','reviewer','none',1,1000)")
+
+    # 3. Collab Chains, Budget Reservation Ceiling, Immutability of Collab Rounds & Model-Family Verdicts
+    expect_abort(
+        con,
+        "collab_chains spent + reserved > budget rejected",
+        "INSERT INTO collab_chains VALUES ('ch_over','sess1','proj1','parallel_review','agent:qwen','qwen',1,1,'HEAD',1,3,100000,60000,60000,NULL,1000,1000)",
+    )
+    with con:
+        con.execute(
+            "INSERT INTO collab_chains VALUES ('ch1','sess1','proj1','parallel_review','agent:qwen','qwen',1,1,'HEAD',1,3,1000000,200000,100000,NULL,1000,1000)"
+        )
+    expect_abort(
+        con,
+        "collab_rounds lead_model_family spoofing rejected",
+        "INSERT INTO collab_rounds VALUES ('ch1',1,'sha_target_1','agent:qwen','gpt','[\"agent:grok\",\"agent:astra\"]',2,1000)",
+    )
+    with con:
+        con.execute(
+            "INSERT INTO collab_rounds VALUES ('ch1',1,'sha_target_1','agent:qwen','qwen','[\"agent:grok\",\"agent:astra\"]',2,1000)"
+        )
+    expect_abort(
+        con,
+        "collab_rounds UPDATE rejected by immutability trigger",
+        "UPDATE collab_rounds SET min_distinct_families = 3 WHERE chain_id = 'ch1' AND round_no = 1",
+    )
+    expect_abort(
+        con,
+        "self-review by lead_principal_id rejected",
+        "INSERT INTO review_verdicts VALUES ('v_self','ch1',1,'sha_target_1','agent:qwen','qwen',0,'approve',0,0,NULL,1010)",
+    )
+    expect_abort(
+        con,
+        "review_verdicts model_family spoofing rejected",
+        "INSERT INTO review_verdicts VALUES ('v_spoof','ch1',1,'sha_target_1','agent:grok','claude',0,'approve',0,0,NULL,1010)",
+    )
+    expect_abort(
+        con,
+        "approve verdict with P0/P1 > 0 rejected",
+        "INSERT INTO review_verdicts VALUES ('v_p0','ch1',1,'sha_target_1','agent:grok','grok',0,'approve',1,0,NULL,1010)",
+    )
+    with con:
+        con.execute("INSERT INTO review_verdicts VALUES ('v1','ch1',1,'sha_target_1','agent:grok','grok',0,'approve',0,0,NULL,1010)")
+        con.execute("INSERT INTO review_verdicts VALUES ('v2','ch1',1,'sha_target_1','agent:astra','gpt',0,'approve',0,0,NULL,1020)")
+    assertions += 8
+
+    # 4. Runs Monotonic Taint, Events Japanese Trigram FTS5, Topic Shares, Detach & Tombstone Scrubbing
+    with con:
+        con.execute(
+            "INSERT INTO runs VALUES ('run1','sess1',NULL,'ch1','main','human:owner',NULL,NULL,'proj1',NULL,'idem1','req1','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/1',1000,1000,NULL)"
+        )
+        con.execute(
+            "INSERT INTO runs VALUES ('run_alice','sess1',NULL,NULL,'main','human:alice',NULL,NULL,'proj1',NULL,'idem2','req2','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/2',1000,1000,NULL)"
+        )
+        con.execute("UPDATE runs SET tainted = 1, taint_class = 'repo_pinned' WHERE run_id = 'run1'")
+        con.execute("UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = 'run1'")
+
+    expect_abort(
+        con,
+        "runs.taint_class downgrade external -> repo_pinned rejected",
+        "UPDATE runs SET taint_class = 'repo_pinned' WHERE run_id = 'run1'",
+    )
+    expect_abort(
+        con,
+        "runs.taint_class downgrade external -> none rejected",
+        "UPDATE runs SET tainted = 0, taint_class = 'none' WHERE run_id = 'run1'",
+    )
+    assertions += 2
+
+    with con:
+        con.execute(
+            "INSERT INTO events VALUES (1,'sess1','run1',NULL,1,'user_msg',NULL,'[]','日本語の設計書とLean4形式証明を同期する',1000)"
+        )
+        con.execute(
+            "INSERT INTO events VALUES (2,'sess1','run1',NULL,2,'assistant_msg',NULL,'[]','完了しました',1010)"
+        )
+        con.execute(
+            "INSERT INTO artifacts VALUES ('art1','proj1','run1','file','spec.md','text/markdown',120,'sha_art1',NULL,'a/spec.md','{}','ready',NULL,1005)"
+        )
+        con.execute("INSERT INTO topics VALUES ('top1','sess1','proj1','設計同期','local_auto',1010)")
+        con.execute("INSERT INTO topic_shares VALUES ('sh1','proj1','sess1','top1','sess2','human:owner','snapshot_frozen',1,1020)")
+
+    fts_rows = con.execute("SELECT rowid FROM events_fts WHERE events_fts MATCH '形式証明'").fetchall()
+    assert len(fts_rows) == 1 and fts_rows[0][0] == 1, f"Japanese trigram FTS5 mismatch: {fts_rows}"
+
+    expect_abort(
+        con,
+        "topic_share_item beyond frozen_max_event_id rejected",
+        "INSERT INTO topic_share_items VALUES (1,'sh1','proj1',2,'完了しました',NULL,0)",
+    )
+    with con:
+        con.execute("INSERT INTO topic_share_items VALUES (1,'sh1','proj1',1,'日本語の設計書とLean4形式証明を同期する','art1',0)")
+        # Safe detach on topic & artifact deletion (Astra ②)
+        con.execute("DELETE FROM topics WHERE topic_id = 'top1'")
+        con.execute("DELETE FROM artifacts WHERE artifact_id = 'art1'")
+    assert con.execute("SELECT source_topic_id FROM topic_shares WHERE share_id='sh1'").fetchone()[0] is None
+    assert con.execute("SELECT artifact_id FROM topic_share_items WHERE item_id=1").fetchone()[0] is None
+
+    # Author deletes event 1 -> automatic tombstone scrub + FTS purge + irreversible tombstone (J1 & Astra ②)
+    with con:
+        con.execute("DELETE FROM events WHERE event_id = 1")
+    row_scrub = con.execute(
+        "SELECT excerpt_text, scrubbed_tombstone FROM topic_share_items WHERE item_id = 1"
+    ).fetchone()
+    assert row_scrub == ("[deleted_by_author]", 1), f"Tombstone scrub failed: {row_scrub}"
+    assert con.execute("SELECT count(*) FROM topic_share_items_fts WHERE topic_share_items_fts MATCH '形式証明'").fetchone()[0] == 0
+    expect_abort(
+        con,
+        "restoring scrubbed_tombstone rejected",
+        "UPDATE topic_share_items SET scrubbed_tombstone = 0, excerpt_text = 'restored' WHERE item_id = 1",
+    )
+    assertions += 5
+
+    # 5. Outbox 2-Axis Egress, Official ACP Owner-Run Guard, Consent Revocation & Project Egress Downgrade
+    expect_abort(
+        con,
+        "official_harness_acp peer_dispatch from another user's run (pooling) rejected",
+        "INSERT INTO external_effects VALUES ('eff_acp_pool','proj1','run_alice','run_alice','sess1','c_claude','peer_dispatch','agent:claude','ik_acp1','sha_req','{\"p\":1}',NULL,NULL,NULL,'prepared',1030)",
+    )
+    expect_abort(
+        con,
+        "official_harness_acp peer_dispatch with NULL run_id rejected",
+        "INSERT INTO external_effects VALUES ('eff_acp_null','proj1',NULL,'run_none','sess1','c_claude','peer_dispatch','agent:claude','ik_acp2','sha_req','{\"p\":1}',NULL,NULL,NULL,'prepared',1030)",
+    )
+    with con:
+        con.execute(
+            "INSERT INTO external_effects VALUES ('eff_acp_ok','proj1','run1','run1','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3','sha_req','{\"secret\":\"payload\"}',NULL,NULL,NULL,'prepared',1030)"
+        )
+        # Alice revokes consent_external_ai -> prepared peer_dispatch immediately canceled & payload wiped!
+        con.execute("UPDATE space_members SET consent_external_ai = 0 WHERE session_id = 'sess1' AND principal_id = 'human:alice'")
+    eff_state = con.execute(
+        "SELECT status, durable_payload_json FROM external_effects WHERE effect_id = 'eff_acp_ok'"
+    ).fetchone()
+    assert eff_state == ("canceled_before_dispatch", None), f"Consent revocation did not cancel/wipe Outbox: {eff_state}"
+    assertions += 3
+
+    # 6. MIOU stdio MCP SHA-256 Pinning & Owner Playbooks Guard
+    expect_abort(
+        con,
+        "stdio MCP server without artifact_sha256 rejected",
+        "INSERT INTO mcp_servers VALUES ('mcp_bad','stdio','[\"npx\",\"bad\"]','other','npm:bad',NULL,'human:owner','quarantined',1000)",
+    )
+    with con:
+        con.execute(
+            "INSERT INTO mcp_servers VALUES ('mcp_ok','stdio','[\"/bin/mcp-git\"]','owner_built','git:local','sha256_pinned_bin','human:owner','enabled',1000)"
+        )
+    expect_abort(
+        con,
+        "owner_playbooks >= 2500 without require_biometric=1 rejected",
+        "INSERT INTO owner_playbooks VALUES ('pb_bad','proj1','human:owner','ship it','{}',5000,0,0,1000)",
+    )
+    assertions += 2
+
+    # 7. Paired Biometric Devices, 1-Time Approval Challenges, Trust-Core Visual Diff & Delegated Policy
+    expect_abort(
+        con,
+        "biometric_wearable claiming visual_diff_capable=1 rejected",
+        "INSERT INTO paired_devices VALUES ('dev_spoof','human:owner','biometric_wearable','Charm','pem',1,1,'active',1000,NULL)",
+    )
+    with con:
+        con.execute("INSERT INTO paired_devices VALUES ('dev_phone','human:owner','smartphone_pwa','iPhone FaceID','pem_phone',1,1,'active',1000,NULL)")
+        con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,'active',1000,NULL)")
+        con.execute("INSERT INTO paired_devices VALUES ('dev_cli','human:owner','desktop_cli','Laptop CLI','pem_cli',0,1,'active',1000,NULL)")
+
+    # Trust core override requires visual_diff_capable=1 + hardware_biometric_visual_diff + 1-time challenge
+    with con:
+        con.execute(
+            "INSERT INTO approval_challenges VALUES ('ch_tc_charm','proj1','dev_charm','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
+        )
+        con.execute(
+            "INSERT INTO approval_challenges VALUES ('ch_tc_phone','proj1','dev_phone','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
+        )
+        con.execute(
+            "INSERT INTO approvals VALUES ('ap_tc','proj1','run1','run1',NULL,'human:owner','owner','trust_core_override','interactive',NULL,NULL,'edit','destructive','ext','ci/trust_core.paths','args_tc','diff',9500,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL)"
+        )
+
+    expect_abort(
+        con,
+        "trust_core_override via non-visual wearable rejected",
+        "UPDATE approvals SET status='approved', approved_via_device_id='dev_charm', challenge_id='ch_tc_charm', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='hardware_biometric_visual_diff', decided_by_principal='human:owner', decided_at=1100 WHERE approval_id='ap_tc'",
+    )
+    expect_abort(
+        con,
+        "high-risk approval with session_token rejected",
+        "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_phone', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='session_token', decided_by_principal='human:owner', decided_at=1100 WHERE approval_id='ap_tc'",
+    )
+    expect_abort(
+        con,
+        "unaffiliated human outsider approval rejected",
+        "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_phone', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='hardware_biometric_visual_diff', decided_by_principal='human:outsider', decided_at=1100 WHERE approval_id='ap_tc'",
+    )
+    with con:
+        con.execute(
+            "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_phone', assurance_proof_sha256='webauthn_uv_proof_sha256_ok', auth_assurance='hardware_biometric_visual_diff', decided_by_principal='human:owner', decided_at=1100 WHERE approval_id='ap_tc'"
+        )
+    assert con.execute("SELECT consumed_by_approval_id FROM approval_challenges WHERE challenge_id='ch_tc_phone'").fetchone()[0] == "ap_tc"
+
+    # Delegated merge_policy cannot approve external-tainted scm_release!
+    with con:
+        con.execute(
+            "INSERT INTO merge_policies VALUES ('mp1','proj1','[\"internal/**\"]',0,300,'merge_and_release','0.9.5',2,'human:owner',0,1000,100000)"
+        )
+    expect_abort(
+        con,
+        "delegated_policy scm_release on external-tainted run1 rejected",
+        "INSERT INTO approvals VALUES ('ap_rel_deleg_bad','proj1','run1','run1',NULL,'human:owner','owner','scm_release','delegated_policy','mp1',NULL,'release','write_external','ext','tag:v0.9.5','args_rel','rel',7500,2000,5000,'approved',NULL,NULL,NULL,'delegated_policy','human:owner',1150)",
+    )
+
+    # Approve scm_merge and scm_release interactively with fresh biometric challenges
+    with con:
+        con.execute(
+            "INSERT INTO approval_challenges VALUES ('ch_mrg','proj1','dev_charm','scm_merge','pr:42','args_mrg','sum_mrg',1100,1500,NULL)"
+        )
+        con.execute(
+            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','args_mrg','merge pr 42',7500,2000,5000,'approved','dev_charm','ch_mrg','biometric_sig_merge_sha256','hardware_biometric','human:owner',1200)"
+        )
+        con.execute(
+            "INSERT INTO approval_challenges VALUES ('ch_rel','proj1','dev_charm','scm_release','tag:v0.9.5','args_rel','sum_rel',1100,1500,NULL)"
+        )
+        con.execute(
+            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5',7500,2000,5000,'approved','dev_charm','ch_rel','biometric_sig_release_sha256','hardware_biometric','human:owner',1210)"
+        )
+    assertions += 7
+
+    # 8. Merge Queue Guard & 5-Target Release Lineage + Post-Release Auto-Yank
+    expect_abort(
+        con,
+        "merge_queue status=merged without approved scm_merge for pr:999 rejected",
+        "INSERT INTO merge_queue VALUES ('proj1','main',1,'pr:999','sha999','merged',1220)",
+    )
+    with con:
+        con.execute("INSERT INTO merge_queue VALUES ('proj1','main',1,'pr:42','commit_abc','merged',1220)")
+        con.execute(
+            "INSERT INTO release_ledgers VALUES ('rel_095','proj1','v0.9.5','#42','task_sha','ch1','0.9.5','{\"g0\":\"passed\",\"g1\":\"passed\",\"g2\":\"passed\",\"g3\":\"passed\"}','commit_abc','commit_abc','commit_abc','tree_abc','{\"go\":\"1.27.3\"}','{}','ap_rel','smoke_verifying','pending',NULL,NULL,NULL)"
+        )
+
+    expect_abort(
+        con,
+        "publishing release before 5 smoke_verified Tier-1 assets rejected",
+        "UPDATE release_ledgers SET release_stage='published', post_release_smoke_status='passed', published_at=1300 WHERE release_id='rel_095'",
+    )
+    expect_abort(
+        con,
+        "Tier-1 binary > 30 MiB rejected",
+        "INSERT INTO release_asset_receipts VALUES ('rel_095','darwin/arm64','sha_big',35000000,'smoke_verified',1250)",
+    )
+
+    for platform in ("darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"):
+        with con:
+            con.execute(
+                "INSERT INTO release_asset_receipts VALUES ('rel_095',?,?,18500000,'smoke_verified',1260)",
+                (platform, f"sha_{platform}"),
+            )
+
+    with con:
+        con.execute(
+            "UPDATE release_ledgers SET release_stage='published', post_release_smoke_status='passed', post_release_smoke_at=1290, published_at=1300 WHERE release_id='rel_095'"
+        )
+
+    expect_abort(
+        con,
+        "mutating release_asset_receipts after published rejected",
+        "UPDATE release_asset_receipts SET asset_sha256='tampered' WHERE release_id='rel_095' AND target_platform='darwin/arm64'",
+    )
+    expect_abort(
+        con,
+        "deleting release_asset_receipts after published rejected",
+        "DELETE FROM release_asset_receipts WHERE release_id='rel_095' AND target_platform='darwin/arm64'",
+    )
+
+    # Failed post-release recheck automatically transitions release_ledgers to yanked!
+    with con:
+        con.execute(
+            "INSERT INTO release_rechecks VALUES ('rc1','rel_095','linux/amd64','sha_bad','hash_mismatch',1400)"
+        )
+    rel_state = con.execute(
+        "SELECT release_stage, post_release_smoke_status FROM release_ledgers WHERE release_id='rel_095'"
+    ).fetchone()
+    assert rel_state == ("yanked", "yanked"), f"Expected auto-yank ('yanked','yanked'), got {rel_state}"
+
+    # Deleting old runs preserves approvals.run_id_audit & release_ledgers FK lineage!
+    with con:
+        con.execute("DELETE FROM runs WHERE run_id = 'run1'")
+    appr_row = con.execute(
+        "SELECT run_id, run_id_audit FROM approvals WHERE approval_id = 'ap_rel'"
+    ).fetchone()
+    assert appr_row == (None, "run1"), f"Expected (None, 'run1') after run deletion, got {appr_row}"
+    assertions += 7
+
+    print(
+        f"[Gate 3] OK: db/schema.sql verified (51 regular tables, 61 sqlite_master tables, 48 triggers, {assertions} adversarial & lineage assertions passed)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

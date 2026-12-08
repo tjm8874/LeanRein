@@ -1,0 +1,33 @@
+# Credits & Clean-Room Provenance
+
+`LeanRein` is an independent, clean-room specification and implementation in the formally verified `Lean*` family (alongside [`LeanSonic`](https://github.com/tjm8874/LeanSonic)).
+
+**No source code was copied from any external repository.** Non-permissive, source-available, and copyleft codebases — specifically including `charmbracelet/crush` (`FSL-1.1-MIT`) and `hashicorp/go-plugin` (`MPL-2.0`) — were strictly excluded from code inspection, copying, and dependency trees.
+
+We acknowledge the following public standards, papers, and permissively licensed open-source projects whose public documentation and architectural concepts informed `LeanRein`'s design:
+
+## Public Standards & Protocols
+
+- **Model Context Protocol (MCP)** (`2026-07-28` / `2025-11-25` Streamable HTTP & stdio specifications)
+  - URL: https://modelcontextprotocol.io
+  - Reference Go SDK (planned Phase 1 dependency): `github.com/modelcontextprotocol/go-sdk` (MIT License)
+- **W3C Web Authentication (WebAuthn) Level 3** (User Verification & 1-time cryptographic challenge assertions)
+  - URL: https://www.w3.org/TR/webauthn-3/
+- **Open Responses / Agent2Agent (A2A) / Agent Client Protocol (ACP)** public wire specifications
+  - Referenced solely via public protocol documentation for interoperability across multi-vendor LLM endpoints and unmodified official CLI harnesses.
+- **AgentDojo** (ETH Zurich / public benchmark paper on prompt-injection evaluation and tool taint separation)
+  - Reference: Debenedetti et al., *AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents* (2024).
+
+## Permissive Pure-Go Ecosystem Libraries (Planned Phase 1–3 Runtime Dependencies)
+
+- **`modernc.org/sqlite`** — Pure-Go (`CGO_ENABLED=0`) SQLite 3 translation
+  - URL: https://gitlab.com/cznic/sqlite
+  - License: BSD-3-Clause
+- **`github.com/ncruces/go-sqlite3`** — Pure-Go (`wasm2go`) SQLite 3 driver & `ext/fts5` trigram extension
+  - URL: https://github.com/ncruces/go-sqlite3
+  - License: MIT License
+- **`github.com/tetratelabs/wazero`** — Zero-dependency pure-Go WebAssembly runtime (`WithCloseOnContextDone` bounded plugin hooks)
+  - URL: https://github.com/tetratelabs/wazero
+  - License: Apache-2.0
+- **Deterministic Replay Injection (`DeterminismEnv`)**
+  - Architectural inspiration from public deterministic workflow replay principles (e.g., `temporalio` MIT documentation), implemented independently without external workflow server dependencies.

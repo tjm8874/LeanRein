@@ -1,0 +1,124 @@
+import Lean
+import Lean.Util.CollectAxioms
+import LeanRein.ConfigSchema
+import LeanRein.AgentLoop
+import LeanRein.CapabilityRouter
+import LeanRein.BudgetLedger
+import LeanRein.SessionRun
+import LeanRein.ApprovalAcl
+import LeanRein.HashEdit
+import LeanRein.Emit
+
+namespace LeanRein
+
+structure TheoremRef where
+  file     : String
+  declName : String
+  summary  : String
+  deriving DecidableEq, Repr
+
+def verifiedTheoremCatalog : List TheoremRef :=
+  [ { file := "spec/LeanRein/ConfigSchema.lean"
+      declName := "LeanRein.ConfigSchema.ceiling_monotone"
+      summary := "Effective runtime security never exceeds Owner Ceiling across inference egress, channel egress, or daily budget" }
+  , { file := "spec/LeanRein/ConfigSchema.lean"
+      declName := "LeanRein.ConfigSchema.ceiling_idempotent"
+      summary := "Re-applying Owner Ceiling projection is idempotent" }
+  , { file := "spec/LeanRein/ConfigSchema.lean"
+      declName := "LeanRein.ConfigSchema.canonical_leaf_count"
+      summary := "Canonical Self-Documented JSON schema contains all 22 4-field configuration leaves" }
+  , { file := "spec/LeanRein/AgentLoop.lean"
+      declName := "LeanRein.AgentLoop.terminates"
+      summary := "Agent step transition halts strictly once maxTurns is reached" }
+  , { file := "spec/LeanRein/AgentLoop.lean"
+      declName := "LeanRein.AgentLoop.stall_halts_after_warning"
+      summary := "8-step semantic stall or tool-call loop transitions cleanly to loopDetected after warning injection" }
+  , { file := "spec/LeanRein/AgentLoop.lean"
+      declName := "LeanRein.AgentLoop.hop_limit_safe_checkpoint"
+      summary := "Multi-AI collab_chains preserve hopCount <= maxHops and spent + reserved <= budget via waitingHumanCheckpoint" }
+  , { file := "spec/LeanRein/CapabilityRouter.lean"
+      declName := "LeanRein.CapabilityRouter.transport_zone_sound"
+      summary := "External transports (vendorApi, a2a, officialHarnessAcp) force externalCloud zone and forbid workspaceWorktree editing" }
+  , { file := "spec/LeanRein/CapabilityRouter.lean"
+      declName := "LeanRein.CapabilityRouter.egress_no_leak"
+      summary := "External cloud peer dispatch requires cloudAllowed inference egress, non-none channel egress, enabled connector, and member consent" }
+  , { file := "spec/LeanRein/BudgetLedger.lean"
+      declName := "LeanRein.BudgetLedger.no_overspend"
+      summary := "All 6 budget tiers (Owner/Project/Automation/Chain/Run/Step) preserve spent + reserved <= cap under pre-dispatch reservation" }
+  , { file := "spec/LeanRein/BudgetLedger.lean"
+      declName := "LeanRein.BudgetLedger.parallel_unsettled_blocks_overrun"
+      summary := "Concurrent unsettled reservations block parallel budget overruns before settlement" }
+  , { file := "spec/LeanRein/BudgetLedger.lean"
+      declName := "LeanRein.BudgetLedger.quota_evacuates_before_exhaustion"
+      summary := "Subscription plan quota window >= 95% deterministically triggers checkpointAndEvacuate" }
+  , { file := "spec/LeanRein/SessionRun.lean"
+      declName := "LeanRein.SessionRun.fork_point_in_time_isolated"
+      summary := "Forked sessions cannot observe parent events appended after fork_max_event_seq" }
+  , { file := "spec/LeanRein/SessionRun.lean"
+      declName := "LeanRein.SessionRun.share_same_project_and_frozen"
+      summary := "Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq" }
+  , { file := "spec/LeanRein/SessionRun.lean"
+      declName := "LeanRein.SessionRun.tombstone_irreversible"
+      summary := "GDPR tombstoned session events cannot be restored or overwritten" }
+  , { file := "spec/LeanRein/SessionRun.lean"
+      declName := "LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel"
+      summary := "Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.taint_monotonic"
+      summary := "Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.write_local_no_approval_fatigue"
+      summary := "Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge"
+      summary := "Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release"
+      summary := "Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.cross_family_quorum_sound"
+      summary := "Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks"
+      summary := "Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank" }
+  , { file := "spec/LeanRein/HashEdit.lean"
+      declName := "LeanRein.HashEdit.atomic_preserve_on_mismatch"
+      summary := "Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch" }
+  , { file := "spec/LeanRein/HashEdit.lean"
+      declName := "LeanRein.HashEdit.rewind_restores_exact_tree"
+      summary := "Worktree step rewind deterministically restores the exact pre-edit git tree SHA" }
+  ]
+
+end LeanRein
+
+-- ============================================================================
+-- Compile-Time Theorem Existence, Kind (`ConstantInfo.thmInfo`) & Module Check
+-- ============================================================================
+open Lean in
+run_meta do
+  let env ← getEnv
+  let parseDottedName (s : String) : Name :=
+    (s.splitOn ".").foldl (fun acc part => Name.str acc part) Name.anonymous
+  let fileToModule (f : String) : Except String Name := do
+    if !f.startsWith "spec/" || !f.endsWith ".lean" then
+      throw s!"invalid Lean proof file path '{f}' (expected 'spec/...lean')"
+    let body := ((f.drop 5).dropEnd 5).toString
+    pure ((body.splitOn "/").foldl (fun acc part => Name.str acc part) Name.anonymous)
+  for ref in LeanRein.verifiedTheoremCatalog do
+    let expectedMod ← match fileToModule ref.file with
+      | .ok m => pure m
+      | .error msg => throwError "verifiedTheoremCatalog: {msg}"
+    let declName := parseDottedName ref.declName
+    match env.find? declName with
+    | none =>
+      throwError "verifiedTheoremCatalog: theorem '{ref.declName}' does not exist in Lean environment"
+    | some (ConstantInfo.thmInfo _) =>
+      match env.getModuleIdxFor? declName with
+      | some modIdx =>
+        let actualMod := env.header.moduleNames[modIdx.toNat]!
+        if actualMod != expectedMod then
+          throwError "verifiedTheoremCatalog: theorem '{ref.declName}' is defined in '{actualMod}', expected '{expectedMod}' ({ref.file})"
+      | none =>
+        throwError "verifiedTheoremCatalog: theorem '{ref.declName}' has no owning module"
+    | some _ =>
+      throwError "verifiedTheoremCatalog: '{ref.declName}' exists but is NOT a theorem (ConstantInfo.thmInfo)"

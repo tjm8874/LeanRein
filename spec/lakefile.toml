@@ -1,0 +1,10 @@
+name = "leanrein-spec"
+version = "0.9.5"
+defaultTargets = ["LeanRein", "leanrein-gen"]
+
+[[lean_lib]]
+name = "LeanRein"
+
+[[lean_exe]]
+name = "leanrein-gen"
+root = "LeanRein.Emit"

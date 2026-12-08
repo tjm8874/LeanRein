@@ -1,0 +1,64 @@
+{
+  "schema_version": "0.9.5",
+  "product": "LeanRein",
+  "target_phase": "v1_phase3",
+  "gates": {
+    "gate0_trust_core": {
+      "status": "mandatory",
+      "trust_core_paths_file": "ci/trust_core.paths",
+      "forbid_test_skip_injection": true,
+      "override_action_class": "trust_core_override",
+      "min_risk_score_bps": 9500,
+      "require_visual_diff_capable": true
+    },
+    "gate1_formal_lean4": {
+      "status": "mandatory",
+      "toolchain": "leanprover/lean4:v4.36.0",
+      "commands": [
+        "cd spec && lake build",
+        "python3 ci/check_lean_axioms.py",
+        "cd spec && lake exe leanrein-gen --check ../config/default.leanrein.json"
+      ],
+      "max_sorries": 0,
+      "max_custom_axioms": 0
+    },
+    "gate2_static_and_doc_sync": {
+      "status": "mandatory",
+      "max_tier1_binary_bytes": 31457280,
+      "required_synchronized_readmes": [
+        "README.md",
+        "README.ja.md"
+      ],
+      "readme_max_lines": 220,
+      "readme_required_section_count": 6,
+      "required_synchronized_docs": [
+        "ARCHITECTURE.md",
+        "ARCHITECTURE.html",
+        "ARCHITECTURE.en.md",
+        "ARCHITECTURE.en.html"
+      ],
+      "required_chapter_count": 12
+    },
+    "gate3_differential_and_sqlite_kernel": {
+      "status": "mandatory",
+      "schema_file": "db/schema.sql",
+      "expected_regular_tables": 51,
+      "expected_sqlite_master_tables": 61,
+      "expected_triggers": 48,
+      "command": "python3 tests/sqlite_adversarial_test.py"
+    },
+    "gate4_statistical_abba": {
+      "sqlite_writer_and_fts_abba": "mandatory",
+      "min_interleaved_trials": 3,
+      "webrtc_voice_slo": "not_applicable",
+      "gpu_abba": "not_applicable"
+    },
+    "gate5_redteam_and_efficiency": {
+      "status": "mandatory",
+      "reliability_metric": "pass^4",
+      "max_overhead_ratio": 1.20,
+      "max_median_approvals_per_resolved_issue": 3,
+      "weekly_canary_required": true
+    }
+  }
+}

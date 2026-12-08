@@ -1,0 +1,146 @@
+{
+  "schema_version": "0.9.5",
+  "server": {
+    "deployment_mode": {
+      "Description": "Runtime environment topology (local_host for physical PC/Mac/VPS, cf_computer for Phase 5 Cloudflare VM)",
+      "Range": "\"local_host\" | \"cf_computer\"",
+      "Default": "local_host",
+      "Setting": "local_host"
+    },
+    "bind_addr": {
+      "Description": "Public API HTTP/SSE listen address",
+      "Range": "valid host:port string",
+      "Default": "127.0.0.1:8420",
+      "Setting": "127.0.0.1:8420"
+    },
+    "internal_admin_addr": {
+      "Description": "Loopback/DO-only internal address for scheduler ticks and lifecycle hooks",
+      "Range": "loopback host:port | unix socket path",
+      "Default": "127.0.0.1:8421",
+      "Setting": "127.0.0.1:8421"
+    },
+    "allowed_origins": {
+      "Description": "Comma-separated allowed browser Origin headers for Cookie-authenticated Web/PWA requests",
+      "Range": "non-empty origin list | \"same-origin\"",
+      "Default": "same-origin",
+      "Setting": "same-origin"
+    },
+    "trusted_lan_cidrs": {
+      "Description": "Comma-separated CIDRs for trusted home LAN, Tailscale (100.64.0.0/10), and ZeroTier mesh subnets",
+      "Range": "comma-separated IPv4/IPv6 CIDRs | \"\"",
+      "Default": "",
+      "Setting": "192.168.10.0/24,100.64.0.0/10,10.147.0.0/16"
+    }
+  },
+  "security": {
+    "max_inference_egress": {
+      "Description": "Owner ceiling for LLM/STT/TTS/VLM inference payloads",
+      "Range": "\"loopback_only\" | \"trusted_lan_only\" | \"cloud_allowed\"",
+      "Default": "cloud_allowed",
+      "Setting": "cloud_allowed"
+    },
+    "max_channel_connector_egress": {
+      "Description": "Owner ceiling for external bot replies, webhooks, and connectors",
+      "Range": "\"none\" | \"allowlisted\" | \"standard\"",
+      "Default": "standard",
+      "Setting": "standard"
+    },
+    "daily_cloud_budget_micro_usd": {
+      "Description": "Owner-enforced daily spending cap in micro-USD (10% reserved for interactive turns)",
+      "Range": "0 to 1000000000",
+      "Default": 5000000,
+      "Setting": 5000000
+    }
+  },
+  "egress_proxy": {
+    "allowed_domains": {
+      "Description": "Hostnames (leading-dot suffix match) reachable by sandboxed subprocesses via core Egress Proxy",
+      "Range": "comma-separated hostnames | \"\"",
+      "Default": "",
+      "Setting": ".github.com,.githubusercontent.com,proxy.golang.org,registry.npmjs.org"
+    },
+    "unknown_domain_action": {
+      "Description": "Action when a sandboxed subprocess requests a domain not in allowed_domains",
+      "Range": "\"deny\" | \"ask_owner\"",
+      "Default": "deny",
+      "Setting": "deny"
+    }
+  },
+  "routing": {
+    "probe_dial_timeout_ms": {
+      "Description": "Fast mesh/LAN endpoint reachability probe timeout in milliseconds",
+      "Range": "50 to 5000",
+      "Default": 200,
+      "Setting": 200
+    },
+    "prefill_ttft_timeout_ms": {
+      "Description": "Maximum time-to-first-token deadline in milliseconds for large local prefill",
+      "Range": "1000 to 600000",
+      "Default": 60000,
+      "Setting": 60000
+    },
+    "min_decision_conf_bps": {
+      "Description": "Minimum Tier 0 classification confidence (basis points) before routing to high-reasoning endpoint",
+      "Range": "0 to 10000",
+      "Default": 7500,
+      "Setting": 7500
+    },
+    "min_output_quality_bps": {
+      "Description": "Minimum rubric quality score (basis points) required before 1-shot escalation",
+      "Range": "0 to 10000",
+      "Default": 7000,
+      "Setting": 7000
+    },
+    "reserved_interactive_slots": {
+      "Description": "Local GPU slots reserved for interactive turns (time-sliced yield when total_slots == 1)",
+      "Range": "0 to 16",
+      "Default": 1,
+      "Setting": 1
+    }
+  },
+  "collab_and_factory": {
+    "max_collab_hops": {
+      "Description": "Maximum AI-to-AI delegation stages per collab_chain before transitioning to waiting_human_checkpoint",
+      "Range": "1 to 10",
+      "Default": 3,
+      "Setting": 3
+    },
+    "default_chain_budget_micro_usd": {
+      "Description": "Default spending ceiling in micro-USD (settled + reserved) for a single multi-AI collab_chain",
+      "Range": "0 to 100000000",
+      "Default": 1000000,
+      "Setting": 1000000
+    },
+    "max_auto_issues_per_day": {
+      "Description": "Maximum automated Clean-Room Scout issues allowed to be filed per project per UTC day",
+      "Range": "0 to 50",
+      "Default": 3,
+      "Setting": 3
+    },
+    "heartbeat_interval_sec": {
+      "Description": "Active Run liveness heartbeat interval in seconds (>3x triggers stale warning on /api/v1/status)",
+      "Range": "10 to 300",
+      "Default": 60,
+      "Setting": 60
+    },
+    "loop_window_size": {
+      "Description": "Sliding history window of recent tool calls hashed by SHA-256 for ping-pong cycle detection",
+      "Range": "3 to 50",
+      "Default": 10,
+      "Setting": 10
+    },
+    "loop_repeat_threshold": {
+      "Description": "Identical (tool_name, canonical_args_hash) occurrences within loop_window_size before loop warning/halt",
+      "Range": "2 to 20",
+      "Default": 5,
+      "Setting": 5
+    },
+    "stall_window_steps": {
+      "Description": "Consecutive steps without new verify_cmd pass, unseen worktree tree_sha, or new Artifact before stall warning/halt",
+      "Range": "3 to 30",
+      "Default": 8,
+      "Setting": 8
+    }
+  },
+  "extensions": {}
+}

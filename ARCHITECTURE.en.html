@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>LeanRein Architecture Specification v0.9.5 (Pure-Go Sovereign Multi-LLM Control Plane)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f8fafc; --bg-dark: #0b1120;
+      --surface-light: #ffffff; --surface-dark: #111827;
+      --surface-alt-light: #f1f5f9; --surface-alt-dark: #1e293b;
+      --border-light: #e2e8f0; --border-dark: #273549;
+      --text-light: #0f172a; --text-dark: #e2e8f0;
+      --muted-light: #475569; --muted-dark: #94a3b8;
+      --accent-light: #2563eb; --accent-dark: #60a5fa;
+      --tier0-bg-light: #fef3c7; --tier0-bg-dark: #451a03;
+      --tier0-fg-light: #92400e; --tier0-fg-dark: #fcd34d;
+      --tier1-bg-light: #dcfce7; --tier1-bg-dark: #052e16;
+      --tier1-fg-light: #166534; --tier1-fg-dark: #86efac;
+      --tier2-bg-light: #e0e7ff; --tier2-bg-dark: #1e1b4b;
+      --tier2-fg-light: #3730a3; --tier2-fg-dark: #a5b4fc;
+      --code-bg-light: #0f172a; --code-bg-dark: #020617;
+      --scroll-track-light: #e2e8f0; --scroll-track-dark: #1e293b;
+      --scroll-thumb-light: #64748b; --scroll-thumb-dark: #64748b;
+
+      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
+      --border: var(--border-light); --text: var(--text-light); --muted: var(--muted-light);
+      --accent: var(--accent-light); --tier0-bg: var(--tier0-bg-light); --tier0-fg: var(--tier0-fg-light);
+      --tier1-bg: var(--tier1-bg-light); --tier1-fg: var(--tier1-fg-light);
+      --tier2-bg: var(--tier2-bg-light); --tier2-fg: var(--tier2-fg-light);
+      --code-bg: var(--code-bg-light); --scroll-track: var(--scroll-track-light); --scroll-thumb: var(--scroll-thumb-light);
+
+      @media (prefers-color-scheme: dark) {
+        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
+        --border: var(--border-dark); --text: var(--text-dark); --muted: var(--muted-dark);
+        --accent: var(--accent-dark); --tier0-bg: var(--tier0-bg-dark); --tier0-fg: var(--tier0-fg-dark);
+        --tier1-bg: var(--tier1-bg-dark); --tier1-fg: var(--tier1-fg-dark);
+        --tier2-bg: var(--tier2-bg-dark); --tier2-fg: var(--tier2-fg-dark);
+        --code-bg: var(--code-bg-dark); --scroll-track: var(--scroll-track-dark); --scroll-thumb: var(--scroll-thumb-dark);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --tier0-bg: light-dark(var(--tier0-bg-light), var(--tier0-bg-dark));
+        --tier0-fg: light-dark(var(--tier0-fg-light), var(--tier0-fg-dark));
+        --tier1-bg: light-dark(var(--tier1-bg-light), var(--tier1-bg-dark));
+        --tier1-fg: light-dark(var(--tier1-fg-light), var(--tier1-fg-dark));
+        --tier2-bg: light-dark(var(--tier2-bg-light), var(--tier2-bg-dark));
+        --tier2-fg: light-dark(var(--tier2-fg-light), var(--tier2-fg-dark));
+        --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
+        --scroll-track: light-dark(var(--scroll-track-light), var(--scroll-track-dark));
+        --scroll-thumb: light-dark(var(--scroll-thumb-light), var(--scroll-thumb-dark));
+      }
+
+      accent-color: var(--accent);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.68;
+      background: var(--bg);
+      color: var(--text);
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 295px minmax(0, 1fr);
+      max-inline-size: 1480px;
+      margin-inline: auto;
+      gap: 2rem;
+      padding: 1.5rem;
+    }
+    @media (width < 960px) {
+      .layout { grid-template-columns: minmax(0, 1fr); padding: 1rem; gap: 1.25rem; }
+    }
+
+    .sidebar {
+      position: sticky;
+      inset-block-start: 1.25rem;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      max-block-size: calc(100dvh - 2.5rem);
+      overflow-y: auto;
+    }
+    @media (width < 960px) { .sidebar { position: static; max-block-size: none; } }
+    .sidebar h2 { margin: 0 0 0.75rem; font-size: 0.84rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .toc { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.32rem; font-size: 0.85rem; }
+    .toc a { display: block; padding: 0.24rem 0.5rem; border-radius: 6px; color: var(--text); }
+    .toc a:hover { background: var(--surface-alt); color: var(--accent); text-decoration: none; }
+
+    main { display: grid; gap: 1.75rem; min-inline-size: 0; }
+    .hero, section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.85rem;
+      min-inline-size: 0;
+    }
+    .hero h1 { margin: 0 0 0.75rem; font-size: clamp(1.5rem, 2.5vw, 2.1rem); line-height: 1.25; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 1rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.76rem; font-weight: 600;
+      padding: 0.22rem 0.65rem; border-radius: 999px; background: var(--surface-alt);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .badge.tier0 { background: var(--tier0-bg); color: var(--tier0-fg); border-color: transparent; }
+    .badge.tier1 { background: var(--tier1-bg); color: var(--tier1-fg); border-color: transparent; }
+    .badge.tier2 { background: var(--tier2-bg); color: var(--tier2-fg); border-color: transparent; }
+
+    section.card h2 { margin: 0 0 1rem; font-size: 1.34rem; padding-block-end: 0.5rem; border-block-end: 1px solid var(--border); }
+    section.card h3 { margin: 1.5rem 0 0.75rem; font-size: 1.06rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+    .subcard { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.15rem; }
+    .subcard h4 { margin: 0 0 0.45rem; font-size: 0.97rem; }
+    .subcard p, .subcard ul { margin: 0; font-size: 0.89rem; color: var(--muted); }
+    .subcard ul { padding-inline-start: 1.2rem; }
+
+    .table-wrapper {
+      overflow: auto; max-inline-size: 100%; max-block-size: min(560px, 75vh);
+      container-type: inline-size; border: 1px solid var(--border); border-radius: 10px; margin-block: 1rem;
+    }
+    .table-wrapper:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+    caption { text-align: start; font-weight: 600; padding: 0.65rem 0.9rem; background: var(--surface-alt); border-block-end: 1px solid var(--border); }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
+    thead th { background: var(--surface-alt); text-align: start; padding: 0.65rem 0.8rem; border-block-end: 1px solid var(--border); white-space: nowrap; }
+    tbody th, tbody td { padding: 0.65rem 0.8rem; border-block-end: 1px solid var(--border); vertical-align: top; background: var(--surface); }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; font-weight: 700; border-inline-end: 1px solid var(--border); }
+    tr.highlight th, tr.highlight td { background: var(--surface-alt); }
+
+    @container (width < 640px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr { margin-block-end: 0.9rem; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+      tbody th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--surface-alt); border-inline-end: none; }
+      tbody td:last-child { border-block-end: none; }
+      tbody td::before { content: attr(data-label) ": "; font-weight: 700; color: var(--muted); display: inline-block; margin-inline-end: 0.35rem; }
+    }
+
+    pre {
+      background: var(--code-bg); color: #e2e8f0; color-scheme: dark; padding: 1.1rem 1.25rem;
+      border-radius: 10px; overflow-x: auto; font-size: 0.82rem; line-height: 1.55; border: 1px solid #1e293b; margin-block: 0.9rem;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88em; }
+    :not(pre) > code { background: var(--surface-alt); border: 1px solid var(--border); padding: 0.1rem 0.38rem; border-radius: 5px; }
+    .callout { border-inline-start: 4px solid var(--accent); background: var(--surface-alt); padding: 0.9rem 1.1rem; border-radius: 0 8px 8px 0; margin-block: 1rem; font-size: 0.9rem; }
+    footer { text-align: center; color: var(--muted); font-size: 0.84rem; padding-block: 1rem 2rem; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <nav class="sidebar" aria-label="Table of Contents">
+      <h2>LeanRein v0.9.5 (EN)</h2>
+      <p style="margin:0 0 0.75rem;font-size:0.8rem;">
+        🏠 <a href="README.md">README</a> ｜ 🌐 <a href="ARCHITECTURE.html"><strong>日本語 HTML</strong></a> ｜ <a href="ARCHITECTURE.en.md">EN MD</a> ｜ <a href="ARCHITECTURE.md">JA MD</a>
+      </p>
+      <ol class="toc">
+        <li><a href="#sec-1">1. Strategic Moat, Liberations &amp; Tiers</a></li>
+        <li><a href="#sec-2">2. Five Frozen v1 Core Contracts</a></li>
+        <li><a href="#sec-3">3. System Architecture &amp; Go Modules</a></li>
+        <li><a href="#sec-4">4. Routing &amp; OS / Proxy Containment</a></li>
+        <li><a href="#sec-5">5. JSON SSOT &amp; SQLite Kernel DDL</a></li>
+        <li><a href="#sec-6">6. Public API v1, Quotas &amp; Rewind</a></li>
+        <li><a href="#sec-7">7. Three Surfaces &amp; Tier E Gate</a></li>
+        <li><a href="#sec-8">8. 23 Lean 4 Theorems &amp; Gates 0–5</a></li>
+        <li><a href="#sec-9">9. Go Repository Layout</a></li>
+        <li><a href="#sec-10">10. Phases &amp; v1 Acceptance Criteria</a></li>
+        <li><a href="#sec-11">11. 3 Wire Dialects &amp; Zero Fatigue</a></li>
+        <li><a href="#sec-12">12. Official ACP, Quorum &amp; Auto-Yank</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <header class="hero">
+        <div class="meta-row">
+          <span class="badge">LeanRein v0.9.5 (Initial-Verified Freeze)</span>
+          <span class="badge">2026-12-08</span>
+          <span class="badge tier1">Lean 4.36.0: 23 Theorems (0 sorry)</span>
+          <span class="badge tier0">SQLite Kernel: 51+2 Tables / 48 Triggers</span>
+          <span class="badge tier2"><a href="ARCHITECTURE.html" style="color:inherit;">日本語版へ切替 →</a></span>
+        </div>
+        <h1>LeanRein Architecture Specification (Pure-Go Sovereign Multi-LLM Control Plane)</h1>
+        <p style="margin:0;color:var(--muted);">
+          Built on <em>Deterministic First, Prose Last</em>: inline JSON and SQLite DDL bloat are extracted into machine-verified SSOT artifacts (<a href="spec/LeanRein.lean"><code>spec/LeanRein.lean</code></a>, <a href="db/schema.sql"><code>db/schema.sql</code></a>, <a href="config/default.leanrein.json"><code>config/default.leanrein.json</code></a>). Delivers <strong>① a Zero-Credential WebAuthn 1-Time-Challenge Sovereign Hub</strong> and <strong>② a Governed Bidirectional Multi-LLM MCP Broker (<code>leanrein mcp-serve --project</code>)</strong> breaking first-party IDE model lock-in under full SQLite kernel enforcement.
+        </p>
+      </header>
+
+      <section class="card" id="sec-1">
+        <h2>1. Strategic Positioning, User Pyramid &amp; Release Gate Policy</h2>
+        <div class="callout">
+          <strong>Two Core Liberations:</strong> <strong>Liberation ① — Zero-Credential Edge Device → Single Sovereign Hub</strong> (all API keys stay on the hub; edge devices hold only their device signing keypair; single-device high-risk <code>&gt;= 7500 bps</code> approval requires <code>hardware_biometric</code> WebAuthn UV / direct device-key signature over a 1-time <code>approval_challenges</code> row, while vendor-cloud-relayed wearables [e.g., Muse Charm] operate honestly at <code>session_token</code> assurance and forward high-risk challenges to a FaceID/Passkey phone) + <strong>Liberation ② — Governed Bidirectional Multi-LLM MCP Broker</strong> (lets Antigravity, Claude Code, etc. invoke Grok, GPT, OpenRouter [200+], and local 100B <code>LeanSonic</code> GPUs under SQLite <code>peer_dispatch</code> egress triggers, secret exclusions, 6-tier budgets, and cross-family blind quorum).
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="cap-pyramid" class="table-wrapper">
+          <table>
+            <caption id="cap-pyramid">Five-Tier User Pyramid (Tiers A–E) &amp; Zero-SDK 3-Protocol Strategy</caption>
+            <thead>
+              <tr><th>Tier</th><th>Representative Environment (2026-12)</th><th><code>LeanRein</code> Routing &amp; Governance Optimization</th></tr>
+            </thead>
+            <tbody>
+              <tr class="highlight"><th>Tier A: Hetero / Multi-GPU Cluster</th><td data-label="Env">96–512 GB unified-memory hosts + multi-GPU local servers</td><td data-label="Strategy"><code>trusted_lan</code> multi-node dispatch; full autonomous factory with zero cloud spend.</td></tr>
+              <tr class="highlight"><th>Tier B: Single-Box Pro Engineer</th><td data-label="Env">128 GB unified-memory machine (<code>darwin/arm64</code> / <code>windows/arm64</code>)</td><td data-label="Strategy">Dual-resident 100B MoE + small Decision LLM on <code>127.0.0.1</code> (<code>compute_domain</code> arbitration).</td></tr>
+              <tr class="highlight"><th>Tier C: High-Speed Local Worker</th><td data-label="Env">Single 12–32 GB GPU + 32–64 GB RAM + NVMe SSD</td><td data-label="Strategy">Multi-thousand tps prefill / multi-hundred tps decode; primary worker &amp; 95%-quota evacuation target.</td></tr>
+              <tr><th>Tier D: Roamable Hybrid Developer</th><td data-label="Env">32 GB laptop (9B resident) + Tailscale/ZeroTier + Cloud/ACP + Phone</td><td data-label="Strategy">Instant local 9B triage + <code>200ms</code> dial-breaker failover across home mesh and cloud.</td></tr>
+              <tr><th>Tier E: Always-On Edge My Own Agent</th><td data-label="Env">Cloudflare Computer (VM + DO SQLite + R2) [Phase 5]</td><td data-label="Strategy">Pre-<code>202</code> DO SQLite envelope durability + <code>writer_epoch</code> side-effect fencing (§7.2).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sec-2">
+        <h2>2. Five Frozen v1 Core Contracts</h2>
+        <div class="grid-2">
+          <div class="subcard">
+            <h4>Contracts 1 &amp; 2: Composite-FK Isolation, Point-in-Time Fork &amp; 3-Layer Channels</h4>
+            <p>Mandatory <code>PRAGMA foreign_keys == 1</code> on every connection. Triple composite FKs block cross-project artifact refs and isolate forks (<code>fork_point_in_time_isolated</code>). Shared channel deletion restricted to <code>owner/admin</code>; bidirectional HMAC on external Gateways.</p>
+          </div>
+          <div class="subcard">
+            <h4>Contract 3: Single-Winner Outbox Atomic With Revocation &amp; Downgrade</h4>
+            <p><code>external_effects</code> enforces single-winner leases and 2-axis Egress triggers; downgrading Egress or revoking <code>consent_external_ai</code> atomically cancels queued <code>prepared</code> rows and wipes payloads (<code>outbox_single_winner_and_revoke_cancel</code>).</p>
+          </div>
+          <div class="subcard">
+            <h4>Contract 4: Gate-0 Proxies, 6-Tier Reservation Budget &amp; Quota Evacuation</h4>
+            <p>Enforces <code>spent + reserved &lt;= cap</code> across all 6 tiers (<code>no_overspend</code>). Tracks <code>plan_quota_windows</code>, pausing new factory batches at 80% and checkpoint-evacuating at 95% (<code>quota_evacuates_before_exhaustion</code>).</p>
+          </div>
+          <div class="subcard">
+            <h4>Contract 5: <code>transport×zone</code> Soundness, Official ACP &amp; Irreversible Tombstones</h4>
+            <p>External transports cannot spoof <code>loopback</code> or hold <code>workspace_worktree</code> (<code>transport_zone_sound</code>). <code>(share_id,project_id)</code> composite-FK shares scrub deleted source events into irreversible tombstones.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-3">
+        <h2>3. System Architecture &amp; Core Go Modules</h2>
+        <p>
+          A single pure-Go static binary (<code>CGO_ENABLED=0</code>, handwritten Go <code>&lt;= 15,000</code> LOC, <code>&lt;= 30 MiB</code>) integrating: <strong>① Ingress, Peer/Official-ACP Auth &amp; 1-Time-Challenge Biometric ACL</strong> (<code>api</code>, <code>channel</code>, <code>principal</code>), <strong>② Pluggable Loop, <code>step_snapshots</code> Rewind, Immutable <code>collab_rounds</code> &amp; Auto-Yank 5-Asset Release Factory</strong> (<code>run</code>, <code>session</code>, <code>topic</code>, <code>profile</code>, <code>automation</code>), <strong>③ Zero-SDK 3 Wire Dialects, Router &amp; 6-Tier Budget + Quota Ledger</strong> (<code>capability</code>, <code>router</code>, <code>budget</code>), and <strong>④ Lean-Generated JSON Config, Gate-0/Egress Proxies, MIOU-Guarded <code>mcp_servers</code>, <code>wazero</code> 2s Kill &amp; Pure-Go SQLite (<code>modernc v1.64+</code> / <code>ncruces v0.38+ fts5.Register</code>) Single Writer</strong>.
+        </p>
+      </section>
+
+      <section class="card" id="sec-4">
+        <h2>4. Capability Routing, Single-Slot Guarantees &amp; OS/Proxy Isolation</h2>
+        <p>
+          Separates <code>probe_dial_timeout_ms (200ms)</code> from <code>prefill_ttft_timeout_ms (60s)</code> and auto-invalidates preempted Gate 4 ABBA trials. Subprocesses (<code>bash</code>, <code>stdio MCP</code>, <code>CDP</code>) run with zero credentials and zero direct network/DNS access under macOS Seatbelt, Linux <code>unshare -n</code> + Landlock (optional external <code>gVisor runsc</code>), and Windows WFP + AppContainer + Job Object, routing solely through core <strong>Egress Proxy</strong> and <strong>Gate-0 SCM Proxy</strong>.
+        </p>
+      </section>
+
+      <section class="card" id="sec-5">
+        <h2>5. Self-Documented JSON SSOT &amp; SQLite Kernel DDL Architecture</h2>
+        <div class="callout">
+          <strong>Extracted Executable SSOT:</strong> All 22 4-field configuration leaves are emitted directly from <a href="spec/LeanRein/ConfigSchema.lean"><code>spec/LeanRein/ConfigSchema.lean</code></a> into <a href="config/default.leanrein.json"><code>config/default.leanrein.json</code></a> and drift-checked by Gate 1; all 51 regular tables + 2 trigram FTS5 virtual tables (<code>61</code> <code>sqlite_master</code> tables) + 48 triggers live in <a href="db/schema.sql"><code>db/schema.sql</code></a> and are verified by <a href="tests/sqlite_adversarial_test.py"><code>tests/sqlite_adversarial_test.py</code></a> in Gate 3.
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="cap-ddl" class="table-wrapper">
+          <table>
+            <caption id="cap-ddl"><code>db/schema.sql</code> Domain Summary (51 Regular Tables + 2 <code>trigram</code> FTS5 Tables &amp; 48 Triggers)</caption>
+            <thead>
+              <tr><th>Domain Group</th><th>Representative Tables</th><th>Core Invariants Enforced by SQLite Triggers &amp; Composite FKs</th></tr>
+            </thead>
+            <tbody>
+              <tr><th>0–3. Principals, Projects &amp; Spaces</th><td data-label="Tables"><code>principals</code>, <code>peer_connectors</code>, <code>projects</code>, <code>sessions</code>, <code>space_members</code></td><td data-label="Invariants"><code>transport×trust_zone</code> lock, 1-human-1-account official ACP binding, sole-owner guard, external/ACP <code>workspace_worktree</code> block.</td></tr>
+              <tr><th>4–5. Collab, Runs &amp; Taint</th><td data-label="Tables"><code>collab_chains</code>, <code>collab_rounds</code>, <code>runs</code>, <code>step_snapshots</code>, <code>review_verdicts</code></td><td data-label="Invariants"><code>spent+reserved&lt;=budget</code>, <code>collab_round_immutable</code>, anti-spoof/self-review block, monotonic <code>runs_taint_monotonic</code>.</td></tr>
+              <tr><th>6–8. FTS5, Shares &amp; Outbox</th><td data-label="Tables"><code>events(_fts)</code>, <code>topic_shares</code>, <code>topic_share_items(_fts)</code>, <code>external_effects</code></td><td data-label="Invariants">CJK+ASCII <code>trigram</code> FTS5, safe detach triggers, irreversible <code>[deleted_by_author]</code> tombstones, instant Outbox cancel/wipe on downgrade or consent revocation.</td></tr>
+              <tr class="highlight"><th>9–11. Quarantine, Biometrics &amp; Release</th><td data-label="Tables"><code>mcp_servers</code>, <code>paired_devices</code>, <code>approval_challenges</code>, <code>approvals</code>, <code>release_ledgers</code>, <code>release_asset_receipts</code>, <code>release_rechecks</code></td><td data-label="Invariants">Mandatory <code>stdio</code> MCP SHA-256, atomic 1-time biometric challenge consumption, external-taint delegated release block, 5-target (<code>&lt;=30MiB</code>) smoke gate + auto-yank on failed recheck.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sec-6">
+        <h2>6. Public API v1, Transparency, Step Rewind &amp; Inbound MCP</h2>
+        <p>
+          Exposes <strong><code>GET /api/v1/status</code></strong> (heartbeat, <code>continues_if_laptop_closed</code>, <code>tools_dropped[]</code>, <code>egress_denied_recent[]</code>, <code>instruction_files[]</code>, <code>model_regression_suspected</code>), <strong><code>GET /api/v1/usage</code></strong> (6-tier <code>spent+reserved</code> + <code>plan_quota_windows</code>), pre-execution cost estimate <strong><code>POST /runs?dry_estimate=true</code></strong> (<code>p50/p90</code>), git tree restoration <strong><code>POST /api/v1/runs/{id}/rewind</code></strong>, 1-time challenge issuance <strong><code>POST /api/v1/approvals/{id}/challenge</code></strong>, and bidirectional MCP <strong><code>POST /api/v1/mcp</code></strong> (minimum 90-day backward compatibility).
+        </p>
+      </section>
+
+      <section class="card" id="sec-7">
+        <h2>7. Surface Architecture &amp; Tier E (Cloudflare Computer) Gate</h2>
+        <p>
+          <strong>① Portable Voice &amp; WebAuthn Biometric Hub</strong> (direct WebAuthn/device-key devices complete <code>hardware_biometric</code> approvals; cloud-relayed wearables run at <code>session_token</code> + phone push handover), <strong>② IDE MCP Broker (<code>leanrein mcp-serve --project</code>)</strong>, and <strong>③ Lightweight PWA Workspace (<code>&lt;=200KB</code>)</strong> share API v1. Tier E (pre-<code>202</code> DO durability, <code>writer_epoch</code> fencing, 0s revocation) is gated independently in Phase 5.
+        </p>
+      </section>
+
+      <section class="card" id="sec-8">
+        <h2>8. Formal Verification Scope (23 Lean 4 Theorems) &amp; <code>Gates 0–5</code></h2>
+        <div tabindex="0" role="region" aria-labelledby="cap-g9" class="table-wrapper">
+          <table>
+            <caption id="cap-g9">Compile-Time Verified Theorems in <code>spec/LeanRein.lean</code></caption>
+            <thead>
+              <tr><th>Module</th><th>Verified Lean 4 Theorems</th><th>Proven Guarantee</th></tr>
+            </thead>
+            <tbody>
+              <tr><th><code>ConfigSchema</code></th><td data-label="Theorems"><code>ceiling_monotone</code>, <code>ceiling_idempotent</code>, <code>canonical_leaf_count</code></td><td data-label="Guarantee">Owner Ceiling non-escalation, idempotent projection, and exact 22-leaf SSOT parity.</td></tr>
+              <tr><th><code>AgentLoop</code></th><td data-label="Theorems"><code>terminates</code>, <code>stall_halts_after_warning</code>, <code>hop_limit_safe_checkpoint</code></td><td data-label="Guarantee">Turn-bound termination, 8-step semantic stall halt after warning, safe hop/budget checkpointing.</td></tr>
+              <tr><th><code>CapabilityRouter</code></th><td data-label="Theorems"><code>transport_zone_sound</code>, <code>egress_no_leak</code></td><td data-label="Guarantee">External peers barred from worktrees; external cloud dispatch impossible without 2-axis egress &amp; unanimous consent.</td></tr>
+              <tr><th><code>BudgetLedger</code></th><td data-label="Theorems"><code>no_overspend</code>, <code>parallel_unsettled_blocks_overrun</code>, <code>quota_evacuates_before_exhaustion</code></td><td data-label="Guarantee">6-tier <code>spent+reserved&lt;=cap</code> preservation, parallel overrun block, deterministic evacuation at 95% quota.</td></tr>
+              <tr><th><code>SessionRun</code></th><td data-label="Theorems"><code>fork_point_in_time_isolated</code>, <code>share_same_project_and_frozen</code>, <code>tombstone_irreversible</code>, <code>outbox_single_winner_and_revoke_cancel</code></td><td data-label="Guarantee">Fork isolation, same-project frozen snapshots, irreversible tombstones, single-winner Outbox &amp; revocation cancel.</td></tr>
+              <tr class="highlight"><th><code>ApprovalAcl</code> &amp; <code>HashEdit</code></th><td data-label="Theorems"><code>taint_monotonic</code>, <code>write_local_no_approval_fatigue</code>, <code>high_risk_requires_fresh_biometric_challenge</code>, <code>delegated_policy_blocks_external_taint_release</code>, <code>cross_family_quorum_sound</code>, <code>release_requires_five_smoke_and_auto_yanks</code>, <code>atomic_preserve_on_mismatch</code>, <code>rewind_restores_exact_tree</code></td><td data-label="Guarantee">Monotonic taint, zero-fatigue worktree edits (1500&lt;2500), fresh biometric challenge for &gt;=7500, external-taint delegated release block, cross-family quorum, 5-asset release &amp; auto-yank, atomic HashEdit &amp; exact tree rewind.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sec-9">
+        <h2>9. Go Repository Layout</h2>
+<pre><code>leanrein/
+├── cmd/leanrein/main.go         # serve / mcp-serve / devices / status / usage / prompt-size / egress / rewind / chat / run / approve
+├── internal/                    # Handwritten Go &lt;= 15,000 LOC (config, principal, api, session, topic, run, artifact, capability, router, budget, profile, channel, connector, plugin, automation, tools, store, cli)
+├── spec/                        # Gate 0: Lean 4.36.0 across 7 modules &amp; 23 theorems + leanrein-gen
+├── db/schema.sql                # Gate 0: 51 regular tables + 2 trigram FTS5 + 48 triggers
+├── config/default.leanrein.json # Gate 0: Lean-emitted 22-leaf Self-Documented JSON
+└── capability/catalog.json, ci/{trust_core.paths,gates_manifest.json,check_lean_axioms.py}, scripts/check_all_gates.sh, tests/</code></pre>
+      </section>
+
+      <section class="card" id="sec-10">
+        <h2>10. Implementation Phases &amp; v1 Acceptance Criteria</h2>
+        <p>
+          <strong>Phase 0</strong> (23 Lean 4 theorems, <code>db/schema.sql</code> 48 triggers, 5-target <code>modernc/ncruces</code> FTS5 check) → <strong>Phase 1–2</strong> (stdlib <code>net/http</code> 3 wire dialects, WebAuthn 1-time challenge approvals, <code>leanrein mcp-serve --project</code>, <code>rewind</code>) → <strong>Phase 3 [v1 Ship]</strong> (OS sandboxes, Egress/Gate-0 SCM proxies, official ACP/A2A peers, blind review quorum, 5-asset release &amp; auto-yank) → <strong>Phase 4 [v1.x]</strong> (WebRTC voice SLO &amp; weekly canary) → <strong>Phase 5</strong> (Tier E Cloudflare VM independent gate).
+        </p>
+      </section>
+
+      <section class="card" id="sec-11">
+        <h2>11. Agent Execution, 3 Native Wire Protocols, Zero Approval Fatigue &amp; Supply-Chain Quarantine</h2>
+        <div class="grid-2">
+          <div class="subcard">
+            <h4>11.1–11.3 8-Step Semantic Stall &amp; Zero-SDK 3 Wire Dialects</h4>
+            <ul>
+              <li>3-consecutive, 5-in-10 window, and 8-step semantic stall detector; SHA-pinned <code>.leanrein/trusted_instructions.json</code>; DB-verified 80% compaction.</li>
+              <li>~1,000 LOC over stdlib <code>net/http</code>: ① <code>openai_compat</code> (OpenAI/Grok/OpenRouter/Local <code>LeanSonic</code>), ② <code>anthropic_messages</code>, ③ <code>google_genai</code>.</li>
+            </ul>
+          </div>
+          <div class="subcard">
+            <h4>11.4–11.9 Zero-Fatigue Worktrees, MIOU Defense &amp; <code>wazero</code> 2s Kill</h4>
+            <ul>
+              <li>Isolated worktree <code>write_local</code> stays at <code>1500 bps &lt; 2500</code> (always auto-allowed) with instant <code>step_snapshots</code> rewind.</li>
+              <li><code>&gt;= 7500 bps</code> requires WebAuthn/device-key signature + atomic 1-time challenge consumption (<code>&gt;= 9500</code> 15m expiry; <code>trust_core_override</code> requires <code>visual_diff_capable=1</code>).</li>
+              <li>Mandatory <code>stdio</code> MCP <code>artifact_sha256</code> &amp; first-run network-cut quarantine; <code>wazero</code> 2s forced cancellation.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-12">
+        <h2>12. Official ACP, Immutable Blind Review, Unified Auth Matrix, 5-Target Auto-Yank Release &amp; Governed MCP</h2>
+        <div tabindex="0" role="region" aria-labelledby="cap-auth" class="table-wrapper">
+          <table>
+            <caption id="cap-auth">Unified Single-Table Action Authorization Matrix (<code>taint_class</code> × <code>decision_mode</code>)</caption>
+            <thead>
+              <tr><th>Action</th><th><code>none</code></th><th><code>repo_pinned</code></th><th><code>external</code></th><th><code>merge_policies</code></th><th>Required Role &amp; DB/Proxy Invariant</th></tr>
+            </thead>
+            <tbody>
+              <tr class="highlight"><th>Worktree Edit (<code>write_local</code>)</th><td data-label="none">Auto (<code>1500</code>)</td><td data-label="repo"><strong>Auto (<code>1500</code>)</strong></td><td data-label="ext"><strong>Auto (<code>1500</code>)</strong></td><td data-label="Policy">Not needed</td><td data-label="Invariant"><code>step_snapshots</code> instant <code>rewind</code></td></tr>
+              <tr><th>Same-Thread Reply / Cross Forward</th><td data-label="none">Auto / 1st Appr</td><td data-label="repo">Auto / Every Appr</td><td data-label="ext">Auto / <strong>Every Appr</strong></td><td data-label="Policy">None / <strong>Forbidden</strong></td><td data-label="Invariant">Locked thread / Active <code>member+</code></td></tr>
+              <tr><th>Branch Push / PR (<code>scm_push/pr</code>)</th><td data-label="none">Auto <code>leanrein/*</code></td><td data-label="repo">Capped (<code>&lt;=3,&lt;=5/d</code>)</td><td data-label="ext"><code>interactive</code> on PR</td><td data-label="Policy">Non-core Draft</td><td data-label="Invariant"><code>main</code> push blocked; Review Packet</td></tr>
+              <tr class="highlight"><th>PR Merge (<code>scm_merge</code>)</th><td data-label="none"><code>owner</code> / policy</td><td data-label="repo"><code>owner</code> / policy</td><td data-label="ext"><code>owner</code> / policy</td><td data-label="Policy">Non-core only</td><td data-label="Invariant"><code>merge_queue</code> + all Gates + cross-family quorum</td></tr>
+              <tr class="highlight"><th>Tag &amp; Release (<code>scm_release</code>)</th><td data-label="none"><code>owner</code> bio / policy</td><td data-label="repo"><code>owner</code> bio / policy</td><td data-label="ext"><strong><code>owner</code> 1-time bio only</strong></td><td data-label="Policy">No-<code>external</code> only</td><td data-label="Invariant">All 5 assets smoke-verified + failed recheck auto-yanks</td></tr>
+              <tr><th>Trust Core Edit (<code>trust_core_override</code>)</th><td data-label="none"><strong>Visual diff + bio</strong></td><td data-label="repo"><strong>Visual diff + bio</strong></td><td data-label="ext"><strong>Visual diff + bio (15m)</strong></td><td data-label="Policy"><strong>Strictly Forbidden</strong></td><td data-label="Invariant"><code>visual_diff_capable=1</code> + 1-time challenge</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer>
+        LeanRein Architecture Specification v0.9.5 (English HTML) — Synchronized with <code>ARCHITECTURE.en.md</code>, <code>ARCHITECTURE.md</code>, <code>ARCHITECTURE.html</code>, <code>spec/LeanRein.lean</code> &amp; <code>db/schema.sql</code>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

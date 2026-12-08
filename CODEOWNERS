@@ -1,0 +1,17 @@
+# ============================================================================
+# LeanRein Immutable Trust Core (Gate 0 Security Boundary)
+# ============================================================================
+# Autonomous coding agents may ONLY modify mutable implementation files outside
+# `ci/trust_core.paths`. Any modification to the Formal Specification Core,
+# SQLite Kernel DDL, Generated Config SSOT, CI Gates, Workflows, or Adversarial
+# Tests below MUST be rejected by Gate 0 for autonomous PRs and requires an
+# explicit human owner `trust_core_override` approval (`visual_diff_capable=1`).
+
+/CODEOWNERS                          @tjm8874
+/spec/                               @tjm8874
+/db/schema.sql                       @tjm8874
+/config/default.leanrein.json        @tjm8874
+/ci/                                 @tjm8874
+/scripts/check_all_gates.sh          @tjm8874
+/tests/                              @tjm8874
+/.github/                            @tjm8874

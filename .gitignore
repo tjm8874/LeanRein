@@ -1,0 +1,26 @@
+# Lean 4 / Lake build cache
+/spec/.lake/
+
+# Go build outputs (Phase 1+)
+/bin/
+/dist/
+/leanrein
+*.exe
+*.test
+*.out
+
+# Local runtime state & SQLite databases
+/.leanrein/*.db
+/.leanrein/*.db-shm
+/.leanrein/*.db-wal
+*.sqlite
+*.sqlite3
+
+# Local design review notes & survey PDFs (kept locally, excluded from public repo)
+/Review_*.md
+/*.pdf
+
+# Python / OS / Editor
+__pycache__/
+*.pyc
+.DS_Store

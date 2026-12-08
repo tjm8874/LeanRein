@@ -1,0 +1,20 @@
+# LeanRein v0.9.5 — Gate 0 Immutable Trust Core Paths
+# Any diff touching these paths without a human WebAuthn/biometric `trust_core_override`
+# approval (risk_score_bps >= 9500, visual_diff_capable = 1) is rejected by Gate 0.
+
+spec/**/*.lean
+spec/lakefile.toml
+spec/lean-toolchain
+db/schema.sql
+config/default.leanrein.json
+api/openapi.v1.yaml
+capability/catalog.json
+config/rubrics/**
+ci/**
+scripts/check_all_gates.sh
+tests/sqlite_adversarial_test.py
+tests/goldens/**
+tests/planted_faults/**
+.leanrein/task.json
+.leanrein/trusted_instructions.json
+CODEOWNERS
