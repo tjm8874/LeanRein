@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -110,6 +111,11 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 		{
 			name: "F06_Gate0_SCM_OpenPRFloodBreaker",
 			killed: func() bool {
+				for _, br := range []string{"leanrein/ok", "leanrein/flood-4"} {
+					cmd := exec.Command("git", "branch", "-f", br, "HEAD")
+					cmd.Dir = rig.srv.WorkspaceRoot
+					_ = cmd.Run()
+				}
 				for i := 0; i < 3; i++ {
 					_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/scm/validate", map[string]any{
 						"target_kind": "scm_pr", "branch_ref": "leanrein/ok", "changed_files": []string{"README.md"},

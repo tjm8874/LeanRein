@@ -7,15 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/capability"
-	"github.com/tjm8874/LeanRein/internal/principal"
 	"github.com/tjm8874/LeanRein/internal/store"
+	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
 type PeerRegistry map[string]PeerTarget
@@ -137,19 +135,12 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 	fullPrompt.WriteString(req.Prompt)
 
 	for _, rel := range req.ContextFiles {
-		if principal.IsForbiddenSecretPath(rel) {
-			return ConsultResult{}, fmt.Errorf("context file %q blocked by LeanRein secret-path exclusion policy", rel)
-		}
 		if req.WorkspaceRoot == "" {
 			return ConsultResult{}, fmt.Errorf("workspace root not configured for context_files")
 		}
-		abs := filepath.Join(req.WorkspaceRoot, filepath.Clean(rel))
-		raw, err := os.ReadFile(abs)
+		raw, err := tools.ReadFileConfined(req.WorkspaceRoot, rel, 128<<10)
 		if err != nil {
-			return ConsultResult{}, fmt.Errorf("read context file %q: %w", rel, err)
-		}
-		if len(raw) > 128<<10 {
-			raw = raw[:128<<10]
+			return ConsultResult{}, fmt.Errorf("context file %q rejected: %w", rel, err)
 		}
 		fullPrompt.WriteString("\n\n--- FILE: " + rel + " ---\n")
 		fullPrompt.Write(raw)

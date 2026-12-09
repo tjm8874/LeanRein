@@ -45,10 +45,18 @@ func prepareEphemeralSandboxWorktree(workspaceRoot, dbPath string) (string, func
 	}
 	cleanDB := ""
 	if dbPath != "" && dbPath != ":memory:" {
-		cleanDB = filepath.Clean(dbPath)
+		if absDB, err := filepath.Abs(dbPath); err == nil {
+			cleanDB = filepath.Clean(absDB)
+		} else {
+			cleanDB = filepath.Clean(dbPath)
+		}
 	}
-	_ = filepath.WalkDir(workspaceRoot, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil || path == workspaceRoot {
+	absWS := workspaceRoot
+	if a, err := filepath.Abs(workspaceRoot); err == nil {
+		absWS = a
+	}
+	_ = filepath.WalkDir(absWS, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || path == absWS {
 			return nil
 		}
 		if cleanDB != "" && (filepath.Clean(path) == cleanDB || filepath.Clean(path) == filepath.Dir(cleanDB)) {
@@ -57,7 +65,7 @@ func prepareEphemeralSandboxWorktree(workspaceRoot, dbPath string) (string, func
 			}
 			return nil
 		}
-		rel, err := filepath.Rel(workspaceRoot, path)
+		rel, err := filepath.Rel(absWS, path)
 		if err != nil {
 			return nil
 		}
@@ -67,6 +75,13 @@ func prepareEphemeralSandboxWorktree(workspaceRoot, dbPath string) (string, func
 				_ = os.MkdirAll(filepath.Join(tmpWT, ".git"), 0o755)
 			}
 			return filepath.SkipDir
+		}
+		// Never copy secret files/dirs (`.env*`, `.ssh`, `.aws`, `.npmrc`, `.netrc`, `api.token`, `*.pem`, `*.db`) (#45)
+		if principal.IsForbiddenSecretPath(rel) || tools.IsSecretWorktreeFile(rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		dst := filepath.Join(tmpWT, rel)
 		if d.IsDir() {

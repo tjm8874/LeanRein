@@ -63,6 +63,9 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/SessionRun.lean"
       declName := "LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel"
       summary := "Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade" }
+  , { file := "spec/LeanRein/SessionRun.lean"
+      declName := "LeanRein.SessionRun.packet_files_confined"
+      summary := "Peer dispatch context_files are strictly confined under workspace root, regular files, non-symlinks, and non-secret paths" }
   , { file := "spec/LeanRein/ApprovalAcl.lean"
       declName := "LeanRein.ApprovalAcl.taint_monotonic"
       summary := "Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades" }

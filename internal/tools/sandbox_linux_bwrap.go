@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tjm8874/LeanRein/internal/principal"
 )
 
 const netnsRelayEnvKey = "LEANREIN_NETNS_RELAY_CFG"
@@ -254,7 +256,32 @@ func prepareLinuxBwrapCommand(
 			args = append(args, "--ro-bind", p, p)
 		}
 	}
-	// 3. Mask unreadable secrets (`.env*`, `*.env`, `.envrc`, `secrets/`, `.leanrein/`, `*.key`, `*.pem`) (#16, #20, #24-7)
+	// 2b. Pin ancestor dirs of trust-core paths read-only so `mv internal internal.orig` cannot swap trust core (#45)
+	tcAncestors := map[string]bool{}
+	tcExact := map[string]bool{}
+	for _, rel := range TrustCoreRelPrefixes() {
+		norm := filepath.ToSlash(filepath.Clean(rel))
+		tcExact[norm] = true
+		for parent := filepath.Dir(filepath.FromSlash(norm)); parent != "." && parent != "/" && parent != ""; parent = filepath.Dir(parent) {
+			tcAncestors[filepath.ToSlash(parent)] = true
+		}
+	}
+	for anc := range tcAncestors {
+		ancAbs := filepath.Join(resolvedWT, filepath.FromSlash(anc))
+		if fi, err := os.Stat(ancAbs); err == nil && fi.IsDir() {
+			args = append(args, "--ro-bind", ancAbs, ancAbs)
+			if entries, err := os.ReadDir(ancAbs); err == nil {
+				for _, ent := range entries {
+					childRel := anc + "/" + ent.Name()
+					if !tcExact[childRel] && !tcAncestors[childRel] {
+						childAbs := filepath.Join(ancAbs, ent.Name())
+						args = append(args, "--bind", childAbs, childAbs)
+					}
+				}
+			}
+		}
+	}
+	// 3. Mask unreadable secrets (`.env*`, `.ssh`, `.aws`, `.npmrc`, `.netrc`, `api.token`, `secrets/`, `.leanrein/`, `*.key`, `*.pem`) (#16, #20, #24-7, #45)
 	_ = filepath.WalkDir(resolvedWT, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil || path == resolvedWT {
 			return nil
@@ -266,11 +293,11 @@ func prepareLinuxBwrapCommand(
 		if d.IsDir() && rel == ".git" {
 			return filepath.SkipDir
 		}
-		if d.IsDir() && (d.Name() == "secrets" || d.Name() == ".leanrein") {
+		if d.IsDir() && (d.Name() == "secrets" || d.Name() == ".leanrein" || d.Name() == ".ssh" || d.Name() == ".aws" || d.Name() == ".gnupg") {
 			args = append(args, "--ro-bind", maskDir, path)
 			return filepath.SkipDir
 		}
-		if !d.IsDir() && IsSecretWorktreeFile(rel) {
+		if !d.IsDir() && (IsSecretWorktreeFile(rel) || principal.IsForbiddenSecretPath(rel)) {
 			args = append(args, "--ro-bind", maskFile, path)
 		}
 		return nil

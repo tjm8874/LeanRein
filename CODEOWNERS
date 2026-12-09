@@ -1,17 +1,29 @@
 # ============================================================================
-# LeanRein Immutable Trust Core (Gate 0 Security Boundary)
+# LeanRein Immutable Trust Core (Gate 0 Security Boundary — Synced with ci/trust_core.paths)
 # ============================================================================
 # Autonomous coding agents may ONLY modify mutable implementation files outside
-# `ci/trust_core.paths`. Any modification to the Formal Specification Core,
-# SQLite Kernel DDL, Generated Config SSOT, CI Gates, Workflows, or Adversarial
-# Tests below MUST be rejected by Gate 0 for autonomous PRs and requires an
-# explicit human owner `trust_core_override` approval (`visual_diff_capable=1`).
+# `ci/trust_core.paths`. Any modification below requires human owner review (#47-2).
 
-/CODEOWNERS                          @tjm8874
-/spec/                               @tjm8874
-/db/schema.sql                       @tjm8874
-/config/default.leanrein.json        @tjm8874
-/ci/                                 @tjm8874
-/scripts/check_all_gates.sh          @tjm8874
-/tests/                              @tjm8874
-/.github/                            @tjm8874
+/CODEOWNERS                              @tjm8874
+/spec/                                   @tjm8874
+/db/schema.sql                           @tjm8874
+/config/default.leanrein.json            @tjm8874
+/config/oracle_vectors.leanrein.json     @tjm8874
+/config/rubrics/                         @tjm8874
+/api/openapi.v1.yaml                     @tjm8874
+/capability/catalog.json                 @tjm8874
+/ci/                                     @tjm8874
+/.github/                                @tjm8874
+/scripts/                                @tjm8874
+/go.mod                                  @tjm8874
+/go.sum                                  @tjm8874
+/assets.go                               @tjm8874
+/internal/store/                         @tjm8874
+/internal/principal/                     @tjm8874
+/internal/automation/                    @tjm8874
+/internal/tools/                         @tjm8874
+/tests/sqlite_adversarial_test.py        @tjm8874
+/tests/goldens/                          @tjm8874
+/tests/planted_faults/                   @tjm8874
+/.leanrein/task.json                     @tjm8874
+/.leanrein/trusted_instructions.json     @tjm8874

@@ -50,19 +50,28 @@ func referenceTriggerDigest() (string, error) {
 }
 
 func computeTriggerDigestFromDB(ctx context.Context, db *sql.DB) (string, error) {
+	// Include triggers, tables, and unique/custom indexes in kernel integrity digest (#47-3),
+	// excluding SQLite auto/internal tables and FTS5 shadow tables.
 	rows, err := db.QueryContext(ctx,
-		"SELECT name, tbl_name, COALESCE(sql, '') FROM sqlite_master WHERE type='trigger' ORDER BY name ASC")
+		`SELECT type, name, tbl_name, COALESCE(sql, '')
+		   FROM sqlite_master
+		  WHERE type IN ('trigger', 'table', 'index')
+		    AND name NOT LIKE 'sqlite_%'
+		    AND name NOT LIKE 'events_fts_%'
+		    AND name NOT LIKE 'topic_share_items_fts_%'
+		    AND COALESCE(sql, '') != ''
+		  ORDER BY type ASC, name ASC`)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
 	h := sha256.New()
 	for rows.Next() {
-		var name, tbl, sqlText string
-		if err := rows.Scan(&name, &tbl, &sqlText); err != nil {
+		var kind, name, tbl, sqlText string
+		if err := rows.Scan(&kind, &name, &tbl, &sqlText); err != nil {
 			return "", err
 		}
-		_, _ = fmt.Fprintf(h, "%s|%s|%s\n", name, tbl, sqlText)
+		_, _ = fmt.Fprintf(h, "%s|%s|%s|%s\n", kind, name, tbl, sqlText)
 	}
 	if err := rows.Err(); err != nil {
 		return "", err

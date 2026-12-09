@@ -257,8 +257,12 @@ func (p *EgressProxy) unregisterAndCloseTunnel(id uint64, upConn, cliConn net.Co
 	p.tunnelMu.Lock()
 	delete(p.tunnels, id)
 	p.tunnelMu.Unlock()
-	_ = upConn.Close()
-	_ = cliConn.Close()
+	if upConn != nil {
+		_ = upConn.Close()
+	}
+	if cliConn != nil {
+		_ = cliConn.Close()
+	}
 }
 
 func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +317,13 @@ func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, status)
 		return
 	}
-	defer upConn.Close()
+	tid, ok := p.registerTunnel(upConn, nil)
+	if !ok {
+		_ = upConn.Close()
+		http.Error(w, "egress proxy closed", http.StatusServiceUnavailable)
+		return
+	}
+	defer p.unregisterAndCloseTunnel(tid, upConn, nil)
 
 	used := false
 	tr := &http.Transport{

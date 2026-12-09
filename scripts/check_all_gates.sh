@@ -35,6 +35,17 @@ patterns = [
     if ln.strip() and not ln.strip().startswith("#")
 ]
 
+# (#47-2) Verify CODEOWNERS covers every prefix declared in ci/trust_core.paths
+codeowners_lines = [
+    ln.split()[0].lstrip("/").rstrip("/").lower()
+    for ln in (root / "CODEOWNERS").read_text(encoding="utf-8").splitlines()
+    if ln.strip() and not ln.strip().startswith("#")
+]
+for pat in patterns:
+    base = pat.split("/*", 1)[0].rstrip("/")
+    covered = any(co == base or base.startswith(co + "/") for co in codeowners_lines)
+    assert covered, f"[Gate 0] CODEOWNERS missing trust_core.paths entry: {pat}"
+
 def matches_trust_core(rel_path: str) -> bool:
     norm = rel_path.replace("\\", "/").lstrip("/").lower()
     while norm.startswith("./"):

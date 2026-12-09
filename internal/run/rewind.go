@@ -27,7 +27,26 @@ func computeWorktreeTreeSHA(ctx context.Context, worktreeDir string) (string, er
 
 	idxEnv := []string{"GIT_INDEX_FILE=" + tmpIdxPath}
 
-	addCmd := tools.SafeGitCommand(ctx, worktreeDir, idxEnv, "add", "-A")
+	// Exclude nested Git repositories from temp-index capture so Rewind never deletes or fails on them (#46)
+	addArgs := []string{"add", "-A", "--", "."}
+	_ = filepath.WalkDir(worktreeDir, func(path string, d os.DirEntry, wErr error) error {
+		if wErr != nil || !d.IsDir() || path == worktreeDir {
+			return nil
+		}
+		rel, err := filepath.Rel(worktreeDir, path)
+		if err != nil {
+			return nil
+		}
+		if rel == ".git" || rel == ".leanrein" {
+			return filepath.SkipDir
+		}
+		if _, gErr := os.Lstat(filepath.Join(path, ".git")); gErr == nil {
+			addArgs = append(addArgs, ":!"+filepath.ToSlash(rel))
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	addCmd := tools.SafeGitCommand(ctx, worktreeDir, idxEnv, addArgs...)
 	if out, err := addCmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git add -A (temp index): %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -118,6 +137,22 @@ func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID strin
 		}
 	}
 
+	// Collect `.gitignore`d files so Rewind NEVER deletes ignored user files or nested repos (#46)
+	ignoredFiles := make(map[string]bool)
+	ignoredDirs := make(map[string]bool)
+	if ignOut, err := tools.SafeGitCommand(ctx, worktreeDir, nil, "ls-files", "--others", "--ignored", "--exclude-standard", "-z").Output(); err == nil {
+		for _, entry := range bytes.Split(ignOut, []byte{0}) {
+			if len(entry) == 0 {
+				continue
+			}
+			rel := filepath.FromSlash(strings.TrimSuffix(string(entry), "/"))
+			ignoredFiles[rel] = true
+			for dir := filepath.Dir(rel); dir != "." && dir != ""; dir = filepath.Dir(dir) {
+				ignoredDirs[dir] = true
+			}
+		}
+	}
+
 	var candidateDirs []string
 	walkErr := filepath.WalkDir(worktreeDir, func(path string, d os.DirEntry, wErr error) error {
 		if wErr != nil {
@@ -138,12 +173,19 @@ func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID strin
 			return nil
 		}
 		if d.IsDir() {
-			if !keepDirs[rel] {
+			// Preserve nested Git repositories (directories containing `.git`) and ignored dirs (#46)
+			if _, gErr := os.Lstat(filepath.Join(path, ".git")); gErr == nil {
+				return filepath.SkipDir
+			}
+			if ignoredFiles[rel] {
+				return filepath.SkipDir
+			}
+			if !keepDirs[rel] && !ignoredDirs[rel] {
 				candidateDirs = append(candidateDirs, path)
 			}
 			return nil
 		}
-		if !keepFiles[rel] {
+		if !keepFiles[rel] && !ignoredFiles[rel] {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return fmt.Errorf("remove untracked file %s: %w", rel, err)
 			}
@@ -154,14 +196,12 @@ func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID strin
 		return "", walkErr
 	}
 
-	// Remove empty untracked directories deepest-first
+	// Remove empty untracked directories deepest-first (ignore non-empty dirs holding preserved ignored/nested repos)
 	sort.Slice(candidateDirs, func(i, j int) bool {
 		return len(candidateDirs[i]) > len(candidateDirs[j])
 	})
 	for _, dirPath := range candidateDirs {
-		if err := os.Remove(dirPath); err != nil && !os.IsNotExist(err) {
-			return "", fmt.Errorf("remove untracked directory %s: %w", dirPath, err)
-		}
+		_ = os.Remove(dirPath)
 	}
 
 	// Recompute post-rewind worktree tree SHA and verify exact match with saved `treeSHA` (#11)

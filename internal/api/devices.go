@@ -124,6 +124,16 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 	devID := r.PathValue("device_id")
+	authedPrincipal, authKind := authenticatedPrincipal(r.Context())
+	if authKind != AuthKindAdminToken {
+		var owner string
+		if err := s.Store.DB().QueryRowContext(r.Context(),
+			"SELECT principal_id FROM paired_devices WHERE device_id = ?", devID,
+		).Scan(&owner); err != nil || owner != authedPrincipal {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "only device owner or admin token may revoke a device"})
+			return
+		}
+	}
 	if err := s.Store.RevokeDevice(r.Context(), devID); err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return

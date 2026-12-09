@@ -37,7 +37,7 @@ type ConsultPeerArgs struct {
 	Peer         string   `json:"peer" jsonschema:"Target peer family: auto (Jev routed), local-qwen4, grok, gpt, claude, or gemini"`
 	Model        string   `json:"model,omitempty" jsonschema:"Optional explicit model slug override"`
 	Prompt       string   `json:"prompt" jsonschema:"Prompt or question to dispatch"`
-	ContextFiles []string `json:"context_files,omitempty" jsonschema:"Optional workspace-relative file paths (secrets/.env automatically excluded)"`
+	ContextFiles []string `json:"context_files,omitempty" jsonschema:"Optional workspace-relative regular file paths (no symlinks, secrets/.env automatically excluded, 128 KiB cap)"`
 	MaxTokens    int      `json:"max_tokens,omitempty" jsonschema:"Maximum output tokens (default 512)"`
 }
 

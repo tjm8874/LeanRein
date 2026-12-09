@@ -91,4 +91,47 @@ theorem outbox_single_winner_and_revoke_cancel (w1 w2 : Nat)
       · simp [h] at hRevoked
     simp [hFalse]
 
+structure ContextFile where
+  name       : String
+  underRoot  : Bool
+  hasSymlink : Bool
+  isRegular  : Bool
+  deriving DecidableEq, Repr
+
+def allowContextFile (forbidden : String → Bool) (f : ContextFile) : Bool :=
+  f.underRoot && !f.hasSymlink && f.isRegular && !forbidden f.name
+
+def buildPacket (forbidden : String → Bool) : List ContextFile → Option (List ContextFile)
+  | [] => some []
+  | f :: fs =>
+    if allowContextFile forbidden f then
+      match buildPacket forbidden fs with
+      | some rest => some (f :: rest)
+      | none      => none
+    else none
+
+theorem packet_files_confined (forbidden : String → Bool)
+    (fs p : List ContextFile) (h : buildPacket forbidden fs = some p) :
+    ∀ f ∈ fs, f.underRoot = true ∧ f.hasSymlink = false ∧ f.isRegular = true ∧ forbidden f.name = false := by
+  induction fs generalizing p with
+  | nil =>
+    intro f hf
+    cases hf
+  | cons hd tl ih =>
+    unfold buildPacket at h
+    split at h
+    · rename_i hAllow
+      cases hRest : buildPacket forbidden tl with
+      | none => simp [hRest] at h
+      | some rest =>
+        intro f hf
+        cases hf with
+        | head =>
+          unfold allowContextFile at hAllow
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hAllow
+          exact ⟨hAllow.1.1.1, hAllow.1.1.2, hAllow.1.2, hAllow.2⟩
+        | tail _ hMem =>
+          exact ih rest hRest f hMem
+    · cases h
+
 end LeanRein.SessionRun

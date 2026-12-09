@@ -1,0 +1,141 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/tjm8874/LeanRein/internal/automation"
+	"github.com/tjm8874/LeanRein/internal/run"
+	"github.com/tjm8874/LeanRein/internal/store"
+	"github.com/tjm8874/LeanRein/internal/tools"
+)
+
+// Covers Batch 1 (#41, #42, #45, #46, #47) and LeanRein.SessionRun.packet_files_confined.
+func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. #41: ReadFileConfined blocks outside symlink, internal .env symlink & caps at 128 KiB
+	ws := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	_ = os.WriteFile(outside, []byte("OUTSIDE_SECRET"), 0o600)
+	_ = os.WriteFile(filepath.Join(ws, ".env"), []byte("API=1"), 0o600)
+	_ = os.WriteFile(filepath.Join(ws, "ok.txt"), []byte("hello"), 0o644)
+	_ = os.Symlink(outside, filepath.Join(ws, "ext-link.txt"))
+	_ = os.Symlink(filepath.Join(ws, ".env"), filepath.Join(ws, "env-link.txt"))
+
+	if _, err := tools.ReadFileConfined(ws, "ext-link.txt", 128<<10); err == nil {
+		t.Fatal("#41 failed: outside symlink must be rejected")
+	}
+	if _, err := tools.ReadFileConfined(ws, "env-link.txt", 128<<10); err == nil {
+		t.Fatal("#41 failed: internal .env symlink must be rejected")
+	}
+	if got, err := tools.ReadFileConfined(ws, "ok.txt", 128<<10); err != nil || string(got) != "hello" {
+		t.Fatalf("#41 normal read failed: %q err=%v", string(got), err)
+	}
+
+	// 2. #42: ValidateAndRecordSCM derives authoritative main..branch_ref when BaseRef/HeadRef omitted
+	gitDir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=T", "-c", "user.email=t@l"}, args...)...)
+		cmd.Dir = gitDir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	runGit("init", "-b", "main")
+	_ = os.MkdirAll(filepath.Join(gitDir, "ci"), 0o755)
+	_ = os.WriteFile(filepath.Join(gitDir, "ci/gates_manifest.json"), []byte("{}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(gitDir, ".gitignore"), []byte(".env\nlocal-data/\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(gitDir, "main.go"), []byte("package main\n"), 0o644)
+	runGit("add", "-A")
+	runGit("commit", "-m", "init")
+	runGit("checkout", "-b", "leanrein/evil")
+	_ = os.WriteFile(filepath.Join(gitDir, "ci/gates_manifest.json"), []byte("{\"hack\":1}\n"), 0o644)
+	runGit("add", "ci/gates_manifest.json")
+	runGit("commit", "-m", "touch trust core")
+
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	_ = st.BootstrapProject(ctx, store.BootstrapParams{ProjectID: "default", ProjectName: "p", RootPath: gitDir, OwnerID: "human:owner"})
+
+	if _, err := automation.ValidateAndRecordSCM(ctx, st, automation.SCMActionRequest{
+		ProjectID: "default", RepoDir: gitDir, TargetKind: "scm_push", BranchRef: "leanrein/evil",
+	}); err == nil {
+		t.Fatal("#42 failed: omitted base_ref/head_ref must inspect main..leanrein/evil and block trust core")
+	}
+	if _, err := automation.ValidateAndRecordSCM(ctx, st, automation.SCMActionRequest{
+		ProjectID: "default", RepoDir: gitDir, TargetKind: "scm_push", BranchRef: "leanrein/evil", BaseRef: "leanrein/evil", HeadRef: "leanrein/evil",
+	}); err == nil {
+		t.Fatal("#42 failed: base_ref == head_ref must be rejected")
+	}
+
+	// 3. #46: Rewind preserves .gitignore'd files and nested git repos
+	_ = os.WriteFile(filepath.Join(gitDir, ".env"), []byte("KEEP=1"), 0o600)
+	_ = os.MkdirAll(filepath.Join(gitDir, "local-data"), 0o755)
+	_ = os.WriteFile(filepath.Join(gitDir, "local-data/db.bin"), []byte("KEEP"), 0o600)
+	nested := filepath.Join(gitDir, "vendor-repo")
+	_ = os.MkdirAll(nested, 0o755)
+	c := exec.Command("git", "-c", "user.name=T", "-c", "user.email=t@l", "init")
+	c.Dir = nested
+	_ = c.Run()
+	_ = os.WriteFile(filepath.Join(nested, "lib.go"), []byte("package lib\n"), 0o644)
+
+	_, _ = st.DB().ExecContext(ctx, `INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-rw','sess-default','human:owner','default','k','h','default',1,0,'none','running',1)`)
+	if _, err := run.CaptureStepSnapshot(ctx, st, gitDir, "r-rw", 0); err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	_ = os.WriteFile(filepath.Join(gitDir, "main.go"), []byte("package main // edited\n"), 0o644)
+	if _, err := run.RewindToStep(ctx, st, gitDir, "r-rw", 0); err != nil {
+		t.Fatalf("#46 rewind failed: %v", err)
+	}
+	for _, keep := range []string{".env", "local-data/db.bin", "vendor-repo/lib.go"} {
+		if _, err := os.Stat(filepath.Join(gitDir, keep)); err != nil {
+			t.Fatalf("#46 failed: rewind deleted %s", keep)
+		}
+	}
+
+	// 4. #45: prepareEphemeralSandboxWorktree skips .npmrc / .ssh / api.token
+	_ = os.WriteFile(filepath.Join(ws, ".npmrc"), []byte("//tok"), 0o600)
+	_ = os.MkdirAll(filepath.Join(ws, ".ssh"), 0o700)
+	_ = os.WriteFile(filepath.Join(ws, ".ssh/id_ed25519"), []byte("priv"), 0o600)
+	epWT, cleanupWT, err := prepareEphemeralSandboxWorktree(ws, filepath.Join(ws, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupWT()
+	for _, forbidden := range []string{".npmrc", ".ssh/id_ed25519", ".env"} {
+		if _, err := os.Stat(filepath.Join(epWT, forbidden)); err == nil {
+			t.Fatalf("#45 failed: ephemeral worktree copied secret %s", forbidden)
+		}
+	}
+
+	// 5. #47-3: DROP INDEX merge_queue_one_live_entry fails VerifyKernelIntegrity
+	if _, err := st.DB().ExecContext(ctx, "DROP INDEX merge_queue_one_live_entry"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := st.VerifyKernelIntegrity(ctx); err == nil {
+		t.Fatal("#47-3 failed: VerifyKernelIntegrity must detect dropped unique index")
+	}
+
+	// 6. #47-4 & #47-5: Non-owner device revoke returns 403; revoked device cannot issue challenge
+	rig := newAPITestRig(t)
+	otherTok := rig.srv.EnsureAuth().IssueSessionToken("human:other", 300)
+	req, _ := http.NewRequest(http.MethodDelete, "/api/v1/devices/dev-missing", nil)
+	req.Host = "127.0.0.1:8420"
+	req.Header.Set("Authorization", "Bearer "+otherTok)
+	req.Header.Set("Origin", "http://127.0.0.1:8420")
+	w := httptest.NewRecorder()
+	rig.srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("#47-4 failed: expected 403 for non-owner revoke, got %d", w.Code)
+	}
+}

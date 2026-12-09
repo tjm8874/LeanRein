@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **51 regular + 2 FTS5 virtual tables** (**48 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **23 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **24 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -76,7 +76,7 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `GET` | `/api/v1/devices` | `listDevices` | `admin` / `session` | `200` | `internal/api/devices.go:36` |
 | `POST` | `/api/v1/devices` | `pairDevice` | `admin` / `session` | `201` | `internal/api/devices.go:67` |
 | `POST` | `/api/v1/devices/enroll` | `issueEnrollmentCode` | `admin_token` | `201` | `internal/api/devices.go:11` |
-| `DELETE` | `/api/v1/devices/{device_id}` | `revokeDevice` | `admin` / `session` | `200` | `internal/api/devices.go:125` |
+| `DELETE` | `/api/v1/devices/{device_id}` | `revokeDevice` | `admin_token` | `200` | `internal/api/devices.go:125` |
 | `POST` | `/api/v1/risk/evaluate` | `evaluateRisk` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:30` |
 | `GET` | `/api/v1/approvals` | `listApprovals` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:72` |
 | `POST` | `/api/v1/approvals` | `createApproval` | `admin` / `session` | `201` | `internal/api/devices_approvals.go:101` |
@@ -120,13 +120,13 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/releases/{release_id}/publish` | `publishRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:333` |
 | `POST` | `/api/v1/releases/{release_id}/rechecks` | `recordReleaseRecheck` | `admin` / `session` | `201` | `internal/api/collab_release.go:350` |
 | `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:384` |
-| `POST` | `/api/v1/sandbox/exec` | `execSandboxed` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:89` |
-| `GET` | `/api/v1/egress/suggest` | `suggestEgressDomains` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:160` |
-| `POST` | `/api/v1/scm/validate` | `validateSCMAction` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:168` |
-| `POST` | `/api/v1/merge-queue` | `enqueueMerge` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:193` |
-| `POST` | `/api/v1/merge-queue/complete` | `completeMerge` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:211` |
-| `POST` | `/api/v1/memory/write` | `writeGovernedMemory` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:228` |
-| `POST` | `/api/v1/skills/quarantine` | `quarantineSkill` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:254` |
+| `POST` | `/api/v1/sandbox/exec` | `execSandboxed` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:104` |
+| `GET` | `/api/v1/egress/suggest` | `suggestEgressDomains` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:175` |
+| `POST` | `/api/v1/scm/validate` | `validateSCMAction` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:183` |
+| `POST` | `/api/v1/merge-queue` | `enqueueMerge` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:208` |
+| `POST` | `/api/v1/merge-queue/complete` | `completeMerge` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:226` |
+| `POST` | `/api/v1/memory/write` | `writeGovernedMemory` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:243` |
+| `POST` | `/api/v1/skills/quarantine` | `quarantineSkill` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:269` |
 | `POST` | `/api/v1/mcp` | `mcpStreamableHTTP` | `admin` / `session` | `200` | `internal/api/server.go:111` |
 
 ### 3.1 Health, Authentication, Configuration & 6-Tier Budget Ledger
@@ -311,7 +311,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 #### `DELETE /api/v1/devices/{device_id}` (`revokeDevice`)
 
 - **Summary**: Revoke a paired signing device immediately
-- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Auth**: Owner `admin_token` only (`403` on browser `session_token`)
 - **Go Handler**: `handleRevokeDevice` (`internal/api/devices.go:125`)
 - **Path Parameters**: `device_id`
 - **HTTP Status Codes**: `200` (Device revoked), `401`, `403`, `409`
@@ -968,7 +968,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Execute subprocess inside ephemeral worktree and OS Seatbelt/bwrap containment
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleSandboxExec` (`internal/api/phase3_routes.go:89`)
+- **Go Handler**: `handleSandboxExec` (`internal/api/phase3_routes.go:104`)
 - **HTTP Status Codes**: `200` (Subprocess completed), `400`, `401`, `403`, `500`, `503`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `backend`, `exit_code`, `timed_out`, `stdout`, `stderr`, `duration_ms`
 
@@ -983,7 +983,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: List recently denied egress domains and suggested allowlist entries
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleEgressSuggest` (`internal/api/phase3_routes.go:160`)
+- **Go Handler**: `handleEgressSuggest` (`internal/api/phase3_routes.go:175`)
 - **HTTP Status Codes**: `200` (Denied domain suggestions), `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `denied_recent`, `suggested_domains`
 
@@ -991,7 +991,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Enforce Gate-0 Git base..head diff inspection, 1-time diff-bound override, and PR/Issue caps
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleSCMValidate` (`internal/api/phase3_routes.go:168`)
+- **Go Handler**: `handleSCMValidate` (`internal/api/phase3_routes.go:183`)
 - **HTTP Status Codes**: `201` (SCM effect prepared), `400`, `401`, `403` (Protected branch or trust_core.paths violation), `409`, `429` (PR/Issue flood limit reached)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `effect_id`, `status`
 
@@ -1015,7 +1015,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Enqueue a PR with immutable target_ref and head_sha into serialized merge_queue
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleEnqueueMerge` (`internal/api/phase3_routes.go:193`)
+- **Go Handler**: `handleEnqueueMerge` (`internal/api/phase3_routes.go:208`)
 - **HTTP Status Codes**: `201` (PR queued), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `pr_ref`, `position`, `status`
 
@@ -1029,7 +1029,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Mark PR merged after verifying approved scm_merge bound to target_ref@head_sha
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCompleteMerge` (`internal/api/phase3_routes.go:211`)
+- **Go Handler**: `handleCompleteMerge` (`internal/api/phase3_routes.go:226`)
 - **HTTP Status Codes**: `200` (PR merged), `400`, `401`, `403`, `409` (Missing matching target_ref@head_sha approval)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `pr_ref`, `head_sha`, `status`
 
@@ -1043,7 +1043,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Governed memory write quarantining external-tainted runs
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGovernedMemoryWrite` (`internal/api/phase3_routes.go:228`)
+- **Go Handler**: `handleGovernedMemoryWrite` (`internal/api/phase3_routes.go:243`)
 - **HTTP Status Codes**: `200` (Memory written or quarantined), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `quarantined`
 - **Additional / Conditional `2xx` JSON Keys**: `quarantine_id`
@@ -1060,7 +1060,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Static prompt-injection/exfiltration scan and quarantine of external skill
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleQuarantineSkill` (`internal/api/phase3_routes.go:254`)
+- **Go Handler**: `handleQuarantineSkill` (`internal/api/phase3_routes.go:269`)
 - **HTTP Status Codes**: `201` (Skill scanned and quarantined), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `skill_id`, `status`, `findings`
 
@@ -1104,7 +1104,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | `peer` | `string` | **yes** | Target peer family: auto (Jev routed), local-qwen4, grok, gpt, claude, or gemini |
 | `model` | `string` | no | Optional explicit model slug override |
 | `prompt` | `string` | **yes** | Prompt or question to dispatch |
-| `context_files` | `[]string` | no | Optional workspace-relative file paths (secrets/.env automatically excluded) |
+| `context_files` | `[]string` | no | Optional workspace-relative regular file paths (no symlinks, secrets/.env automatically excluded, 128 KiB cap) |
 | `max_tokens` | `int` | no | Maximum output tokens (default 512) |
 
 ### MCP Tool: `run_cross_family_review`
@@ -1231,11 +1231,12 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 13 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.share_same_project_and_frozen` | Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq |
 | 14 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.tombstone_irreversible` | GDPR tombstoned session events cannot be restored or overwritten |
 | 15 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel` | Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade |
-| 16 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.taint_monotonic` | Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades |
-| 17 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.write_local_no_approval_fatigue` | Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class |
-| 18 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge` | Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge |
-| 19 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release` | Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions |
-| 20 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.cross_family_quorum_sound` | Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families |
-| 21 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks` | Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank |
-| 22 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.atomic_preserve_on_mismatch` | Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch |
-| 23 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.rewind_restores_exact_tree` | Worktree step rewind deterministically restores the exact pre-edit git tree SHA |
+| 16 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.packet_files_confined` | Peer dispatch context_files are strictly confined under workspace root, regular files, non-symlinks, and non-secret paths |
+| 17 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.taint_monotonic` | Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades |
+| 18 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.write_local_no_approval_fatigue` | Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class |
+| 19 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge` | Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge |
+| 20 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release` | Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions |
+| 21 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.cross_family_quorum_sound` | Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families |
+| 22 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks` | Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank |
+| 23 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.atomic_preserve_on_mismatch` | Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch |
+| 24 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.rewind_restores_exact_tree` | Worktree step rewind deterministically restores the exact pre-edit git tree SHA |

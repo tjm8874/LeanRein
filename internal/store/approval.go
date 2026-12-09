@@ -174,6 +174,24 @@ func (s *Store) IssueChallenge(ctx context.Context, challengeID, approvalID, dev
 		if status != "pending" {
 			return fmt.Errorf("%w: status=%s", ErrApprovalNotPending, status)
 		}
+		// Reject challenge issuance for unknown, revoked, or unauthorized devices (#47-5)
+		var devOwner, devStatus string
+		if err := tx.QueryRowContext(ctx,
+			"SELECT principal_id, status FROM paired_devices WHERE device_id = ?", deviceID,
+		).Scan(&devOwner, &devStatus); err != nil {
+			return fmt.Errorf("device %s not found: %w", deviceID, err)
+		}
+		if devStatus != "active" {
+			return fmt.Errorf("device %s is not active (status=%s)", deviceID, devStatus)
+		}
+		var memberCnt int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM project_members
+			  WHERE project_id = ? AND principal_id = ? AND role IN ('owner','admin','member','reviewer')`,
+			cp.ProjectID, devOwner,
+		).Scan(&memberCnt); err != nil || memberCnt == 0 {
+			return fmt.Errorf("device owner %s lacks active role in project %s", devOwner, cp.ProjectID)
+		}
 		if now > idleExp || now > hardExp {
 			return fmt.Errorf("%w: now=%d idle=%d hard=%d", ErrApprovalExpired, now, idleExp, hardExp)
 		}

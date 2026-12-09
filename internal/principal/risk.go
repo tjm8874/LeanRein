@@ -206,7 +206,12 @@ func IsForbiddenSecretPath(relPath string) bool {
 	if base == ".env" || strings.HasPrefix(base, ".env.") || base == ".envrc" || strings.HasPrefix(base, ".env-") || strings.HasSuffix(base, ".env") {
 		return true
 	}
-	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".db-wal"} {
+	for _, exact := range []string{".npmrc", ".netrc", ".git-credentials", "api.token"} {
+		if base == exact {
+			return true
+		}
+	}
+	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".db-wal", ".db-shm"} {
 		if strings.HasSuffix(base, ext) {
 			return true
 		}

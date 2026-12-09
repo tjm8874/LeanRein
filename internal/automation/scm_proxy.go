@@ -260,13 +260,36 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		if !hasGit {
 			return "", fmt.Errorf("%w: trusted git repository required to verify base_ref/head_ref", ErrTrustCoreProtected)
 		}
-		bRef := req.BaseRef
-		if bRef == "" {
-			bRef = "HEAD"
-		}
-		hRef := req.HeadRef
-		if hRef == "" {
+		// Authoritative headRef & baseRef derived from branch_ref/target_ref, never defaulting to HEAD..HEAD (#42)
+		hRef := strings.TrimSpace(req.HeadRef)
+		if req.TargetKind == "scm_push" || req.TargetKind == "scm_pr" {
+			shortBr, err := validateAgentLeanreinBranch(req.BranchRef)
+			if err != nil {
+				return "", err
+			}
+			branchRefFull := "refs/heads/" + shortBr
+			if hRef == "" {
+				hRef = branchRefFull
+			} else {
+				// Reject caller-supplied head_ref that disagrees with branch_ref commit (#42)
+				brSHAOut, err1 := tools.SafeGitCommand(ctx, req.RepoDir, nil, "rev-parse", "--verify", branchRefFull+"^{commit}").Output()
+				hSHAOut, err2 := tools.SafeGitCommand(ctx, req.RepoDir, nil, "rev-parse", "--verify", hRef+"^{commit}").Output()
+				if err1 != nil || err2 != nil || strings.TrimSpace(string(brSHAOut)) != strings.TrimSpace(string(hSHAOut)) {
+					return "", fmt.Errorf("%w: head_ref %q does not match branch_ref %q commit", ErrTrustCoreProtected, hRef, branchRefFull)
+				}
+			}
+		} else if hRef == "" {
 			hRef = "HEAD"
+		}
+		bRef := strings.TrimSpace(req.BaseRef)
+		if bRef == "" {
+			if req.TargetKind == "scm_pr" && strings.TrimSpace(req.TargetRef) != "" {
+				bRef = strings.TrimSpace(req.TargetRef)
+			} else {
+				bRef = "main"
+			}
+		} else if (req.TargetKind == "scm_push" || req.TargetKind == "scm_pr") && bRef == hRef {
+			return "", fmt.Errorf("%w: base_ref cannot equal head_ref (%q)", ErrTrustCoreProtected, bRef)
 		}
 		gBase, gHead, gFiles, gDiff, gErr := InspectGitDiff(ctx, req.RepoDir, bRef, hRef)
 		if gErr != nil {

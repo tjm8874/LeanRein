@@ -142,6 +142,7 @@ func BuildSeatbeltProfileFull(resolvedWorktree, resolvedTmp, homeDir string, pro
 		fmt.Fprintf(&b, "(deny file-read* (literal \"%s\") (subpath \"%s\"))\n", esc(denySub), esc(denySub))
 	}
 	b.WriteString(`(deny file-read* (regex #"(/|^)\.env($|\.|rc$|-|_)") (regex #"\.env$"))` + "\n")
+	b.WriteString(`(deny file-read* (regex #"(/|^)(\.npmrc|\.netrc|\.git-credentials|api\.token)$") (regex #"(/|^)(\.ssh|\.aws|\.gnupg)(/|$)"))` + "\n")
 	b.WriteString(`(deny file-read* (regex #"\.(pem|key|p12|pfx|keystore|jks)$") (regex #"(/|^)state\.db(-wal|-shm)?$"))` + "\n")
 
 	// File writes permitted ONLY inside isolated worktree and private temp dir
@@ -152,7 +153,7 @@ func BuildSeatbeltProfileFull(resolvedWorktree, resolvedTmp, homeDir string, pro
 	for _, gp := range ResolveGitDirs(resolvedWorktree) {
 		fmt.Fprintf(&b, "(deny file-write* (literal \"%s\") (subpath \"%s\"))\n", esc(gp), esc(gp))
 	}
-	// Write-deny `.leanrein`, `secrets`, `protectedStateDirs`, and all `ci/trust_core.paths` targets (#16)
+	// Write-deny `.leanrein`, `secrets`, `protectedStateDirs`, and all `ci/trust_core.paths` targets + ancestor rename (#16, #45)
 	for _, wp := range append([]string{
 		filepath.Join(resolvedWorktree, ".leanrein"),
 		filepath.Join(resolvedWorktree, "secrets"),
@@ -161,9 +162,17 @@ func BuildSeatbeltProfileFull(resolvedWorktree, resolvedTmp, homeDir string, pro
 			fmt.Fprintf(&b, "(deny file-write* (literal \"%s\") (subpath \"%s\"))\n", esc(wp), esc(wp))
 		}
 	}
+	tcAnc := map[string]bool{}
 	for _, rel := range TrustCoreRelPrefixes() {
 		tp := filepath.Join(resolvedWorktree, filepath.FromSlash(rel))
 		fmt.Fprintf(&b, "(deny file-write* (literal \"%s\") (subpath \"%s\"))\n", esc(tp), esc(tp))
+		for parent := filepath.Dir(filepath.FromSlash(rel)); parent != "." && parent != "/" && parent != ""; parent = filepath.Dir(parent) {
+			if !tcAnc[parent] {
+				tcAnc[parent] = true
+				ap := filepath.Join(resolvedWorktree, parent)
+				fmt.Fprintf(&b, "(deny file-write-unlink (literal \"%s\"))\n", esc(ap))
+			}
+		}
 	}
 	b.WriteString(`(deny file-write* (regex #"(/|^)\.env($|\.|rc$|-|_)") (regex #"\.env$") (regex #"\.(pem|key|p12|pfx|keystore|jks)$"))` + "\n")
 

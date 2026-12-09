@@ -2,7 +2,10 @@
 
 package tools
 
-import "os/exec"
+import (
+	"os"
+	"os/exec"
+)
 
 func configureProcessGroup(_ *exec.Cmd) {}
 
@@ -11,3 +14,5 @@ func killProcessGroup(cmd *exec.Cmd) {
 		_ = cmd.Process.Kill()
 	}
 }
+
+func lockFileExclusive(_ *os.File) func() { return func() {} }

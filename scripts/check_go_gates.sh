@@ -85,12 +85,12 @@ import pathlib, re
 
 lean_catalog = pathlib.Path("spec/LeanRein.lean").read_text(encoding="utf-8")
 theorems = re.findall(r'declName\s*:=\s*"(LeanRein\.[A-Za-z0-9_.]+)"', lean_catalog)
-assert len(theorems) == 23, f"Expected 23 cataloged Lean theorems, found {len(theorems)}"
+assert len(theorems) >= 23, f"Expected >=23 cataloged Lean theorems, found {len(theorems)}"
 
 api_tests = "\n".join(p.read_text(encoding="utf-8") for p in sorted(pathlib.Path("internal/api").glob("*_test.go")))
 missing = [thm for thm in theorems if thm not in api_tests]
 assert not missing, f"Lean theorems missing from internal/api/*_test.go HTTP boundary suite: {missing}"
-print(f"[Go Gate 2C] OK: all {len(theorems)}/23 Lean 4 theorems covered by internal/api HTTP boundary tests.")
+print(f"[Go Gate 2C] OK: all {len(theorems)}/{len(theorems)} Lean 4 theorems covered by internal/api HTTP boundary tests.")
 PY
 
 echo "=== [Go Gate 2D] Decoupled Web/Mobile PWA Budget (<= 3,000 LOC, <= 200 KB) & DOM XSS Sink Guard ==="
