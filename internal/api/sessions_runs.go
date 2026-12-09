@@ -247,14 +247,6 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	if body.IdempotencyKey == "" {
 		body.IdempotencyKey = fmt.Sprintf("idem-%d", time.Now().UnixNano())
 	}
-	var existingID string
-	if err := s.Store.DB().QueryRowContext(r.Context(),
-		"SELECT run_id FROM runs WHERE requester_principal_id = ? AND session_id = ? AND idempotency_key = ?",
-		body.RequesterID, sessID, body.IdempotencyKey,
-	).Scan(&existingID); err == nil && existingID != "" {
-		writeJSON(w, http.StatusAccepted, map[string]any{"run_id": existingID, "deduplicated": true})
-		return
-	}
 	if body.RunID == "" {
 		body.RunID = fmt.Sprintf("run-%d", time.Now().UnixNano())
 	}
@@ -271,11 +263,24 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	if body.TaintClass != principal.TaintNone {
 		tainted = 1
 	}
-	sum := sha256.Sum256([]byte(body.Prompt))
+	// (#35) Versioned canonical request fingerprint checked atomically inside WithWriteTx
+	sum := sha256.Sum256([]byte("v2|" + body.Prompt + "|" + string(body.TaintClass)))
 	reqSHA := hex.EncodeToString(sum[:])
 	now := time.Now().Unix()
 
+	var existingID, existingSHA string
+	var mismatch bool
 	if err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(r.Context(),
+			"SELECT run_id, request_sha256 FROM runs WHERE requester_principal_id = ? AND session_id = ? AND idempotency_key = ?",
+			body.RequesterID, sessID, body.IdempotencyKey,
+		).Scan(&existingID, &existingSHA)
+		if err == nil && existingID != "" {
+			if existingSHA != reqSHA {
+				mismatch = true
+			}
+			return nil
+		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, last_heartbeat_at, started_at)
 			 VALUES (?, ?, ?, ?, ?, ?, 'default', 1, ?, ?, 'running', ?, ?)`,
@@ -284,6 +289,14 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		return e
 	}); err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	}
+	if mismatch {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "idempotency_key already bound to a different request payload"})
+		return
+	}
+	if existingID != "" {
+		writeJSON(w, http.StatusAccepted, map[string]any{"run_id": existingID, "deduplicated": true})
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": body.RunID, "status": "running", "taint_class": body.TaintClass})

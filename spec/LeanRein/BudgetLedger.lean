@@ -118,4 +118,26 @@ theorem quota_evacuates_before_exhaustion (usedBps : Nat) (h : usedBps ≥ 9500)
   unfold evaluateQuotaWindow
   simp [h]
 
+-- (#36) Inference settlement outcome conservation: unknown outcome never refunds reserved budget
+inductive DispatchOutcome where
+  | confirmed
+  | preSendFailed
+  | dispatchedUnknown
+  deriving DecidableEq, Repr
+
+def settledAmountForOutcome (reserved actual : Nat) : DispatchOutcome → Nat
+  | .confirmed         => Nat.min actual reserved
+  | .preSendFailed     => 0
+  | .dispatchedUnknown => reserved
+
+theorem unknown_outcome_no_refund_and_conserves (reserved actual : Nat) (o : DispatchOutcome) :
+    settledAmountForOutcome reserved actual o ≤ reserved ∧
+    settledAmountForOutcome reserved actual .dispatchedUnknown = reserved ∧
+    settledAmountForOutcome reserved actual .preSendFailed = 0 := by
+  refine ⟨?_, rfl, rfl⟩
+  cases o with
+  | confirmed => exact Nat.min_le_right _ _
+  | preSendFailed => exact Nat.zero_le _
+  | dispatchedUnknown => exact Nat.le_refl _
+
 end LeanRein.BudgetLedger

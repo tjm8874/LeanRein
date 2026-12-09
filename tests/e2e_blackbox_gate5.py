@@ -597,7 +597,7 @@ def main() -> None:
             # 3.3 Events, Japanese Trigram FTS5, Point-in-Time Fork, Watermark SSE, Frozen Share & Tombstone
             sc, _, r1 = http_call(
                 base_url, "POST", "/api/v1/sessions/sess-e2e/events", admin_token,
-                {"kind": "user_msg", "text": "形式証明とブラックボックスE2Eの統合検証", "turn_seq": 1},
+                {"kind": "user_msg", "text": "形式証明とブラックボックスE2Eの統合検証", "trust": "owner", "turn_seq": 1},
             )
             assert sc == 201
             ev1 = json.loads(r1)["event_id"]
@@ -617,7 +617,7 @@ def main() -> None:
             # Append event 2 to parent AFTER fork -> child must NOT see event 2!
             sc, _, r2 = http_call(
                 base_url, "POST", "/api/v1/sessions/sess-e2e/events", admin_token,
-                {"kind": "assistant_msg", "text": "post-fork parent event", "turn_seq": 2},
+                {"kind": "assistant_msg", "text": "post-fork parent event", "trust": "owner", "turn_seq": 2},
             )
             assert sc == 201
             ev2 = json.loads(r2)["event_id"]
@@ -723,6 +723,24 @@ def main() -> None:
             check_keys("POST", "/api/v1/runs/{run_id}/rewind", rw_data)
             assert rw_data["restored_tree_sha"] == snap0["tree_sha"]
             assert "// v1" in (ws_dir / "service.go").read_text(encoding="utf-8")
+
+            # Batch 3 (#30, #35, #40): cancel run + persistent Idempotency-Key replay & 422 conflict
+            sc_c1, _, r_c1 = http_call(
+                base_url, "POST", "/api/v1/runs/run-e2e-1/cancel", admin_token,
+                {"reason": "e2e_stop"}, extra_headers={"Idempotency-Key": "e2e-cancel-k1"},
+            )
+            assert sc_c1 == 200
+            check_keys("POST", "/api/v1/runs/{run_id}/cancel", json.loads(r_c1))
+            sc_c2, hdr_c2, _ = http_call(
+                base_url, "POST", "/api/v1/runs/run-e2e-1/cancel", admin_token,
+                {"reason": "e2e_stop"}, extra_headers={"Idempotency-Key": "e2e-cancel-k1"},
+            )
+            assert sc_c2 == 200 and hdr_c2.get("x-idempotency-replayed") == "true"
+            sc_c3, _, _ = http_call(
+                base_url, "POST", "/api/v1/runs/run-e2e-1/cancel", admin_token,
+                {"reason": "different_payload"}, extra_headers={"Idempotency-Key": "e2e-cancel-k1"},
+            )
+            assert sc_c3 == 422, f"Expected 422 on Idempotency-Key payload mismatch, got {sc_c3}"
 
             # 3.5 Live OS Sandbox, Egress Suggestions, Governed Memory Quarantine & Skill Quarantine
             sc, _, r_sbx = http_call(

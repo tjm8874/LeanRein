@@ -4,6 +4,9 @@ package capability
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -11,6 +14,9 @@ import (
 	"strings"
 	"time"
 )
+
+// ErrPreSend marks failures guaranteed to occur before any bytes reached the upstream provider (#36).
+var ErrPreSend = errors.New("pre-send inference error")
 
 type Dialect string
 
@@ -30,9 +36,29 @@ type Endpoint struct {
 	TrustZone     string  `json:"trust_zone"` // loopback | trusted_lan | external_cloud
 }
 
+type ToolDefinition struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters,omitempty"`
+}
+
+type ToolCall struct {
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	CanonicalArgsJSON string `json:"canonical_args_json"`
+	CanonicalArgsHash string `json:"canonical_args_hash"`
+}
+
+func HashToolArgs(raw string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(raw)))
+	return hex.EncodeToString(sum[:])
+}
+
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 }
 
 type CandidateLogprob struct {
@@ -47,24 +73,30 @@ type TokenLogprob struct {
 }
 
 type ChatRequest struct {
-	Model           string    `json:"model"`
-	Messages        []Message `json:"messages"`
-	MaxTokens       int       `json:"max_tokens,omitempty"`
-	Temperature     *float64  `json:"temperature,omitempty"`
-	Seed            *int64    `json:"seed,omitempty"`
-	Logprobs        bool      `json:"logprobs,omitempty"`
-	TopLogprobs     int       `json:"top_logprobs,omitempty"`
-	DisableThinking bool      `json:"disable_thinking,omitempty"`
+	Model           string           `json:"model"`
+	Messages        []Message        `json:"messages"`
+	Tools           []ToolDefinition `json:"tools,omitempty"`
+	CachePrefix     bool             `json:"cache_prefix,omitempty"`
+	MaxTokens       int              `json:"max_tokens,omitempty"`
+	Temperature     *float64         `json:"temperature,omitempty"`
+	Seed            *int64           `json:"seed,omitempty"`
+	Logprobs        bool             `json:"logprobs,omitempty"`
+	TopLogprobs     int              `json:"top_logprobs,omitempty"`
+	DisableThinking bool             `json:"disable_thinking,omitempty"`
 }
 
 type ChatResponse struct {
-	Model        string         `json:"model"`
-	Content      string         `json:"content"`
-	InputTokens  int64          `json:"input_tokens"`
-	OutputTokens int64          `json:"output_tokens"`
-	CostMicroUSD int64          `json:"cost_micro_usd"`
-	LatencyMS    int64          `json:"latency_ms"`
-	Logprobs     []TokenLogprob `json:"logprobs,omitempty"`
+	Model               string         `json:"model"`
+	Content             string         `json:"content"`
+	ToolCalls           []ToolCall     `json:"tool_calls,omitempty"`
+	InputTokens         int64          `json:"input_tokens"`
+	OutputTokens        int64          `json:"output_tokens"`
+	CacheReadTokens     int64          `json:"cache_read_tokens,omitempty"`
+	CacheCreationTokens int64          `json:"cache_creation_tokens,omitempty"`
+	CostKnown           bool           `json:"cost_known"`
+	CostMicroUSD        int64          `json:"cost_micro_usd"`
+	LatencyMS           int64          `json:"latency_ms"`
+	Logprobs            []TokenLogprob `json:"logprobs,omitempty"`
 }
 
 type Client struct {
@@ -108,16 +140,16 @@ func (c *Client) Chat(ctx context.Context, ep Endpoint, req ChatRequest) (ChatRe
 	if ep.TrustZone == "loopback" {
 		u, err := url.Parse(ep.BaseURL)
 		if err != nil {
-			return ChatResponse{}, fmt.Errorf("invalid loopback URL: %w", err)
+			return ChatResponse{}, fmt.Errorf("%w: invalid loopback URL: %v", ErrPreSend, err)
 		}
 		h := u.Hostname()
 		if h != "127.0.0.1" && h != "localhost" && h != "::1" {
-			return ChatResponse{}, fmt.Errorf("loopback endpoint %s cannot dial non-loopback host %q", ep.ID, h)
+			return ChatResponse{}, fmt.Errorf("%w: loopback endpoint %s cannot dial non-loopback host %q", ErrPreSend, ep.ID, h)
 		}
 	}
 	apiKey, err := ResolveSecret(ep.CredentialRef)
 	if err != nil {
-		return ChatResponse{}, err
+		return ChatResponse{}, fmt.Errorf("%w: %v", ErrPreSend, err)
 	}
 
 	switch ep.Dialect {

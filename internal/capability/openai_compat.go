@@ -13,31 +13,42 @@ import (
 )
 
 type oaiRequest struct {
-	Model              string         `json:"model"`
-	Messages           []Message      `json:"messages"`
-	MaxTokens          int            `json:"max_tokens,omitempty"`
-	Temperature        *float64       `json:"temperature,omitempty"`
-	Seed               *int64         `json:"seed,omitempty"`
-	Logprobs           bool           `json:"logprobs,omitempty"`
-	TopLogprobs        int            `json:"top_logprobs,omitempty"`
-	Reasoning          map[string]any `json:"reasoning,omitempty"`
-	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+	Model              string           `json:"model"`
+	Messages           []Message        `json:"messages"`
+	Tools              []map[string]any `json:"tools,omitempty"`
+	MaxTokens          int              `json:"max_tokens,omitempty"`
+	Temperature        *float64         `json:"temperature,omitempty"`
+	Seed               *int64           `json:"seed,omitempty"`
+	Logprobs           bool             `json:"logprobs,omitempty"`
+	TopLogprobs        int              `json:"top_logprobs,omitempty"`
+	Reasoning          map[string]any   `json:"reasoning,omitempty"`
+	ChatTemplateKwargs map[string]any   `json:"chat_template_kwargs,omitempty"`
 }
 
 type oaiResponse struct {
 	Model   string `json:"model"`
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
+			Content   string `json:"content"`
+			ToolCalls []struct {
+				ID       string `json:"id"`
+				Function struct {
+					Name      string `json:"name"`
+					Arguments string `json:"arguments"`
+				} `json:"function"`
+			} `json:"tool_calls"`
 		} `json:"message"`
 		Logprobs *struct {
 			Content []TokenLogprob `json:"content"`
 		} `json:"logprobs"`
 	} `json:"choices"`
 	Usage struct {
-		PromptTokens     int64   `json:"prompt_tokens"`
-		CompletionTokens int64   `json:"completion_tokens"`
-		Cost             float64 `json:"cost"` // OpenRouter exact USD cost when present
+		PromptTokens        int64    `json:"prompt_tokens"`
+		CompletionTokens    int64    `json:"completion_tokens"`
+		Cost                *float64 `json:"cost"` // nil=unknown, explicit 0.0=known zero (#37)
+		PromptTokensDetails *struct {
+			CachedTokens int64 `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
 }
 
@@ -50,6 +61,18 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 		Seed:        req.Seed,
 		Logprobs:    req.Logprobs,
 		TopLogprobs: req.TopLogprobs,
+	}
+	if len(req.Tools) > 0 {
+		for _, td := range req.Tools {
+			payload.Tools = append(payload.Tools, map[string]any{
+				"type": "function",
+				"function": map[string]any{
+					"name":        td.Name,
+					"description": td.Description,
+					"parameters":  td.Parameters,
+				},
+			})
+		}
 	}
 	if req.DisableThinking {
 		if ep.TrustZone == "loopback" {
@@ -101,12 +124,33 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 		return ChatResponse{}, fmt.Errorf("openai_compat %s returned 0 choices", ep.ID)
 	}
 
-	costMicro := int64(math.Round(parsed.Usage.Cost * 1_000_000))
-	if costMicro == 0 && ep.TrustZone == "external_cloud" {
+	// (#37) Distinguish explicit cost=0 (CostKnown=true) from missing cost (nil); validate cache read <= input
+	var cacheRead int64
+	if parsed.Usage.PromptTokensDetails != nil {
+		cacheRead = parsed.Usage.PromptTokensDetails.CachedTokens
+	}
+	if parsed.Usage.PromptTokens < 0 || parsed.Usage.CompletionTokens < 0 || cacheRead < 0 || cacheRead > parsed.Usage.PromptTokens {
+		return ChatResponse{}, fmt.Errorf("openai_compat %s inconsistent usage tokens (in=%d out=%d cached=%d)", ep.ID, parsed.Usage.PromptTokens, parsed.Usage.CompletionTokens, cacheRead)
+	}
+	var costMicro int64
+	costKnown := false
+	if parsed.Usage.Cost != nil && *parsed.Usage.Cost >= 0 {
+		costMicro = int64(math.Round(*parsed.Usage.Cost * 1_000_000))
+		costKnown = true
+	} else if ep.TrustZone == "external_cloud" {
 		// Conservative fallback accounting ($3/M input, $15/M output) when vendor omits inline cost
 		costMicro = (parsed.Usage.PromptTokens*3 + parsed.Usage.CompletionTokens*15)
 	}
 
+	var tcs []ToolCall
+	for _, tc := range parsed.Choices[0].Message.ToolCalls {
+		tcs = append(tcs, ToolCall{
+			ID:                tc.ID,
+			Name:              tc.Function.Name,
+			CanonicalArgsJSON: tc.Function.Arguments,
+			CanonicalArgsHash: HashToolArgs(tc.Function.Arguments),
+		})
+	}
 	var lps []TokenLogprob
 	if parsed.Choices[0].Logprobs != nil {
 		lps = parsed.Choices[0].Logprobs.Content
@@ -116,13 +160,16 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 		modelUsed = req.Model
 	}
 	return ChatResponse{
-		Model:        modelUsed,
-		Content:      parsed.Choices[0].Message.Content,
-		InputTokens:  parsed.Usage.PromptTokens,
-		OutputTokens: parsed.Usage.CompletionTokens,
-		CostMicroUSD: costMicro,
-		LatencyMS:    latencyMS,
-		Logprobs:     lps,
+		Model:           modelUsed,
+		Content:         parsed.Choices[0].Message.Content,
+		ToolCalls:       tcs,
+		InputTokens:     parsed.Usage.PromptTokens,
+		OutputTokens:    parsed.Usage.CompletionTokens,
+		CacheReadTokens: cacheRead,
+		CostKnown:       costKnown,
+		CostMicroUSD:    costMicro,
+		LatencyMS:       latencyMS,
+		Logprobs:        lps,
 	}, nil
 }
 

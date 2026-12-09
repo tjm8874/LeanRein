@@ -106,6 +106,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerSessionAndRunRoutes(mux)
 	s.registerCollabAndReleaseRoutes(mux)
 	s.registerPhase3ContainmentAndPWARoutes(mux)
+	s.registerV120Routes(mux)
 
 	if s.Broker != nil {
 		mux.Handle("/api/v1/mcp", s.Broker.StreamableHTTPHandler())
@@ -163,7 +164,7 @@ func (s *Server) securityAndOriginGuard(next http.Handler) http.Handler {
 			r = r.WithContext(ctx)
 		}
 
-		next.ServeHTTP(w, r)
+		s.serveWithIdempotency(w, r, next)
 	})
 }
 
@@ -212,10 +213,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	decUp := s.Client != nil && s.Client.ProbeReachable("http://127.0.0.1:8081/v1")
 	wrkUp := s.Client != nil && s.Client.ProbeReachable("http://127.0.0.1:8082/v1")
 	_, errOR := capability.ResolveSecret("keychain:leanrein/openrouter_api_key")
+	staleRuns := 0
+	if s.Store != nil {
+		staleRuns = s.Store.CountStaleRuns(r.Context(), 300)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"product":                    "LeanRein",
@@ -233,6 +238,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"egress_denied_recent":       s.EgressAudit.Recent(),
 		"instruction_files":          session.InspectInstructionFiles(s.WorkspaceRoot),
 		"model_regression_suspected": false,
+		"stale_runs_count":           staleRuns,
 	})
 }
 

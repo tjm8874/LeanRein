@@ -51,6 +51,9 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/BudgetLedger.lean"
       declName := "LeanRein.BudgetLedger.quota_evacuates_before_exhaustion"
       summary := "Subscription plan quota window >= 95% deterministically triggers checkpointAndEvacuate" }
+  , { file := "spec/LeanRein/BudgetLedger.lean"
+      declName := "LeanRein.BudgetLedger.unknown_outcome_no_refund_and_conserves"
+      summary := "Inference settlement conserves reserved micro-USD across all outcomes and never refunds dispatched_unknown" }
   , { file := "spec/LeanRein/SessionRun.lean"
       declName := "LeanRein.SessionRun.fork_point_in_time_isolated"
       summary := "Forked sessions cannot observe parent events appended after fork_max_event_seq" }

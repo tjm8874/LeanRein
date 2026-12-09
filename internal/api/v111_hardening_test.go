@@ -168,4 +168,39 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	if cDel != http.StatusConflict {
 		t.Fatalf("#44 failed: delegated_policy scm_release must fail 409, got %d", cDel)
 	}
+
+	// 8. Batch 3 (#30, #35, #36, #37, #40) & LeanRein.BudgetLedger.unknown_outcome_no_refund_and_conserves
+	cRun1, _, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{
+		"run_id": "r-b3", "idempotency_key": "k-b3", "prompt": "p1",
+	}, nil)
+	cRunDup, rDup, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{
+		"run_id": "r-b3-2", "idempotency_key": "k-b3", "prompt": "p1",
+	}, nil)
+	cRunMis, _, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{
+		"run_id": "r-b3-3", "idempotency_key": "k-b3", "prompt": "p2-diff",
+	}, nil)
+	if cRun1 != 202 || cRunDup != 202 || rDup["deduplicated"] != true || cRunMis != 409 {
+		t.Fatalf("#35 failed: c1=%d dup=%d(%v) mis=%d", cRun1, cRunDup, rDup, cRunMis)
+	}
+	cCan, _, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/r-b3/cancel", map[string]any{"reason": "stop"}, map[string]string{"Idempotency-Key": "ik-1"})
+	cCan2, _, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/r-b3/cancel", map[string]any{"reason": "diff"}, map[string]string{"Idempotency-Key": "ik-1"})
+	if cCan != 200 || cCan2 != 422 {
+		t.Fatalf("#30/#40 failed: cancel=%d mismatch=%d", cCan, cCan2)
+	}
+	// #36: FinalizePeerDispatchAtomic dispatched_unknown never refunds reserved micro-USD
+	cRes, rRes, _ := rig.callJSON(http.MethodPost, "/api/v1/budget/reserve", map[string]any{
+		"ReservationID": "res-unk-1", "ProjectID": rig.srv.ProjectID, "EndpointID": "openrouter", "Model": "grok", "ReserveMicroUSD": 5000,
+	}, nil)
+	if cRes != http.StatusCreated && cRes != http.StatusOK {
+		t.Fatalf("#36 reserve failed: %d %+v", cRes, rRes)
+	}
+	if err := rig.srv.Store.FinalizePeerDispatchAtomic(ctx, "", "res-unk-1", "dispatched_unknown", "", 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var stState string
+	var settled int64
+	_ = rig.srv.Store.DB().QueryRow("SELECT state, settled_micro_usd FROM usage_ledger WHERE reservation_id='res-unk-1'").Scan(&stState, &settled)
+	if stState != "settled_uncancelable_unknown" || settled != 5000 {
+		t.Fatalf("#36 failed: expected settled_uncancelable_unknown/5000, got %s/%d", stState, settled)
+	}
 }

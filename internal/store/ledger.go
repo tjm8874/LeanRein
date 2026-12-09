@@ -334,6 +334,98 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 	})
 }
 
+// FinalizePeerDispatchAtomic atomically finalizes both external_effects and usage_ledger
+// in a single SQLite write transaction (#36). Unknown/ambiguous post-send outcomes NEVER
+// refund reserved micro-USD (state='settled_uncancelable_unknown', settled=reserved).
+func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID, outcome, receiptID string, settledMicroUSD, inTok, outTok int64) error {
+	now := s.nowUnix()
+	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var effStatus, ledgerState string
+		switch outcome {
+		case "confirmed":
+			effStatus, ledgerState = "confirmed", "settled"
+		case "pre_send_failed":
+			effStatus, ledgerState = "canceled_before_dispatch", "refunded"
+			settledMicroUSD = 0
+		default: // "dispatched_unknown" or any ambiguous post-send error
+			effStatus, ledgerState = "dispatched_unknown", "settled_uncancelable_unknown"
+		}
+		if effectID != "" {
+			if _, err := tx.ExecContext(ctx,
+				"UPDATE external_effects SET status = ?, external_receipt_id = ?, updated_at = ? WHERE effect_id = ? AND status != 'canceled_before_dispatch'",
+				effStatus, receiptID, now, effectID,
+			); err != nil {
+				return err
+			}
+		}
+		if resID != "" {
+			var reserved int64
+			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved); err != nil {
+				return err
+			}
+			finalSettled := settledMicroUSD
+			if ledgerState == "settled_uncancelable_unknown" || (ledgerState == "settled" && finalSettled < 0) {
+				finalSettled = reserved
+			}
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE usage_ledger
+				    SET state = ?, settled_micro_usd = ?, input_units = ?, output_units = ?
+				  WHERE reservation_id = ? AND state = 'reserved'`,
+				ledgerState, finalSettled, inTok, outTok, resID,
+			); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// RecoverStaleRunsAndLeases marks timed-out running runs and expired prepared effects as reconcile_required (#30).
+func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int64) (int64, int64, error) {
+	if staleAfterSec <= 0 {
+		staleAfterSec = 300
+	}
+	now := s.nowUnix()
+	cutoff := now - staleAfterSec
+	var staleRuns, staleEff int64
+	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		res1, err := tx.ExecContext(ctx,
+			`UPDATE runs SET status = 'reconcile_required', stop_reason = 'stale_heartbeat_timeout', finished_at = ?
+			  WHERE status = 'running' AND COALESCE(last_heartbeat_at, started_at) < ?`,
+			now, cutoff,
+		)
+		if err != nil {
+			return err
+		}
+		staleRuns, _ = res1.RowsAffected()
+		res2, err := tx.ExecContext(ctx,
+			`UPDATE external_effects SET status = 'reconcile_required', updated_at = ?
+			  WHERE status = 'prepared' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?`,
+			now, now,
+		)
+		if err != nil {
+			return err
+		}
+		staleEff, _ = res2.RowsAffected()
+		return nil
+	})
+	return staleRuns, staleEff, err
+}
+
+// CountStaleRuns returns the count of runs requiring reconciliation or past heartbeat timeout (#30).
+func (s *Store) CountStaleRuns(ctx context.Context, staleAfterSec int64) int {
+	if staleAfterSec <= 0 {
+		staleAfterSec = 300
+	}
+	cutoff := s.nowUnix() - staleAfterSec
+	var n int
+	_ = s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM runs WHERE status = 'reconcile_required' OR (status = 'running' AND COALESCE(last_heartbeat_at, started_at) < ?)`,
+		cutoff,
+	).Scan(&n)
+	return n
+}
+
 type UsageReport struct {
 	DayUTC          string `json:"accounting_day_utc"`
 	SettledMicroUSD int64  `json:"settled_micro_usd"`

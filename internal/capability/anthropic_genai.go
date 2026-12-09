@@ -32,7 +32,19 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 		"messages":   msgs,
 	}
 	if len(sysParts) > 0 {
-		bodyMap["system"] = strings.Join(sysParts, "\n\n")
+		sysTxt := strings.Join(sysParts, "\n\n")
+		if req.CachePrefix {
+			bodyMap["system"] = []map[string]any{{"type": "text", "text": sysTxt, "cache_control": map[string]string{"type": "ephemeral"}}}
+		} else {
+			bodyMap["system"] = sysTxt
+		}
+	}
+	if len(req.Tools) > 0 {
+		var toolsArr []map[string]any
+		for _, td := range req.Tools {
+			toolsArr = append(toolsArr, map[string]any{"name": td.Name, "description": td.Description, "input_schema": td.Parameters})
+		}
+		bodyMap["tools"] = toolsArr
 	}
 	if req.Temperature != nil {
 		bodyMap["temperature"] = *req.Temperature
@@ -71,30 +83,47 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 	var parsed struct {
 		Model   string `json:"model"`
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type  string          `json:"type"`
+			Text  string          `json:"text"`
+			ID    string          `json:"id"`
+			Name  string          `json:"name"`
+			Input json.RawMessage `json:"input"`
 		} `json:"content"`
 		Usage struct {
-			InputTokens  int64 `json:"input_tokens"`
-			OutputTokens int64 `json:"output_tokens"`
+			InputTokens              int64 `json:"input_tokens"`
+			OutputTokens             int64 `json:"output_tokens"`
+			CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+			CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(respBytes, &parsed); err != nil {
 		return ChatResponse{}, err
 	}
+	// (#37) Anthropic total input = input_tokens + cache_creation + cache_read
+	if parsed.Usage.InputTokens < 0 || parsed.Usage.OutputTokens < 0 || parsed.Usage.CacheCreationInputTokens < 0 || parsed.Usage.CacheReadInputTokens < 0 {
+		return ChatResponse{}, fmt.Errorf("anthropic_messages %s negative usage tokens", ep.ID)
+	}
+	totalIn := parsed.Usage.InputTokens + parsed.Usage.CacheCreationInputTokens + parsed.Usage.CacheReadInputTokens
 	var out strings.Builder
+	var tcs []ToolCall
 	for _, blk := range parsed.Content {
 		if blk.Type == "text" {
 			out.WriteString(blk.Text)
+		} else if blk.Type == "tool_use" {
+			args := string(blk.Input)
+			tcs = append(tcs, ToolCall{ID: blk.ID, Name: blk.Name, CanonicalArgsJSON: args, CanonicalArgsHash: HashToolArgs(args)})
 		}
 	}
 	return ChatResponse{
-		Model:        parsed.Model,
-		Content:      out.String(),
-		InputTokens:  parsed.Usage.InputTokens,
-		OutputTokens: parsed.Usage.OutputTokens,
-		CostMicroUSD: parsed.Usage.InputTokens*3 + parsed.Usage.OutputTokens*15,
-		LatencyMS:    latencyMS,
+		Model:               parsed.Model,
+		Content:             out.String(),
+		ToolCalls:           tcs,
+		InputTokens:         totalIn,
+		OutputTokens:        parsed.Usage.OutputTokens,
+		CacheReadTokens:     parsed.Usage.CacheReadInputTokens,
+		CacheCreationTokens: parsed.Usage.CacheCreationInputTokens,
+		CostMicroUSD:        totalIn*3 + parsed.Usage.OutputTokens*15,
+		LatencyMS:           latencyMS,
 	}, nil
 }
 
@@ -121,6 +150,13 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 	bodyMap := map[string]any{"contents": contents}
 	if len(sysParts) > 0 {
 		bodyMap["systemInstruction"] = map[string]any{"parts": sysParts}
+	}
+	if len(req.Tools) > 0 {
+		var decls []map[string]any
+		for _, td := range req.Tools {
+			decls = append(decls, map[string]any{"name": td.Name, "description": td.Description, "parameters": td.Parameters})
+		}
+		bodyMap["tools"] = []map[string]any{{"functionDeclarations": decls}}
 	}
 	genCfg := map[string]any{}
 	if req.MaxTokens > 0 {
@@ -167,30 +203,51 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 		Candidates []struct {
 			Content struct {
 				Parts []struct {
-					Text string `json:"text"`
+					Text         string `json:"text"`
+					FunctionCall *struct {
+						Name string          `json:"name"`
+						Args json.RawMessage `json:"args"`
+					} `json:"functionCall"`
 				} `json:"parts"`
 			} `json:"content"`
 		} `json:"candidates"`
 		UsageMetadata struct {
-			PromptTokenCount     int64 `json:"promptTokenCount"`
-			CandidatesTokenCount int64 `json:"candidatesTokenCount"`
+			PromptTokenCount        int64 `json:"promptTokenCount"`
+			CandidatesTokenCount    int64 `json:"candidatesTokenCount"`
+			CachedContentTokenCount int64 `json:"cachedContentTokenCount"`
 		} `json:"usageMetadata"`
 	}
 	if err := json.Unmarshal(respBytes, &parsed); err != nil {
 		return ChatResponse{}, err
 	}
+	if parsed.UsageMetadata.PromptTokenCount < 0 || parsed.UsageMetadata.CandidatesTokenCount < 0 ||
+		parsed.UsageMetadata.CachedContentTokenCount < 0 || parsed.UsageMetadata.CachedContentTokenCount > parsed.UsageMetadata.PromptTokenCount {
+		return ChatResponse{}, fmt.Errorf("google_genai %s inconsistent usage tokens", ep.ID)
+	}
 	var out strings.Builder
+	var tcs []ToolCall
 	if len(parsed.Candidates) > 0 {
-		for _, p := range parsed.Candidates[0].Content.Parts {
+		for idx, p := range parsed.Candidates[0].Content.Parts {
 			out.WriteString(p.Text)
+			if p.FunctionCall != nil {
+				args := string(p.FunctionCall.Args)
+				tcs = append(tcs, ToolCall{
+					ID:                fmt.Sprintf("gcall-%d", idx),
+					Name:              p.FunctionCall.Name,
+					CanonicalArgsJSON: args,
+					CanonicalArgsHash: HashToolArgs(args),
+				})
+			}
 		}
 	}
 	return ChatResponse{
-		Model:        req.Model,
-		Content:      out.String(),
-		InputTokens:  parsed.UsageMetadata.PromptTokenCount,
-		OutputTokens: parsed.UsageMetadata.CandidatesTokenCount,
-		CostMicroUSD: parsed.UsageMetadata.PromptTokenCount*2 + parsed.UsageMetadata.CandidatesTokenCount*10,
-		LatencyMS:    latencyMS,
+		Model:           req.Model,
+		Content:         out.String(),
+		ToolCalls:       tcs,
+		InputTokens:     parsed.UsageMetadata.PromptTokenCount,
+		OutputTokens:    parsed.UsageMetadata.CandidatesTokenCount,
+		CacheReadTokens: parsed.UsageMetadata.CachedContentTokenCount,
+		CostMicroUSD:    parsed.UsageMetadata.PromptTokenCount*2 + parsed.UsageMetadata.CandidatesTokenCount*10,
+		LatencyMS:       latencyMS,
 	}, nil
 }

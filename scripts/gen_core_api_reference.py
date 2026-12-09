@@ -1107,6 +1107,7 @@ DOMAIN_GROUPS: list[tuple[str, str, list[str]]] = [
             "/api/v1/runs/{run_id}/takeover",
             "/api/v1/runs/{run_id}/return-control",
             "/api/v1/runs/{run_id}/step",
+            "/api/v1/runs/{run_id}/cancel",
             "/api/v1/runs/{run_id}/snapshots",
             "/api/v1/runs/{run_id}/rewind",
             "/api/v1/tools/hash-edit",

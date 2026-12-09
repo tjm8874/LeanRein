@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -102,6 +103,7 @@ func DefaultPeerRegistry() PeerRegistry {
 
 type ConsultRequest struct {
 	ProjectID     string
+	RunID         string
 	WorkspaceRoot string
 	PeerKey       string
 	ModelOverride string
@@ -213,13 +215,29 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 		DisableThinking: true,
 	})
 	if callErr != nil {
-		_ = st.SettleReservation(ctx, resID, 0, 0, 0, 0, true)
-		_ = st.CompleteEffect(ctx, effID, "", false)
+		outcome := "dispatched_unknown"
+		if errors.Is(callErr, capability.ErrPreSend) {
+			outcome = "pre_send_failed"
+		}
+		if finErr := st.FinalizePeerDispatchAtomic(ctx, effID, resID, outcome, "", 0, 0, 0); finErr != nil {
+			return ConsultResult{}, fmt.Errorf("%w (finalize error: %v)", callErr, finErr)
+		}
 		return ConsultResult{}, callErr
 	}
 
-	_ = st.SettleReservation(ctx, resID, resp.CostMicroUSD, resp.InputTokens, resp.OutputTokens, resp.LatencyMS, false)
-	_ = st.CompleteEffect(ctx, effID, resp.Model, true)
+	settledCost := resp.CostMicroUSD
+	if !resp.CostKnown && target.ReserveMicroUSD > 0 {
+		settledCost = -1 // (#37) unknown provider cost settles conservatively at reserved ceiling, never $0
+	}
+	if finErr := st.FinalizePeerDispatchAtomic(ctx, effID, resID, "confirmed", resp.Model, settledCost, resp.InputTokens, resp.OutputTokens); finErr != nil {
+		return ConsultResult{}, fmt.Errorf("atomic settlement/effect commit failed: %w", finErr)
+	}
+	if req.RunID != "" {
+		_ = st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+			_, e := tx.ExecContext(ctx, "UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = ?", req.RunID)
+			return e
+		})
+	}
 
 	return ConsultResult{
 		PeerKey:      req.PeerKey,
