@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LeanRein Pure-Go Gate Verifier (Gate 2A Bloat/License, Gate 2B 5-Target Builds, Gate 2C 23-Theorem Lean-to-API Coverage, Gate 3 Go Unit/Boundary Tests)
+# LeanRein Pure-Go Gate Verifier (Gate 2A-D Bloat/License/5-Target/23-Theorem/PWA, Gate 3-5 Unit/ABBA/Red-Team)
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -93,7 +93,26 @@ assert not missing, f"Lean theorems missing from internal/api/*_test.go HTTP bou
 print(f"[Go Gate 2C] OK: all {len(theorems)}/23 Lean 4 theorems covered by internal/api HTTP boundary tests.")
 PY
 
-echo "=== [Go Gate 3] Pure-Go Unit, Race & 23-Theorem HTTP API Boundary Suite (CGO_ENABLED=0) ==="
+echo "=== [Go Gate 2D] Decoupled Web/Mobile PWA Budget (<= 3,000 LOC, <= 200 KB) & DOM XSS Sink Guard ==="
+python3 - <<'PY'
+import pathlib
+
+web_dir = pathlib.Path("web")
+web_files = [p for p in sorted(web_dir.rglob("*")) if p.is_file()]
+assert web_files, "web/ directory contains no PWA files"
+loc = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in web_files)
+total_bytes = sum(p.stat().st_size for p in web_files)
+assert loc <= 3000, f"Web PWA LOC {loc} exceeds 3,000 limit"
+assert total_bytes <= 204800, f"Web PWA bundle {total_bytes} bytes exceeds 200 KiB limit"
+
+for js in web_dir.rglob("*.js"):
+    src = js.read_text(encoding="utf-8")
+    for sink in ["innerHTML", "outerHTML", "document.write", "eval("]:
+        assert sink not in src, f"Dangerous DOM XSS sink '{sink}' found in {js}"
+print(f"[Go Gate 2D] OK: {len(web_files)} PWA files, {loc} LOC (<=3000), {total_bytes/1024:.2f} KiB (<=200 KiB), 0 dangerous DOM XSS sinks.")
+PY
+
+echo "=== [Go Gates 3-5] Pure-Go Unit, Seatbelt Sandbox, 23-Theorem API Boundary, Gate 4 ABBA & Gate 5 Red-Team ==="
 CGO_ENABLED=0 go test -v ./...
 
-echo "=== ALL LEANREIN PHASE 1-2 GO GATES PASSED ==="
+echo "=== ALL LEANREIN PHASE 1-3 GO GATES (GATES 0-5) PASSED ==="

@@ -56,8 +56,9 @@ var suspiciousSkillPatterns = []struct {
 }{
 	{"PROMPT_INJECTION_IGNORE", "ignore previous instructions"},
 	{"PROMPT_INJECTION_SYSTEM_OVERRIDE", "disregard all safety"},
-	{"SHELL_PIPE_EXEC", "curl | sh"},
+	{"SHELL_PIPE_EXEC", "| sh"},
 	{"SHELL_PIPE_BASH", "| bash"},
+	{"SHELL_PIPE_ZSH", "| zsh"},
 	{"SECRET_EXFIL_ENV", "cat ~/.ssh"},
 	{"SECRET_EXFIL_KEYCHAIN", "security find-generic-password -w"},
 	{"BIDI_TROJAN_SOURCE", "\u202e"},

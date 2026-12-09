@@ -1,8 +1,9 @@
-// Package leanrein embeds the Gate-0-protected canonical SQLite 3 DDL and
-// Lean-generated Self-Documented JSON configuration into the static binary.
+// Package leanrein embeds the Gate-0-protected canonical SQLite 3 DDL,
+// Lean-generated Self-Documented JSON configuration, Trust Core path manifest,
+// and decoupled ultra-lightweight Web / Mobile PWA assets (<= 200 KB).
 package leanrein
 
-import _ "embed"
+import "embed"
 
 // SchemaSQL is the canonical SQLite 3 kernel schema (51 regular tables,
 // 2 trigram FTS5 virtual tables, and 48 invariant triggers).
@@ -15,3 +16,13 @@ var SchemaSQL string
 //
 //go:embed config/default.leanrein.json
 var DefaultConfigJSON []byte
+
+// TrustCorePathsRaw is the canonical Gate 0 protected path list (`ci/trust_core.paths`).
+//
+//go:embed ci/trust_core.paths
+var TrustCorePathsRaw string
+
+// WebPWA holds the decoupled zero-secret Web / Mobile PWA static files (`web/*`).
+//
+//go:embed web/index.html web/styles.css web/app.js web/manifest.json
+var WebPWA embed.FS

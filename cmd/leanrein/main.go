@@ -160,6 +160,31 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		fmt.Print(tools.FormatAnchored(string(raw)))
 		return nil
 
+	case "egress":
+		cfg, err := config.LoadDefault()
+		if err != nil {
+			return err
+		}
+		return printJSON(map[string]any{
+			"allowed_domains":       strings.Split(cfg.EgressProxy.AllowedDomains.Setting, ","),
+			"unknown_domain_action": cfg.EgressProxy.UnknownDomainAction.Setting,
+		})
+
+	case "sandbox-exec":
+		if len(args) == 0 {
+			return fmt.Errorf("usage: leanrein sandbox-exec <cmd> [args...]")
+		}
+		cwd, _ := os.Getwd()
+		res, err := tools.RunSandboxed(ctx, tools.SandboxSpec{
+			WorktreeDir: cwd,
+			Command:     args,
+			Timeout:     30 * time.Second,
+		})
+		if err != nil {
+			return err
+		}
+		return printJSON(res)
+
 	case "ask":
 		fs := flag.NewFlagSet("ask", flag.ExitOnError)
 		proj := fs.String("project", "default", "project ID")
@@ -388,6 +413,8 @@ Usage:
   leanrein prompt-size (7-slot Prefix-Cache token breakdown)
   leanrein devices     [--project <id>] [--revoke <device_id>]
   leanrein hash-show   <file> (Render 1-based LINE#HASH anchors)
+  leanrein egress      (Inspect allowed_domains & unknown_domain_action)
+  leanrein sandbox-exec <cmd> [args...] (Run subprocess inside OS Seatbelt/netns sandbox)
   leanrein ask         [--project <id>] <prompt>
   leanrein consult     [--peer local-qwen4|grok|gpt|claude|gemini] [--files a.go,b.go] <prompt>
   leanrein review      [--reviewers grok,gpt] [--file <path> | '<snippet>']

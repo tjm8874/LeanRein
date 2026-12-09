@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>LeanRein — Sovereign Multi-LLM Control Hub</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>LeanRein <span class="badge" id="ver-badge">v0.9.5</span></h1>
+      <p class="subtitle">Zero-Secret Portable WebAuthn / ECDSA Control Hub (Pure-Go Core + 23 Lean 4 Theorems)</p>
+    </div>
+    <button type="button" class="primary" id="btn-refresh">Refresh Hub</button>
+  </header>
+
+  <main class="grid">
+    <section class="card" aria-labelledby="h-status">
+      <h2 id="h-status">1. Sovereign Hub Status &amp; 6-Tier Daily Budget</h2>
+      <dl class="kv-grid" id="status-list"></dl>
+    </section>
+
+    <section class="card" aria-labelledby="h-devices">
+      <div class="card-head">
+        <h2 id="h-devices">2. Zero-Secret Edge Devices (WebCrypto P-256)</h2>
+        <button type="button" class="primary" id="btn-pair">Pair This Browser Key</button>
+      </div>
+      <p class="hint">Vendor API keys stay strictly on the Hub. This device holds only its local ECDSA P-256 signing key.</p>
+      <div tabindex="0" role="region" aria-labelledby="cap-devices" class="table-wrapper">
+        <table class="tbl-devices">
+          <caption id="cap-devices">Paired Edge Signing Devices</caption>
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Kind</th>
+              <th>Biometric / Visual</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="devices-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-approvals">
+      <div class="card-head">
+        <h2 id="h-approvals">3. 1-Time Cryptographic Challenge Approvals</h2>
+        <button type="button" id="btn-sim-approval">+ Test High-Risk (7500 bps)</button>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="cap-approvals" class="table-wrapper">
+        <table class="tbl-approvals">
+          <caption id="cap-approvals">Pending &amp; Decided Governance Approvals</caption>
+          <thead>
+            <tr>
+              <th>Approval ID</th>
+              <th>Scope &amp; Target</th>
+              <th>Risk (bps)</th>
+              <th>Status</th>
+              <th>Sign 1-Time Challenge</th>
+            </tr>
+          </thead>
+          <tbody id="approvals-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-audit">
+      <h2 id="h-audit">4. Pinned Instructions &amp; Egress Denial Audit</h2>
+      <pre class="audit-box" id="audit-box">Loading hub telemetry...</pre>
+    </section>
+  </main>
+</body>
+</html>

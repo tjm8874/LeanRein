@@ -64,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	// Egress, Connectors, Outbox, Collab Quorum & 5-Asset Releases (collab_release.go)
 	s.registerCollabAndReleaseRoutes(mux)
 
+	// Phase 3 Containment (Sandbox, Egress Suggest, Gate-0 SCM, Merge Queue) & Web PWA (phase3_routes.go)
+	s.registerPhase3ContainmentAndPWARoutes(mux)
+
 	if s.Broker != nil {
 		mux.Handle("/api/v1/mcp", s.Broker.StreamableHTTPHandler())
 	}
@@ -78,7 +81,7 @@ func (s *Server) securityAndOriginGuard(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
 		if origin != "" && allowed == "same-origin" {
