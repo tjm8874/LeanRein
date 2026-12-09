@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.3.1`)
+# LeanRein Core API Reference (`v1.3.2`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,7 +9,7 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.3.1` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.3.2` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
@@ -420,7 +420,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 - **Go Handler**: `handleDelegatedApproval` (`internal/api/devices_approvals.go:346`)
 - **HTTP Status Codes**: `200` (Playbook allowed), `201` (Delegated approval created), `400`, `401`, `403`, `409` (Blocked by external taint or scope)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `allowed`
-- **Additional / Conditional `2xx` JSON Keys**: `taint_class`, `approval_id`
+- **Additional / Conditional `2xx` JSON Keys**: `taint_class`, `requires_biometric`, `status`, `approval_id`
 
 | Request JSON Field | Go Type | Presence | Notes |
 | --- | --- | --- | --- |

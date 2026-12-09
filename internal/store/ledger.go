@@ -334,9 +334,28 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 	})
 }
 
+// boundedSettlementMicroUSD enforces LeanRein.BudgetLedger conservation:
+// settled_micro_usd <= reserved_micro_usd across all outcomes, while returning any provider overage (#73).
+func boundedSettlementMicroUSD(ledgerState string, reserved, reported int64) (settled int64, overage int64) {
+	switch ledgerState {
+	case "refunded":
+		return 0, 0
+	case "settled_uncancelable_unknown":
+		return reserved, 0
+	default: // "settled"
+		if reported < 0 {
+			return reserved, 0
+		}
+		if reported > reserved {
+			return reserved, reported - reserved
+		}
+		return reported, 0
+	}
+}
+
 // FinalizePeerDispatchAtomic atomically finalizes both external_effects and usage_ledger
-// in a single SQLite write transaction (#36). Unknown/ambiguous post-send outcomes NEVER
-// refund reserved micro-USD (state='settled_uncancelable_unknown', settled=reserved).
+// in a single SQLite write transaction (#36, #73). Unknown/ambiguous post-send outcomes NEVER
+// refund reserved micro-USD, and confirmed settlements are bounded by reserved_micro_usd.
 func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID, outcome, receiptID string, settledMicroUSD, inTok, outTok int64) error {
 	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
@@ -350,23 +369,14 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		default: // "dispatched_unknown" or any ambiguous post-send error
 			effStatus, ledgerState = "dispatched_unknown", "settled_uncancelable_unknown"
 		}
-		if effectID != "" {
-			if _, err := tx.ExecContext(ctx,
-				"UPDATE external_effects SET status = ?, external_receipt_id = ?, updated_at = ? WHERE effect_id = ? AND status != 'canceled_before_dispatch'",
-				effStatus, receiptID, now, effectID,
-			); err != nil {
-				return err
-			}
-		}
+		var overage int64
 		if resID != "" {
 			var reserved int64
 			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved); err != nil {
 				return err
 			}
-			finalSettled := settledMicroUSD
-			if ledgerState == "settled_uncancelable_unknown" || (ledgerState == "settled" && finalSettled < 0) {
-				finalSettled = reserved
-			}
+			var finalSettled int64
+			finalSettled, overage = boundedSettlementMicroUSD(ledgerState, reserved, settledMicroUSD)
 			res, err := tx.ExecContext(ctx,
 				`UPDATE usage_ledger
 				    SET state = ?, settled_micro_usd = ?, input_units = ?, output_units = ?
@@ -378,6 +388,18 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			}
 			if n, _ := res.RowsAffected(); n != 1 {
 				return fmt.Errorf("usage_ledger reservation %s already finalized or missing (rows=%d)", resID, n)
+			}
+		}
+		if effectID != "" {
+			finalReceipt := receiptID
+			if overage > 0 {
+				finalReceipt = fmt.Sprintf("%s|overage_micro_usd=%d", receiptID, overage)
+			}
+			if _, err := tx.ExecContext(ctx,
+				"UPDATE external_effects SET status = ?, external_receipt_id = ?, updated_at = ? WHERE effect_id = ? AND status != 'canceled_before_dispatch'",
+				effStatus, finalReceipt, now, effectID,
+			); err != nil {
+				return err
 			}
 		}
 		return nil

@@ -293,4 +293,26 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	if cTerm, _, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/r-b3/step", map[string]any{"obs": map[string]any{"BudgetOK": true}}, nil); cTerm != http.StatusConflict {
 		t.Fatalf("#70 failed: cancelled run step must return 409, got %d", cTerm)
 	}
+
+	// #73: confirmed settlement caps settled_micro_usd at reserved_micro_usd (min(reported, reserved))
+	for _, tc := range []struct {
+		id       string
+		reported int64
+		want     int64
+	}{{"res-73-0", 0, 0}, {"res-73-4999", 4999, 4999}, {"res-73-5000", 5000, 5000}, {"res-73-5001", 5001, 5000}} {
+		cR, _, _ := rig.callJSON(http.MethodPost, "/api/v1/budget/reserve", map[string]any{
+			"ReservationID": tc.id, "ProjectID": rig.srv.ProjectID, "EndpointID": "openrouter", "Model": "grok", "ReserveMicroUSD": 5000,
+		}, nil)
+		if cR != 200 && cR != 201 {
+			t.Fatalf("#73 reserve %s failed: %d", tc.id, cR)
+		}
+		if err := rig.srv.Store.FinalizePeerDispatchAtomic(ctx, "", tc.id, "confirmed", "m", tc.reported, 10, 10); err != nil {
+			t.Fatalf("#73 finalize %s: %v", tc.id, err)
+		}
+		var got int64
+		_ = rig.srv.Store.DB().QueryRow("SELECT settled_micro_usd FROM usage_ledger WHERE reservation_id=?", tc.id).Scan(&got)
+		if got != tc.want {
+			t.Fatalf("#73 failed for %s: reported=%d got=%d want=%d", tc.id, tc.reported, got, tc.want)
+		}
+	}
 }
