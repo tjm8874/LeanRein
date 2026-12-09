@@ -11,7 +11,15 @@ api/openapi.v1.yaml
 capability/catalog.json
 config/rubrics/**
 ci/**
-scripts/check_all_gates.sh
+.github/**
+scripts/**
+go.mod
+go.sum
+assets.go
+internal/store/**
+internal/principal/**
+internal/automation/**
+internal/tools/**
 tests/sqlite_adversarial_test.py
 tests/goldens/**
 tests/planted_faults/**

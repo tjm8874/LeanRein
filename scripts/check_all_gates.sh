@@ -4,9 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "=== [Gate 0] Trust Core Manifest & File Presence Check ==="
+echo "=== [Gate 0] Trust Core Manifest, CI Supply-Chain SHA Pins & PR Protected-Diff Check ==="
 python3 - <<'PY'
-import json, pathlib
+import fnmatch, json, os, pathlib, re, subprocess
 
 root = pathlib.Path(".")
 manifest = json.loads((root / "ci/gates_manifest.json").read_text(encoding="utf-8"))
@@ -15,7 +15,60 @@ assert manifest["schema_version"] == "0.9.5"
 assert (root / "ci/trust_core.paths").is_file()
 assert (root / "db/schema.sql").is_file()
 assert (root / "spec/LeanRein.lean").is_file()
-print("[Gate 0] OK: trust_core.paths & gates_manifest.json (LeanRein v0.9.5) verified.")
+
+# (#24-1) Enforce 40-char commit SHA pinning on every GitHub Actions `uses:` and forbid unverified curl|sh elan
+uses_pin_re = re.compile(r"^\s*-?\s*uses:\s+[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}(\s+#.*)?$")
+for wf in sorted((root / ".github/workflows").glob("*.yml")):
+    wf_text = wf.read_text(encoding="utf-8")
+    assert "elan-init.sh" not in wf_text, f"{wf}: unverified elan-init.sh pipe-to-sh is forbidden (#24-1)"
+    for lineno, line in enumerate(wf_text.splitlines(), 1):
+        if re.match(r"^\s*-?\s*uses:\s+", line):
+            assert uses_pin_re.match(line), f"{wf}:{lineno} action must be pinned to a 40-char commit SHA: {line}"
+
+# (#24-2) Enforce Gate-0 trust_core.paths diff guard on PRs (or explicit LEANREIN_DIFF_RANGE)
+patterns = [
+    ln.strip().lower()
+    for ln in (root / "ci/trust_core.paths").read_text(encoding="utf-8").splitlines()
+    if ln.strip() and not ln.strip().startswith("#")
+]
+
+def matches_trust_core(rel_path: str) -> bool:
+    norm = rel_path.replace("\\", "/").lstrip("/").lower()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or ".." in norm.split("/"):
+        return True
+    for pat in patterns:
+        if pat == norm:
+            return True
+        if pat.endswith("/**"):
+            pfx = pat[:-3]
+            if norm == pfx or norm.startswith(pfx + "/"):
+                return True
+        elif "/**/" in pat:
+            pfx, tail = pat.split("/**/", 1)
+            if (norm == pfx or norm.startswith(pfx + "/")) and fnmatch.fnmatch(norm.rsplit("/", 1)[-1], tail):
+                return True
+        elif fnmatch.fnmatch(norm, pat):
+            return True
+    return False
+
+diff_range = os.environ.get("LEANREIN_DIFF_RANGE", "").strip()
+pr_base = os.environ.get("LEANREIN_PR_BASE_REF", "").strip()
+if not diff_range and pr_base:
+    diff_range = f"origin/{pr_base}...HEAD"
+
+if diff_range:
+    raw = subprocess.check_output(["git", "diff", "--name-only", "-z", diff_range])
+    changed = [p.decode("utf-8", "replace") for p in raw.split(b"\x00") if p]
+    touched_core = [p for p in changed if matches_trust_core(p)]
+    override_ok = os.environ.get("LEANREIN_PR_TRUST_CORE_OVERRIDE", "").strip().lower() == "true"
+    if touched_core and not override_ok:
+        raise SystemExit(
+            f"[Gate 0] BLOCKED: PR touches protected trust_core.paths {touched_core} without human-core-override approval!"
+        )
+
+print("[Gate 0] OK: trust_core.paths, 40-char CI action SHA pins & gates_manifest.json (LeanRein v0.9.5) verified.")
 PY
 
 echo "=== [Gate 1] Lean 4 Formal Proofs, Axiom Audit & Self-Documented JSON Drift Check ==="

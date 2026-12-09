@@ -41,7 +41,6 @@ func SafeGitCommand(ctx context.Context, dir string, extraEnv []string, gitArgs 
 		"-c", "core.sshCommand=false",
 		"-c", "protocol.allow=never",
 		"-c", "credential.helper=",
-		"-c", "diff.external=",
 		"-c", "filter.lfs.clean=",
 		"-c", "filter.lfs.smudge=",
 		"-c", "filter.lfs.process=",

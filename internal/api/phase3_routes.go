@@ -174,6 +174,7 @@ func (s *Server) handleSCMValidate(w http.ResponseWriter, r *http.Request) {
 	if req.ProjectID == "" {
 		req.ProjectID = s.ProjectID
 	}
+	req.RepoDir = s.WorkspaceRoot
 	req.MaxAutoIssuesPerDay = int(s.Cfg.CollabAndFactory.MaxAutoIssuesPerDay.Setting)
 	effID, err := automation.ValidateAndRecordSCM(r.Context(), s.Store, req)
 	if err != nil {
@@ -209,17 +210,19 @@ func (s *Server) handleEnqueueMerge(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCompleteMerge(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		PRRef string `json:"pr_ref"`
+		PRRef     string `json:"pr_ref"`
+		TargetRef string `json:"target_ref"`
+		HeadSHA   string `json:"head_sha"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.PRRef == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "pr_ref required"})
+	if err := decodeJSON(r, &body); err != nil || body.PRRef == "" || strings.TrimSpace(body.HeadSHA) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "pr_ref and head_sha required"})
 		return
 	}
-	if err := automation.CompleteMerge(r.Context(), s.Store, s.ProjectID, body.PRRef); err != nil {
+	if err := automation.CompleteMerge(r.Context(), s.Store, s.ProjectID, body.PRRef, body.TargetRef, body.HeadSHA); err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pr_ref": body.PRRef, "status": "merged"})
+	writeJSON(w, http.StatusOK, map[string]any{"pr_ref": body.PRRef, "head_sha": body.HeadSHA, "status": "merged"})
 }
 
 func (s *Server) handleGovernedMemoryWrite(w http.ResponseWriter, r *http.Request) {

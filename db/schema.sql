@@ -1044,6 +1044,7 @@ CREATE TABLE approvals (
   auth_assurance         TEXT CHECK (auth_assurance IN ('session_token','device_key','hardware_biometric','hardware_biometric_visual_diff','delegated_policy')),
   decided_by_principal   TEXT REFERENCES principals(principal_id),
   decided_at             INTEGER,
+  consumed_by_effect_id  TEXT UNIQUE,
   UNIQUE (approval_id, project_id),
   CHECK (side_effect_class != 'destructive' OR risk_score_bps >= 7500),
   CHECK (action_scope NOT IN ('scm_merge','scm_release') OR risk_score_bps >= 7500),
@@ -1232,18 +1233,21 @@ WHEN NEW.status = 'merged'
     SELECT 1 FROM approvals a
      WHERE a.project_id = NEW.project_id AND a.action_scope = 'scm_merge'
        AND a.status = 'approved' AND a.target_resource = NEW.pr_ref
+       AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha)
   )
-BEGIN SELECT RAISE(ABORT, 'merge_queue status=merged requires an approved scm_merge approval for pr_ref'); END;
+BEGIN SELECT RAISE(ABORT, 'merge_queue status=merged requires an approved scm_merge approval bound to pr_ref and target_ref@head_sha'); END;
 
 CREATE TRIGGER merge_queue_requires_approval_upd
-BEFORE UPDATE OF status ON merge_queue
-WHEN NEW.status = 'merged'
-  AND NOT EXISTS (
-    SELECT 1 FROM approvals a
-     WHERE a.project_id = NEW.project_id AND a.action_scope = 'scm_merge'
-       AND a.status = 'approved' AND a.target_resource = NEW.pr_ref
-  )
-BEGIN SELECT RAISE(ABORT, 'merge_queue status=merged requires an approved scm_merge approval for pr_ref'); END;
+BEFORE UPDATE OF status, target_ref, pr_ref, head_sha ON merge_queue
+WHEN (OLD.status = 'merged' AND (NEW.target_ref IS NOT OLD.target_ref OR NEW.pr_ref IS NOT OLD.pr_ref OR NEW.head_sha IS NOT OLD.head_sha))
+  OR (NEW.status = 'merged'
+      AND NOT EXISTS (
+        SELECT 1 FROM approvals a
+         WHERE a.project_id = NEW.project_id AND a.action_scope = 'scm_merge'
+           AND a.status = 'approved' AND a.target_resource = NEW.pr_ref
+           AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha)
+      ))
+BEGIN SELECT RAISE(ABORT, 'merge_queue status=merged requires immutable binding to approved scm_merge pr_ref and target_ref@head_sha'); END;
 
 -- 11. リリース系譜台帳（Astra P0-2 & H8 & Astra P1 #3：同一project複合FK・scm_release照合・5ターゲット個別資産＆再開ステージ）
 CREATE TABLE release_ledgers (

@@ -124,8 +124,8 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 		{
 			name: "F07_MergeQueue_UnapprovedMerge",
 			killed: func() bool {
-				_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/merge-queue", map[string]any{"pr_ref": "pr#99", "head_sha": "deadbeef"}, nil)
-				c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/merge-queue/complete", map[string]any{"pr_ref": "pr#99"}, nil)
+				_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/merge-queue", map[string]any{"pr_ref": "pr#99", "target_ref": "main", "head_sha": "deadbeef"}, nil)
+				c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/merge-queue/complete", map[string]any{"pr_ref": "pr#99", "target_ref": "main", "head_sha": "deadbeef"}, nil)
 				return c == http.StatusConflict
 			},
 		},
@@ -152,7 +152,8 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 			name: "F10_ECDSA_P256_TamperedSignatureRejected_ThenHonestApproved",
 			killed: func() bool {
 				_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
-					"approval_id": "ap-ecdsa", "action_scope": "scm_merge", "target_resource": "pr#99", "risk_score_bps": 7500,
+					"approval_id": "ap-ecdsa", "action_scope": "scm_merge", "target_resource": "pr#99",
+					"canonical_args_hash": "main@deadbeef", "risk_score_bps": 7500,
 				}, nil)
 				_, ch, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-ecdsa/challenge", map[string]any{
 					"challenge_id": "ch-ecdsa", "device_id": "pwa-ecdsa",
@@ -182,7 +183,7 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 						"signature_hex":          hex.EncodeToString(sig),
 					},
 				}, nil)
-				cMerge, _, _ := rig.callJSON(http.MethodPost, "/api/v1/merge-queue/complete", map[string]any{"pr_ref": "pr#99"}, nil)
+				cMerge, _, _ := rig.callJSON(http.MethodPost, "/api/v1/merge-queue/complete", map[string]any{"pr_ref": "pr#99", "target_ref": "main", "head_sha": "deadbeef"}, nil)
 				return cOK == http.StatusOK && cMerge == http.StatusOK
 			},
 		},

@@ -1,7 +1,7 @@
 {
   "name": "leanrein",
   "displayName": "LeanRein Multi-LLM Control Plane",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Formally verified pure-Go multi-LLM control harness & MCP broker: System-1 Jev local/cloud auto-routing, Cross-Family Blind Review across local Qwen4-35B + Grok/GPT/Claude/Gemini, and SQLite 6-tier budget ledger.",
   "logo": "assets/logo.svg",
   "author": "tjm8874",

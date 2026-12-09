@@ -332,13 +332,13 @@ def main() -> int:
             "INSERT INTO approval_challenges VALUES ('ch_tc_other','ap_other','proj1','dev_phone','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_tc','proj1','run1','run1',NULL,'human:owner','owner','trust_core_override','interactive',NULL,NULL,'edit','destructive','ext','ci/trust_core.paths','args_tc','diff','sum_tc',9500,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL)"
+            "INSERT INTO approvals VALUES ('ap_tc','proj1','run1','run1',NULL,'human:owner','owner','trust_core_override','interactive',NULL,NULL,'edit','destructive','ext','ci/trust_core.paths','args_tc','diff','sum_tc',9500,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL)"
         )
 
     expect_abort(
         con,
         "destructive approval with risk_score_bps < 7500 rejected",
-        "INSERT INTO approvals VALUES ('ap_low_dest','proj1','run1','run1',NULL,'human:owner','owner','tool_call','interactive',NULL,NULL,'rm','destructive','ext','/tmp/x','args_d','rm','sum_d',100,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL)",
+        "INSERT INTO approvals VALUES ('ap_low_dest','proj1','run1','run1',NULL,'human:owner','owner','tool_call','interactive',NULL,NULL,'rm','destructive','ext','/tmp/x','args_d','rm','sum_d',100,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL)",
     )
     expect_abort(
         con,
@@ -379,33 +379,50 @@ def main() -> int:
     expect_abort(
         con,
         "delegated_policy scm_release on external-tainted run1 rejected",
-        "INSERT INTO approvals VALUES ('ap_rel_deleg_bad','proj1','run1','run1',NULL,'human:owner','owner','scm_release','delegated_policy','mp1',NULL,'release','write_external','ext','tag:v0.9.5','args_rel','rel','sum_rel',7500,2000,5000,'approved',NULL,NULL,NULL,'delegated_policy','human:owner',1150)",
+        "INSERT INTO approvals VALUES ('ap_rel_deleg_bad','proj1','run1','run1',NULL,'human:owner','owner','scm_release','delegated_policy','mp1',NULL,'release','write_external','ext','tag:v0.9.5','args_rel','rel','sum_rel',7500,2000,5000,'approved',NULL,NULL,NULL,'delegated_policy','human:owner',1150,NULL)",
     )
 
-    # Approve scm_merge and scm_release interactively with fresh biometric challenges
+    # Approve scm_merge (bound to exact target_ref@head_sha = 'main@commit_abc') and scm_release interactively
     with con:
         con.execute(
-            "INSERT INTO approval_challenges VALUES ('ch_mrg','ap_mrg','proj1','dev_charm','scm_merge','pr:42','args_mrg','sum_mrg',1100,1500,NULL)"
+            "INSERT INTO approval_challenges VALUES ('ch_mrg','ap_mrg','proj1','dev_charm','scm_merge','pr:42','main@commit_abc','sum_mrg',1100,1500,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','args_mrg','merge pr 42','sum_mrg',7500,2000,5000,'approved','dev_charm','ch_mrg','biometric_sig_merge_sha256','hardware_biometric','human:owner',1200)"
+            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','main@commit_abc','merge pr 42','sum_mrg',7500,2000,5000,'approved','dev_charm','ch_mrg','biometric_sig_merge_sha256','hardware_biometric','human:owner',1200,NULL)"
         )
         con.execute(
             "INSERT INTO approval_challenges VALUES ('ch_rel','ap_rel','proj1','dev_charm','scm_release','tag:v0.9.5','args_rel','sum_rel',1100,1500,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5','sum_rel',7500,2000,5000,'approved','dev_charm','ch_rel','biometric_sig_release_sha256','hardware_biometric','human:owner',1210)"
+            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5','sum_rel',7500,2000,5000,'approved','dev_charm','ch_rel','biometric_sig_release_sha256','hardware_biometric','human:owner',1210,NULL)"
         )
     assertions += 10
 
-    # 8. Merge Queue Guard & 5-Target Release Lineage + Post-Release Auto-Yank
+    # 8. Merge Queue Guard (bound to pr_ref + target_ref@head_sha) & 5-Target Release Lineage + Post-Release Auto-Yank
     expect_abort(
         con,
         "merge_queue status=merged without approved scm_merge for pr:999 rejected",
         "INSERT INTO merge_queue VALUES ('proj1','main',1,'pr:999','sha999','merged',1220)",
     )
+    expect_abort(
+        con,
+        "merge_queue status=merged with unapproved head_sha on approved pr:42 rejected",
+        "INSERT INTO merge_queue VALUES ('proj1','main',1,'pr:42','unapproved_head_sha','merged',1220)",
+    )
+    expect_abort(
+        con,
+        "merge_queue status=merged with unapproved target_ref on approved pr:42 rejected",
+        "INSERT INTO merge_queue VALUES ('proj1','release-branch',1,'pr:42','commit_abc','merged',1220)",
+    )
     with con:
         con.execute("INSERT INTO merge_queue VALUES ('proj1','main',1,'pr:42','commit_abc','merged',1220)")
+    expect_abort(
+        con,
+        "mutating head_sha of already-merged merge_queue row rejected",
+        "UPDATE merge_queue SET head_sha='post_merge_rewrite' WHERE project_id='proj1' AND target_ref='main' AND position=1",
+    )
+    assertions += 3
+    with con:
         con.execute(
             "INSERT INTO release_ledgers VALUES ('rel_095','proj1','v0.9.5','#42','task_sha','ch1','0.9.5','{\"g0\":\"passed\",\"g1\":\"passed\",\"g2\":\"passed\",\"g3\":\"passed\"}','commit_abc','commit_abc','commit_abc','tree_abc','{\"go\":\"1.27.3\"}','{}','ap_rel','smoke_verifying','pending',NULL,NULL,NULL)"
         )

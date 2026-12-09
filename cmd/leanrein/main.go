@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "1.0.3"
+const Version = "1.0.4"
 
 func main() {
 	if len(os.Args) < 2 {
