@@ -1,0 +1,29 @@
+name: Bug Report (with Machine Verification Contract)
+description: Report a defect or regression with a machine-verifiable Red->Green acceptance contract
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary & Affected Version
+      placeholder: Describe the bug, affected commit/tag, and exact impact.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproducible PoC (Red on Base)
+      placeholder: Exact `go test` or CLI command that FAILS on the buggy base commit.
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: Verification Contract (ci/issue_contracts/issue_<N>.json)
+      description: Required for `scripts/verify_issue_close.py` before this Issue can be closed.
+      value: |
+        - Repro test (`TestIssue<N>_*`): must FAIL on base commit and PASS on HEAD
+        - Required production callsites (non-test Go files):
+        - 5 Machine Gates (Gate 1 Lean / Gate 2 AST & Wiring / Gate 3 SQL / Gate 4 ABBA / Gate 5 E2E):
+    validations:
+      required: true

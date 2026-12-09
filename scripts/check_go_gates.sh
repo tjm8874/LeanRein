@@ -131,6 +131,10 @@ PY
 
 echo "=== [Go Gate 2E] Source-Generated Core API Reference & Go-AST <-> OpenAPI <-> PWA Zero-Drift Check ==="
 python3 "$ROOT_DIR/scripts/gen_core_api_reference.py" --check
+echo "=== [Go Gate 2F] Production Policy & Lean Cliff Constant Wiring Check (#106) ==="
+python3 "$ROOT_DIR/scripts/check_policy_wiring.py"
+echo "=== [Go Gate 2G] Issue-Bound Verification Contracts Check ==="
+python3 "$ROOT_DIR/scripts/verify_issue_close.py"
 
 echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, 23-Theorem API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
 CGO_ENABLED=0 go test -v ./...

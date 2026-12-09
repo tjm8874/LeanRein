@@ -225,6 +225,11 @@ def main() -> int:
         elif line.startswith("TOTAL_THMS|"):
             total_thms = int(line.split("|", 1)[1])
 
+    for f_entry in policy_manifest["functions"]:
+        bthm = f_entry["bridge_theorem"]
+        if bthm.startswith("LeanRein.Bridge."):
+            assert bthm in locks, f"GATE1G (#104): policy_manifest bridge_theorem {bthm} is not locked in ci/theorem_locks.json!"
+
     if update_locks or not LOCKS_PATH.exists():
         LOCKS_PATH.write_text(json.dumps(locks, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     else:
@@ -235,7 +240,7 @@ def main() -> int:
             return 1
 
     receipt = {
-        "schema_version": "1.6.0",
+        "schema_version": "1.7.0",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
         "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],

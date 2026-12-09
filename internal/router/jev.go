@@ -9,6 +9,7 @@ import (
 
 	"github.com/tjm8874/LeanRein/internal/capability"
 	"github.com/tjm8874/LeanRein/internal/config"
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 type RouteTarget string
@@ -43,8 +44,8 @@ func (r *JevRouter) Decide(ctx context.Context, prompt string, egress config.Inf
 		}, nil
 	}
 	// Plan quota >= 95% (9500 bps) deterministically evacuates to local worker
-	// (LeanRein.BudgetLedger.quota_evacuates_before_exhaustion).
-	if cloudQuotaUsedBps >= 9500 {
+	// via machine-verified policy.ShouldEvacuateQuota (LeanRein.BudgetLedger.quota_evacuates_before_exhaustion).
+	if policy.ShouldEvacuateQuota(cloudQuotaUsedBps / 100) {
 		return RouteDecision{
 			Target:        TargetLocalWorker,
 			ConfidenceBps: 10000,

@@ -65,35 +65,47 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		canceledEffects, _ = res.RowsAffected()
-		// (#63, #82, #91, #97) Refund reserved budget strictly via machine-verified policy.CanRefundOnCancel
-		// and release collab_chains.reserved_micro_usd for any refunded chain reservations.
+		// (#63, #82, #91, #97, #111) Fail-closed on COUNT errors; only refund non-chain or
+		// explicitly canceled-before-dispatch reservations so in-flight chain inference can settle cleanly.
 		var inFlight int
-		_ = tx.QueryRowContext(r.Context(),
+		if err := tx.QueryRowContext(r.Context(),
 			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
-		).Scan(&inFlight)
+		).Scan(&inFlight); err != nil {
+			return fmt.Errorf("check in-flight effects: %w", err)
+		}
 		var activeInf int
-		_ = tx.QueryRowContext(r.Context(),
+		if err := tx.QueryRowContext(r.Context(),
 			"SELECT COUNT(*) FROM collab_hops WHERE run_id = ? AND status = 'dispatched'", runID,
-		).Scan(&activeInf)
+		).Scan(&activeInf); err != nil {
+			return fmt.Errorf("check active collab hops: %w", err)
+		}
 		if policy.CanRefundOnCancel(inFlight, activeInf) {
-			// Release chain-level reserved_micro_usd before marking usage_ledger rows refunded (#97)
-			if _, err = tx.ExecContext(r.Context(),
-				`UPDATE collab_chains
-				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
-				      SELECT SUM(reserved_micro_usd) FROM usage_ledger
-				       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
-				    ), 0))
-				  WHERE chain_id IN (
-				    SELECT DISTINCT chain_id FROM usage_ledger
-				     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
-				  )`, runID, runID,
-			); err != nil {
-				return err
+			if canceledEffects > 0 {
+				if _, err = tx.ExecContext(r.Context(),
+					`UPDATE collab_chains
+					    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
+					      SELECT SUM(reserved_micro_usd) FROM usage_ledger
+					       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
+					    ), 0))
+					  WHERE chain_id IN (
+					    SELECT DISTINCT chain_id FROM usage_ledger
+					     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
+					  )`, runID, runID,
+				); err != nil {
+					return err
+				}
+				_, err = tx.ExecContext(r.Context(),
+					"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
+					runID,
+				)
+			} else {
+				// (#111) Without a canceled prepared effect, keep chain-bound reservations active so in-flight
+				// inference calls can settle actual cost; refund only non-chain reservations.
+				_, err = tx.ExecContext(r.Context(),
+					"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved' AND chain_id IS NULL",
+					runID,
+				)
 			}
-			_, err = tx.ExecContext(r.Context(),
-				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
-				runID,
-			)
 		}
 		return err
 	}); err != nil {
@@ -234,9 +246,17 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 
 var errRunTerminal = errors.New("run is already in a terminal state")
 
-// setTakeoverTx updates human_takeover and atomically clears paused_takeover on return-control (#85).
+// setTakeoverTx updates human_takeover and atomically clears paused_takeover on return-control (#85, #113-4).
 func (s *Server) setTakeoverTx(ctx context.Context, runID string, val int) error {
 	return s.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var curStatus string
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM runs WHERE run_id = ?", runID).Scan(&curStatus); err != nil {
+			return err
+		}
+		// (#113-4) Never overwrite stop_reason or loop_state_json on a terminal (cancelled/completed/failed) run!
+		if policy.IsTerminalRunStatus(curStatus) {
+			return nil
+		}
 		if val == 0 {
 			var rawState string
 			if err := tx.QueryRowContext(ctx, "SELECT COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID).Scan(&rawState); err == nil && rawState != "" && rawState != "{}" {

@@ -8,7 +8,7 @@ const (
 	TrustCoreOverrideBps   = 9500
 	MaxRiskBps             = 10000
 	StallWarnSteps         = 8
-	StallHaltSteps         = 10
+	StallHaltSteps         = 9
 	QuotaEvacuatePct       = 95
 	MaxCompactionPending   = 20
 	MaxInlineOverflowBytes = 4096

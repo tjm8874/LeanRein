@@ -3,6 +3,8 @@
 // and Cross-Family Blind Review orchestration.
 package run
 
+import "github.com/tjm8874/LeanRein/internal/policy"
+
 import "time"
 
 type StopReason string
@@ -63,6 +65,9 @@ type StepObs struct {
 
 // StepTransition is the 1-to-1 Go realization of LeanRein.AgentLoop.stepTransition.
 func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
+	if st.Stop != "" && st.Stop != StopRunning && !policy.CanTransitionRunStatus(string(st.Stop), "running") {
+		return st
+	}
 	if st.Stop != "" && st.Stop != StopRunning {
 		return st
 	}
@@ -102,9 +107,11 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 	if obs.MadeProgress {
 		nextStall = 0
 	}
+	stallAct := policy.StallAction(nextStall)
 	triggered := nextConsec >= cfg.ConsecutiveLimit ||
 		obs.WindowMatches >= cfg.WindowRepeatLimit ||
 		nextStall >= cfg.StallWindowSteps ||
+		(cfg.StallWindowSteps == policy.StallWarnSteps && stallAct >= 1) ||
 		obs.TreeCycled
 
 	st.TurnsUsed++

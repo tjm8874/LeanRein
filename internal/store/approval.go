@@ -157,7 +157,7 @@ func (c ChallengePayload) SigningMessage() []byte {
 }
 
 func (s *Store) IssueChallenge(ctx context.Context, challengeID, approvalID, deviceID string, ttlSec int64) (ChallengePayload, error) {
-	if ttlSec <= 0 || ttlSec > 300 {
+	if ttlSec <= 0 || ttlSec > policy.MaxChallengeTTLSec {
 		ttlSec = 180
 	}
 	var cp ChallengePayload
@@ -297,14 +297,14 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 	var derivedAssurance string
 
 	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var pubPEM, devStatus, devOwner string
+		var pubPEM, devStatus, devOwner, devKind string
 		var bioCap, visCap int
 		var lastSignCount uint32
 		if err := tx.QueryRowContext(ctx,
-			`SELECT principal_id, public_key_pem, status, biometric_capable, visual_diff_capable, last_sign_count
+			`SELECT principal_id, device_kind, public_key_pem, status, biometric_capable, visual_diff_capable, last_sign_count
 			   FROM paired_devices WHERE device_id = ?`,
 			deviceID,
-		).Scan(&devOwner, &pubPEM, &devStatus, &bioCap, &visCap, &lastSignCount); err != nil {
+		).Scan(&devOwner, &devKind, &pubPEM, &devStatus, &bioCap, &visCap, &lastSignCount); err != nil {
 			return fmt.Errorf("device %s lookup failed: %w", deviceID, err)
 		}
 		if devStatus != "active" {
@@ -327,7 +327,7 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 		).Scan(&apprProj, &apprScope, &apprTarget, &apprArgs, &apprSum, &riskBps, &idleExp, &hardExp, &apprStatus); err != nil {
 			return fmt.Errorf("approval %s lookup failed: %w", approvalID, err)
 		}
-		if apprStatus != "pending" {
+		if !policy.CanTransitionApprovalStatus(apprStatus, "approved") {
 			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, apprStatus)
 		}
 		if now > idleExp || now > hardExp {
@@ -353,6 +353,21 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 			return fmt.Errorf("%w: challenge attributes do not match target approval %s", ErrChallengeConsumed, approvalID)
 		}
 
+		// (#106) Pre-check human & role guard via machine-verified policy.CanDecideApprovalRole
+		var pKind, mRole, reqRole string
+		if err := tx.QueryRowContext(ctx, "SELECT principal_kind FROM principals WHERE principal_id = ?", decidedBy).Scan(&pKind); err != nil {
+			return fmt.Errorf("decider principal %s lookup failed: %w", decidedBy, err)
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT required_role FROM approvals WHERE approval_id = ?", approvalID).Scan(&reqRole); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT role FROM project_members WHERE project_id = ? AND principal_id = ?", apprProj, decidedBy).Scan(&mRole); err != nil {
+			return fmt.Errorf("decider %s is not a member of project %s", decidedBy, apprProj)
+		}
+		if !policy.CanDecideApprovalRole(pKind, mRole, reqRole, apprScope) {
+			return fmt.Errorf("principal %s (kind=%s, role=%s) cannot approve scope=%s required_role=%s", decidedBy, pKind, mRole, apprScope, reqRole)
+		}
+
 		pubKey, err := parseDevicePublicKey(pubPEM)
 		if err != nil {
 			return err
@@ -373,14 +388,18 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 				return fmt.Errorf("%w: paired device %s is not enrolled as biometric_capable", ErrWebAuthnUVRequired, deviceID)
 			}
 			if apprScope == string(principal.ScopeTrustCoreOverride) {
-				// (#57) Never fall back to agent-authored summary_sha256 when real diff SHA is bound
+				// (#57, #107) Derive hardware attestation strictly from enrolled device_kind + capabilities
+				// (biometric_wearable / smartphone_pwa, never desktop_cli/web_browser software keys)
+				// and pass the real authenticatorData UV bit to policy.VerifyHardwareBiometricAssurance.
 				wantDiff := apprSum
 				if webauthn.ExpectedDiffSHA != "" {
 					wantDiff = webauthn.ExpectedDiffSHA
 				}
-				if !policy.VerifyHardwareBiometricAssurance(webauthn.HardwareAttested && visCap == 1, true) ||
+				enrolledHardware := (devKind == "biometric_wearable" || devKind == "smartphone_pwa") && bioCap == 1 && visCap == 1
+				uvBit := len(webauthn.AuthenticatorData) >= 33 && (webauthn.AuthenticatorData[32]&0x04) != 0
+				if !policy.VerifyHardwareBiometricAssurance(enrolledHardware, uvBit) ||
 					webauthn.DisplayedDiffSHA == "" || webauthn.DisplayedDiffSHA != wantDiff {
-					return fmt.Errorf("%w: trust_core_override requires hardware attestation, visual_diff_capable=1, and exact displayed_diff_sha256", ErrWebAuthnUVRequired)
+					return fmt.Errorf("%w: trust_core_override requires enrolled hardware biometric device (biometric_wearable/smartphone_pwa), UV=1, visual_diff_capable=1, and exact displayed_diff_sha256", ErrWebAuthnUVRequired)
 				}
 				derivedAssurance = "hardware_biometric_visual_diff"
 			} else {

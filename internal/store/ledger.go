@@ -81,14 +81,14 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			return total, nil
 		}
 
-		// Authoritative Tier 1: Owner Daily (clamped against ServerOwnerCap)
+		// Authoritative Tier 1: Owner Daily (overflow-safe via policy.AllowProjectBudget #102)
 		ownerCap := clampPositiveCap(req.ServerOwnerCap, req.Caps.OwnerDailyMicroUSD)
 		if ownerCap > 0 {
 			used, err := sumActive("accounting_day_utc = ?", dayUTC)
 			if err != nil {
 				return err
 			}
-			if used+req.ReserveMicroUSD > ownerCap {
+			if !policy.AllowProjectBudget(int(ownerCap), int(used), int(req.ReserveMicroUSD)) {
 				return fmt.Errorf("%w: owner_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, ownerCap)
 			}
 		}
@@ -104,18 +104,20 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 		}
 		projCap := clampPositiveCap(dbProjCap, req.Caps.ProjectDailyMicroUSD)
 		if projCap >= 0 && req.ProjectID != "" {
-			// Note: when dbProjCap == 0 (e.g. airgapped zero-cloud-budget project), any req > 0 is blocked!
-			if dbProjCap == 0 && req.ReserveMicroUSD > 0 {
-				return fmt.Errorf("%w: project_daily is 0", ErrBudgetExceeded)
-			}
+			used := int64(0)
 			if projCap > 0 {
-				used, err := sumActive("project_id = ? AND accounting_day_utc = ?", req.ProjectID, dayUTC)
-				if err != nil {
-					return err
+				var uErr error
+				used, uErr = sumActive("project_id = ? AND accounting_day_utc = ?", req.ProjectID, dayUTC)
+				if uErr != nil {
+					return uErr
 				}
-				if used+req.ReserveMicroUSD > projCap {
-					return fmt.Errorf("%w: project_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, projCap)
-				}
+			}
+			effProj := projCap
+			if dbProjCap == 0 {
+				effProj = 0
+			}
+			if !policy.AllowProjectBudget(int(effProj), int(used), int(req.ReserveMicroUSD)) {
+				return fmt.Errorf("%w: project_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, effProj)
 			}
 		}
 
@@ -134,12 +136,12 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			if err != nil {
 				return err
 			}
-			if used+req.ReserveMicroUSD > autoCap {
+			if !policy.AllowProjectBudget(int(autoCap), int(used), int(req.ReserveMicroUSD)) {
 				return fmt.Errorf("%w: automation_per_fire (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, autoCap)
 			}
 		}
 
-		// Authoritative Tier 4: Collab Chain (`collab_chains` CHECK enforces `spent + reserved <= chain_budget_micro_usd`!)
+		// Authoritative Tier 4: Collab Chain (overflow-safe pre-addition check #102)
 		if req.ChainID != "" {
 			var chainSpent, chainRes, chainCap int64
 			if err := tx.QueryRowContext(ctx,
@@ -149,8 +151,11 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 				return fmt.Errorf("chain %q lookup failed: %w", req.ChainID, err)
 			}
 			effChainCap := clampPositiveCap(chainCap, req.Caps.ChainMaxMicroUSD)
-			if effChainCap >= 0 && chainSpent+chainRes+req.ReserveMicroUSD > effChainCap {
-				return fmt.Errorf("%w: chain_max (%d + %d > %d)", ErrBudgetExceeded, chainSpent+chainRes, req.ReserveMicroUSD, effChainCap)
+			if effChainCap >= 0 {
+				if chainSpent < 0 || chainRes < 0 || chainSpent > effChainCap || chainRes > effChainCap-chainSpent ||
+					!policy.AllowProjectBudget(int(effChainCap), int(chainSpent+chainRes), int(req.ReserveMicroUSD)) {
+					return fmt.Errorf("%w: chain_max (%d + %d + %d > %d)", ErrBudgetExceeded, chainSpent, chainRes, req.ReserveMicroUSD, effChainCap)
+				}
 			}
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE collab_chains SET reserved_micro_usd = reserved_micro_usd + ?, updated_at = ? WHERE chain_id = ?`,
@@ -175,7 +180,7 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			if err != nil {
 				return err
 			}
-			if used+req.ReserveMicroUSD > runCap {
+			if !policy.AllowProjectBudget(int(runCap), int(used), int(req.ReserveMicroUSD)) {
 				return fmt.Errorf("%w: run_max (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, runCap)
 			}
 		}
@@ -228,13 +233,18 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 			settled = 0
 		}
 		if chainID.Valid && chainID.String != "" {
+			var curRes int64
+			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM collab_chains WHERE chain_id = ?", chainID.String).Scan(&curRes); err != nil {
+				return err
+			}
+			nextRes := int64(policy.NextChainReserved(int(curRes), int(reserved)))
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE collab_chains
-				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - ?),
+				    SET reserved_micro_usd = ?,
 				        spent_micro_usd    = spent_micro_usd + ?,
 				        updated_at         = ?
 				  WHERE chain_id = ?`,
-				reserved, settled, now, chainID.String,
+				nextRes, settled, now, chainID.String,
 			); err != nil {
 				return err
 			}
@@ -293,6 +303,15 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 		}
 		if spec.ApprovalID != "" {
 			nullAppr = spec.ApprovalID
+		}
+		// Pre-check external-tainted run approval guard via machine-verified policy.AllowExternalEffect (#95, #106)
+		if spec.RunID != "" {
+			var rTaint string
+			if err := tx.QueryRowContext(ctx, "SELECT taint_class FROM runs WHERE run_id = ?", spec.RunID).Scan(&rTaint); err == nil {
+				if !policy.AllowExternalEffect(rTaint == "external", true, false, false, false, false, true) {
+					return fmt.Errorf("external-tainted run %s requires explicit approval_id for peer_dispatch", spec.RunID)
+				}
+			}
 		}
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO external_effects(

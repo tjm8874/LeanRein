@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/store"
 )
 
@@ -183,6 +184,16 @@ type ShareItem struct {
 func CreateFrozenShare(ctx context.Context, st *store.Store, shareID, projectID, srcSession, dstSession, sharedBy string, frozenMaxEventID int64, eventIDs []int64) error {
 	now := time.Now().Unix()
 	return st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var srcProj, dstProj string
+		if err := tx.QueryRowContext(ctx, "SELECT project_id FROM sessions WHERE id = ?", srcSession).Scan(&srcProj); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT project_id FROM sessions WHERE id = ?", dstSession).Scan(&dstProj); err != nil {
+			return err
+		}
+		if !policy.CanShareAcrossProjects(srcProj, dstProj) || !policy.CanShareAcrossProjects(srcProj, projectID) {
+			return fmt.Errorf("cross-project share forbidden (%s -> %s)", srcProj, dstProj)
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO topic_shares(share_id, project_id, source_session_id, source_topic_id, target_session_id, shared_by, share_mode, frozen_max_event_id, created_at)
 			 VALUES (?, ?, ?, NULL, ?, ?, 'snapshot_frozen', ?, ?)`,
@@ -191,6 +202,9 @@ func CreateFrozenShare(ctx context.Context, st *store.Store, shareID, projectID,
 			return err
 		}
 		for _, eid := range eventIDs {
+			if !policy.IsEventVisibleInFork(int(eid), int(frozenMaxEventID)) {
+				return fmt.Errorf("share event %d exceeds frozen_max_event_id %d", eid, frozenMaxEventID)
+			}
 			var txt string
 			if err := tx.QueryRowContext(ctx,
 				"SELECT text_content FROM events WHERE session_id = ? AND event_id = ?",
@@ -224,6 +238,9 @@ func ListShareItems(ctx context.Context, st *store.Store, shareID string) ([]Sha
 		var it ShareItem
 		if err := rows.Scan(&it.ItemID, &it.ShareID, &it.ProjectID, &it.SourceEventID, &it.ExcerptText, &it.ScrubbedTombstone); err != nil {
 			return nil, err
+		}
+		if it.ScrubbedTombstone == 1 && !policy.CanRestoreTombstone(true) {
+			it.ExcerptText = "[deleted_by_author]"
 		}
 		items = append(items, it)
 	}
@@ -366,7 +383,7 @@ func AssemblePromptPrefix(p PrefixSlots) ([]SlotMetric, int) {
 // and returns a compact head/tail + artifact_id digest to protect KV-cache prefix budget (#29).
 func SpillToolOverflowArtifact(ctx context.Context, st *store.Store, projectID, runID, toolName, payload string, maxInlineBytes int) (string, string, error) {
 	if maxInlineBytes <= 0 {
-		maxInlineBytes = 4096
+		maxInlineBytes = policy.MaxInlineOverflowBytes
 	}
 	if len(payload) <= maxInlineBytes {
 		return payload, "", nil
@@ -428,7 +445,7 @@ func CompactSessionWithDBFacts(ctx context.Context, st *store.Store, projectID, 
 	pending := []string{}
 	rows, qErr := st.DB().QueryContext(ctx,
 		`SELECT a.approval_id FROM approvals a JOIN runs r ON a.run_id = r.run_id
-		  WHERE r.session_id = ? AND a.status = 'pending' ORDER BY a.idle_expires_at ASC, a.approval_id ASC LIMIT 20`, sessionID,
+		  WHERE r.session_id = ? AND a.status = 'pending' ORDER BY a.idle_expires_at ASC, a.approval_id ASC LIMIT ?`, sessionID, policy.MaxCompactionPending,
 	)
 	if qErr != nil {
 		return CompactionResult{}, fmt.Errorf("compact pending approvals query: %w", qErr)

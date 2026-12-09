@@ -61,6 +61,12 @@ func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, er
 			if rErr != nil {
 				return nil, fmt.Errorf("%w: confined dir open %s: %v", ErrForbiddenTarget, curPath, rErr)
 			}
+			// (#109) Verify the opened directory fd matches the Lstat'd directory (eliminates Lstat->OpenRoot symlink swap)
+			dirStat, sErr := nextRoot.Stat(".")
+			if sErr != nil || !os.SameFile(fi, dirStat) {
+				_ = nextRoot.Close()
+				return nil, fmt.Errorf("%w: directory changed between lstat and open (%s)", ErrForbiddenTarget, curPath)
+			}
 			openedRoots = append(openedRoots, nextRoot)
 			curRoot = nextRoot
 		}
@@ -81,7 +87,7 @@ func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, er
 		return nil, err
 	}
 	defer f.Close()
-	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) || fileLinkCount(fStat) > 1 {
+	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) || fileLinkCount(fStat) > 1 || fileLinkCountFile(f) > 1 {
 		return nil, fmt.Errorf("%w: file changed or hardlinked between lstat and open", ErrForbiddenTarget)
 	}
 	return io.ReadAll(io.LimitReader(f, maxBytes))

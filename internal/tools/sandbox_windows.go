@@ -18,13 +18,16 @@ func killProcessGroup(cmd *exec.Cmd) {
 
 func lockFileExclusive(_ *os.File) func() { return func() {} }
 
-// fileLinkCount inspects Windows ByHandleFileInformation when available (#98-6).
-func fileLinkCount(fi os.FileInfo) uint64 {
-	if fi == nil {
+func fileLinkCount(_ os.FileInfo) uint64 { return 1 }
+
+// fileLinkCountFile queries Windows GetFileInformationByHandle for real NumberOfLinks (#113-2).
+func fileLinkCountFile(f *os.File) uint64 {
+	if f == nil {
 		return 1
 	}
-	if st, ok := fi.Sys().(*syscall.ByHandleFileInformation); ok && st != nil && st.NumberOfLinks > 0 {
-		return uint64(st.NumberOfLinks)
+	var info syscall.ByHandleFileInformation
+	if err := syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &info); err == nil && info.NumberOfLinks > 0 {
+		return uint64(info.NumberOfLinks)
 	}
 	return 1
 }

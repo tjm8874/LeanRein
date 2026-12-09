@@ -184,7 +184,10 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 				if rErr != nil {
 					return ChatResponse{}, rErr
 				}
-				parts = append(parts, part{FunctionCall: map[string]any{"name": tc.Name, "args": rawArgs}})
+				parts = append(parts, part{
+					ThoughtSignature: tc.ThoughtSignature,
+					FunctionCall:     map[string]any{"name": tc.Name, "args": rawArgs},
+				})
 			}
 			if len(parts) == 0 {
 				parts = []part{{Text: ""}}
@@ -247,7 +250,7 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 	t0 := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return ChatResponse{}, fmt.Errorf("google_genai %s failed: %w", ep.ID, err)
+		return ChatResponse{}, fmt.Errorf("%w: google_genai %s failed: %v", ErrPreSend, ep.ID, err)
 	}
 	defer resp.Body.Close()
 	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
@@ -263,8 +266,9 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 		Candidates []struct {
 			Content struct {
 				Parts []struct {
-					Text         string `json:"text"`
-					FunctionCall *struct {
+					Text             string `json:"text"`
+					ThoughtSignature string `json:"thoughtSignature"`
+					FunctionCall     *struct {
 						Name string          `json:"name"`
 						Args json.RawMessage `json:"args"`
 					} `json:"functionCall"`
@@ -296,6 +300,7 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 					Name:              p.FunctionCall.Name,
 					CanonicalArgsJSON: args,
 					CanonicalArgsHash: HashToolArgs(args),
+					ThoughtSignature:  p.ThoughtSignature,
 				})
 			}
 		}

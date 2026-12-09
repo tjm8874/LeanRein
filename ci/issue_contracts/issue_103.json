@@ -1,0 +1,17 @@
+{
+  "issue": 103,
+  "repro_test": "TestIssue103_StallActionUnifiedAtStep9",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v170_test.go",
+  "base_commit": "d4affdf",
+  "required_production_callsites": [
+    {
+      "file": "internal/policy/constants_gen.go",
+      "pattern": "StallHaltSteps\\s*=\\s*9"
+    },
+    {
+      "file": "internal/run/loop.go",
+      "pattern": "policy\\.StallAction"
+    }
+  ]
+}

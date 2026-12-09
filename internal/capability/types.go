@@ -47,6 +47,7 @@ type ToolCall struct {
 	Name              string `json:"name"`
 	CanonicalArgsJSON string `json:"canonical_args_json"`
 	CanonicalArgsHash string `json:"canonical_args_hash"`
+	ThoughtSignature  string `json:"thought_signature,omitempty"`
 }
 
 func HashToolArgs(raw string) string {

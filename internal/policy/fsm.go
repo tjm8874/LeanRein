@@ -34,14 +34,16 @@ func CanTransitionApprovalStatus(from, to string) bool {
 }
 
 // CanFinalizeEffect prevents a `canceled_before_dispatch` external effect from
-// ever being finalized as `confirmed` or `dispatched_unknown` (#36, v1.6.0).
+// ever being finalized, while permitting valid terminal transitions (`confirmed`,
+// `dispatched_unknown`, `canceled_before_dispatch`, `failed`) (#36, #100).
 //
 //lean:ensures (currentStatus == "canceled_before_dispatch") ==> !result
 func CanFinalizeEffect(currentStatus, targetStatus string) bool {
 	if currentStatus == "canceled_before_dispatch" {
 		return false
 	}
-	return targetStatus == "confirmed" || targetStatus == "dispatched_unknown" || targetStatus == "canceled_before_dispatch"
+	return targetStatus == "confirmed" || targetStatus == "dispatched_unknown" ||
+		targetStatus == "canceled_before_dispatch" || targetStatus == "failed"
 }
 
 // StallAction returns 0 (continue), 1 (inject warning), or 2 (halt loop_detected)

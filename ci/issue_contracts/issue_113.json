@@ -1,0 +1,13 @@
+{
+  "issue": 113,
+  "repro_test": "TestIssue113_ReturnControlPreservesCancelledStopReason",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v170_test.go",
+  "base_commit": "d4affdf",
+  "required_production_callsites": [
+    {
+      "file": "internal/api/v120_routes.go",
+      "pattern": "policy\\.IsTerminalRunStatus\\(curStatus\\)"
+    }
+  ]
+}

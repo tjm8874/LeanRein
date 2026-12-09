@@ -32,7 +32,11 @@ def check_trust_core_paths_exist() -> None:
 
 
 def check_go_refinement_lockstep() -> None:
-    go_src = (ROOT / "internal/principal/risk.go").read_text(encoding="utf-8")
+    go_src = (
+        (ROOT / "internal/principal/risk.go").read_text(encoding="utf-8")
+        + "\n"
+        + (ROOT / "internal/policy/constants_gen.go").read_text(encoding="utf-8")
+    )
     lean_src = (ROOT / "spec/LeanRein/GoRefinement.lean").read_text(encoding="utf-8")
     for tok in ("9500", "7500", "4500", "1500", "3000", "2500", "10000"):
         assert tok in go_src and tok in lean_src, f"GoRefinement constant drift for {tok}"
@@ -299,8 +303,16 @@ def check_sql_schema_ssot_contract() -> None:
         row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (ec["table"],)).fetchone()
         assert row and row[0], f"SQLSchemaSSOT enum table {ec['table']} missing"
         ddl = row[0]
-        for val in ec["allowed_values"]:
-            assert f"'{val}'" in ddl, f"SQLSchemaSSOT enum {ec['table']}.{ec['column']} missing '{val}' in db/schema.sql"
+        # (#105) Parse the exact CHECK (<col> IN (...)) constraint for this column and assert exact set equality
+        col_re = re.compile(rf"\b{re.escape(ec['column'])}\b[^\n]*?CHECK\s*\(\s*{re.escape(ec['column'])}\s+IN\s*\(([^)]+)\)", re.IGNORECASE)
+        m = col_re.search(ddl)
+        assert m, f"SQLSchemaSSOT enum {ec['table']}.{ec['column']} missing column-scoped CHECK(... IN (...)) in db/schema.sql"
+        parsed_vals = set(re.findall(r"'([^']+)'", m.group(1)))
+        want_vals = set(ec["allowed_values"])
+        assert parsed_vals == want_vals, (
+            f"SQLSchemaSSOT enum drift on {ec['table']}.{ec['column']}: "
+            f"extra={sorted(parsed_vals - want_vals)} missing={sorted(want_vals - parsed_vals)}"
+        )
 
     for trc in contract["critical_triggers"]:
         row = con.execute("SELECT tbl_name, sql FROM sqlite_master WHERE type='trigger' AND name=?", (trc["trigger"],)).fetchone()

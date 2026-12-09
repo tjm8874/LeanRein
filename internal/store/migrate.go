@@ -339,6 +339,19 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE approvals SET status = 'expired' WHERE status = 'pending' AND summary_sha256 = ''"); err != nil {
 		return err
 	}
+	// (#112) Preserve monotonic taint on migrated v1.1.0 events by inheriting bound run taint_class
+	// (and conservatively marking orphan tool_result events as external).
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE events
+		    SET taint_class = COALESCE(
+		      (SELECT r.taint_class FROM runs r WHERE r.run_id = events.run_id),
+		      CASE WHEN kind = 'tool_result' THEN 'external' ELSE 'none' END
+		    )
+		  WHERE taint_class = 'none'
+		    AND (run_id IS NOT NULL OR kind = 'tool_result')`,
+	); err != nil {
+		return fmt.Errorf("backfill migrated events taint_class: %w", err)
+	}
 	for name, ddl := range canon.triggers {
 		if _, err := tx.ExecContext(ctx, ddl); err != nil {
 			return fmt.Errorf("create canonical trigger %s: %w", name, err)
@@ -346,6 +359,16 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (150, ?)", time.Now().Unix()); err != nil {
 		return err
+	}
+	// (#112) Verify foreign key consistency after table rebuilds before commit
+	fkRows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return fmt.Errorf("post-migration foreign_key_check: %w", err)
+	}
+	hasFKViolation := fkRows.Next()
+	fkRows.Close()
+	if hasFKViolation {
+		return fmt.Errorf("post-migration foreign_key_check detected integrity violation (rolled back)")
 	}
 	// Verify full kernel integrity BEFORE committing so failed migrations roll back cleanly (#92).
 	if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {

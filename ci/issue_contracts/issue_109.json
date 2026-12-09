@@ -1,0 +1,13 @@
+{
+  "issue": 109,
+  "repro_test": "TestIssue109_ConfinedReadRejectsSymlinkDir",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v170_test.go",
+  "base_commit": "d4affdf",
+  "required_production_callsites": [
+    {
+      "file": "internal/tools/confined_read.go",
+      "pattern": "os\\.SameFile\\(fi, dirStat\\)"
+    }
+  ]
+}

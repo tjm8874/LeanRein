@@ -235,9 +235,12 @@ func extractHostname(hostPort string) string {
 	return strings.ToLower(strings.Trim(h, "[]"))
 }
 
-func expectedWebAuthnOrigin(r *http.Request) string {
-	// (#93) Never trust arbitrary attacker-controlled Origin/Host headers;
-	// only permit canonical loopback origin bound to the local server host.
+func (s *Server) expectedWebAuthnOrigin(r *http.Request) string {
+	// (#93, #107, #113-5) Bind expected origin to configured server bind address (supports loopback & LAN),
+	// never accepting attacker-controlled arbitrary ports or hosts.
+	if s.Auth != nil && strings.TrimSpace(s.Auth.BindAddr) != "" {
+		return "http://" + strings.TrimSpace(s.Auth.BindAddr)
+	}
 	host := strings.TrimSpace(r.Host)
 	hn := extractHostname(host)
 	if hn != "localhost" && hn != "127.0.0.1" && hn != "::1" {
@@ -312,14 +315,12 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed webauthn_assertion fields"})
 			return
 		}
-		// (#93) Hardware attestation requires explicit attestation object or AT flag (0x40);
-		// bare software P-256 keys cannot claim hardware_biometric_visual_diff.
-		hwAttested := strings.TrimSpace(body.WebAuthn.AttestationObjB64) != "" || (len(ad) >= 37 && (ad[32]&0x40) != 0)
+		// (#107) Never trust client-supplied attestation_object_b64 or AT bit; hardware attestation
+		// is verified server-side from enrolled paired_devices metadata in store.ApproveWithDeviceProof.
 		wa = &store.WebAuthnAssertion{
 			RPID:              body.WebAuthn.RPID,
 			ExpectedRPID:      extractHostname(r.Host),
-			ExpectedOrigin:    expectedWebAuthnOrigin(r),
-			HardwareAttested:  hwAttested,
+			ExpectedOrigin:    s.expectedWebAuthnOrigin(r),
 			AuthenticatorData: ad,
 			ClientDataJSON:    cd,
 			Signature:         sig,
@@ -441,8 +442,9 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		nullRun = body.RunID
 		runAudit = body.RunID
 	}
-	// (#94) Align target_resource (pr_ref) and canonical_args_hash (target_ref@head_sha) with merge_queue_requires_approval trigger,
-	// and persist merge_policy_id on the approval row.
+	// (#94, #108) Align target_resource (pr_ref) and canonical_args_hash (target_ref@head_sha) with
+	// merge_queue_requires_approval trigger; keep merge_policy_id NULL on 'interactive' approval rows
+	// to satisfy approvals CHECK constraint while recording merge_policy:<id> in taint_source_summary.
 	mergeTarget := strings.TrimSpace(body.PRRef)
 	if mergeTarget == "" {
 		mergeTarget = body.TargetResource
@@ -457,9 +459,10 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 			   tool_name, side_effect_class, taint_source_summary, target_resource,
 			   canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at,
 			   status, auth_assurance, decided_by_principal, decided_at
-			 ) VALUES (?, ?, ?, ?, NULL, ?, 'owner', ?, 'interactive', ?, NULL, ?, 'write_external', ?, ?, ?, ?, ?, 7500, ?, ?, 'pending', NULL, NULL, NULL)`,
+			 ) VALUES (?, ?, ?, ?, NULL, ?, 'owner', ?, 'interactive', NULL, NULL, ?, 'write_external', ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL)`,
 			apprID, body.ProjectID, nullRun, runAudit, authedPrincipal, string(body.ActionScope),
-			body.MergePolicyID, string(body.ActionScope), "merge_policy:"+body.MergePolicyID, mergeTarget, canonicalArgs, body.TargetResource, sumHex, now+900, now+3600,
+			string(body.ActionScope), "merge_policy:"+body.MergePolicyID, mergeTarget, canonicalArgs, body.TargetResource, sumHex,
+			policy.HighRiskBiometricBps, now+policy.DefaultIdleTTLSec, now+policy.DefaultHardTTLSec,
 		)
 		return e
 	})

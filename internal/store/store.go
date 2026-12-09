@@ -268,6 +268,7 @@ type BootstrapParams struct {
 	InferenceEgress      string
 	ChannelEgress        string
 	ProjectDailyMicroUSD int64
+	ProjectDailyBudget   *int64 // Optional explicit budget (distinguishes omitted nil from explicit 0, #101)
 }
 
 func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
@@ -292,7 +293,12 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 	if p.ChannelEgress == "" {
 		p.ChannelEgress = "standard"
 	}
-	if p.ProjectDailyMicroUSD <= 0 {
+	if p.ProjectDailyBudget != nil {
+		if *p.ProjectDailyBudget < 0 {
+			return fmt.Errorf("project daily budget cannot be negative: %d", *p.ProjectDailyBudget)
+		}
+		p.ProjectDailyMicroUSD = *p.ProjectDailyBudget
+	} else if p.ProjectDailyMicroUSD <= 0 {
 		p.ProjectDailyMicroUSD = 5_000_000
 	}
 	cfgHash := sha256.Sum256(leanrein.DefaultConfigJSON)

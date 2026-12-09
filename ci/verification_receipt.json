@@ -17,7 +17,7 @@
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "kernel_verdict": "PROVEN",
   "lean_files_scanned": 18,
-  "schema_version": "1.6.0",
+  "schema_version": "1.7.0",
   "tcb_components": [
     "Lean 4 Kernel (spec/lean-toolchain)",
     "kitproj/go2lean v0.5.0 (c9bef6220044e909f6f7777508e55ddcbb07c7ae)",

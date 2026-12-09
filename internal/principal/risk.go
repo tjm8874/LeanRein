@@ -39,13 +39,13 @@ func ParseTaintClass(raw string) (TaintClass, error) {
 func (t TaintClass) Rank() int {
 	switch t {
 	case TaintNone:
-		return 0
+		return policy.ClampTaintRank(0)
 	case TaintRepoPinned:
-		return 1
+		return policy.ClampTaintRank(1)
 	case TaintExternal:
-		return 2
+		return policy.ClampTaintRank(2)
 	default:
-		return 2 // unknown taint fails closed to maximum external rank
+		return policy.ClampTaintRank(-1) // unknown taint fails closed to maximum external rank
 	}
 }
 
@@ -114,13 +114,13 @@ func ParseSideEffectClass(raw string) (SideEffectClass, error) {
 
 func actionFloorBps(scope ActionScope) int {
 	if _, err := ParseActionScope(string(scope)); err != nil {
-		return 9500 // unknown scope fails closed to trust-core ceiling (#23)
+		return policy.TrustCoreOverrideBps // unknown scope fails closed to trust-core ceiling (#23)
 	}
 	switch scope {
 	case ScopeSCMMerge, ScopeSCMRelease:
-		return 7500
+		return policy.HighRiskBiometricBps
 	case ScopeTrustCoreOverride:
-		return 9500
+		return policy.TrustCoreOverrideBps
 	default:
 		return 0
 	}
@@ -131,14 +131,18 @@ func baseEffectBps(effect SideEffectClass) int {
 	case EffectRead:
 		return 0
 	case EffectWriteLocal:
-		return 1500
+		return policy.WriteLocalWorktreeBps
 	case EffectWriteExternal:
 		return 4500
 	case EffectDestructive:
-		return 7500
+		return policy.HighRiskBiometricBps
 	default:
-		return 7500 // unknown effect fails closed to destructive floor (#23)
+		return policy.HighRiskBiometricBps // unknown effect fails closed to destructive floor (#23)
 	}
+}
+
+func IsAutoAllowedRisk(bps int) bool {
+	return bps < policy.AutoAllowMaxBps && bps <= policy.MaxRiskBps
 }
 
 // ComputeRiskBps computes risk_score_bps in [0, 10000] in exact 1-to-1 correspondence

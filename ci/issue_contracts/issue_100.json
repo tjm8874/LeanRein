@@ -1,0 +1,17 @@
+{
+  "issue": 100,
+  "repro_test": "TestIssue100_ConsultPeerBudgetRejectTerminatesEffect",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v170_test.go",
+  "base_commit": "d4affdf",
+  "required_production_callsites": [
+    {
+      "file": "internal/policy/fsm.go",
+      "pattern": "\"failed\""
+    },
+    {
+      "file": "internal/run/collab.go",
+      "pattern": "CompleteEffect"
+    }
+  ]
+}

@@ -37,6 +37,7 @@ type enrollmentTicket struct {
 type AuthManager struct {
 	mu          sync.Mutex
 	adminToken  string
+	BindAddr    string // Configured server bind address for WebAuthn origin binding (#107, #113-5)
 	sessions    map[string]sessionEntry
 	enrollments map[string]enrollmentTicket
 }

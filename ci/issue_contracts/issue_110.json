@@ -1,0 +1,13 @@
+{
+  "issue": 110,
+  "repro_test": "TestIssue110_ConsultPeerRequiresValidRunIDAndEnforcesTrigger",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v170_test.go",
+  "base_commit": "d4affdf",
+  "required_production_callsites": [
+    {
+      "file": "internal/run/collab.go",
+      "pattern": "RunID:\\s*req\\.RunID"
+    }
+  ]
+}

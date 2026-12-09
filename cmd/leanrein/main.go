@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "1.6.0"
+const Version = "1.7.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -111,7 +111,7 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		cwd, _ := os.Getwd()
 		agentsRaw, _ := os.ReadFile(filepath.Join(cwd, "AGENTS.md"))
 		slots, total := session.AssemblePromptPrefix(session.PrefixSlots{
-			System:       "LeanRein v1.6.0 Sovereign Multi-LLM Control Plane",
+			System:       "LeanRein v1.7.0 Sovereign Multi-LLM Control Plane",
 			AgentProfile: "Follow Deterministic First, Prose Last.",
 			AgentsMD:     string(agentsRaw),
 		})
@@ -408,11 +408,13 @@ func openRuntimeAt(ctx context.Context, projectID, egressOverride, wsOverride st
 	if infEgress == "" {
 		infEgress = cfg.Security.MaxInferenceEgress.Setting
 	}
+	dailyBudget := cfg.Security.DailyCloudBudgetMicroUSD.Setting
 	if err := st.BootstrapProject(ctx, store.BootstrapParams{
 		ProjectID: projectID, ProjectName: "LeanRein (" + projectID + ")",
 		RootPath: cwd, OwnerID: "human:owner",
 		InferenceEgress: infEgress, ChannelEgress: cfg.Security.MaxChannelConnectorEgr.Setting,
-		ProjectDailyMicroUSD: cfg.Security.DailyCloudBudgetMicroUSD.Setting,
+		ProjectDailyMicroUSD: dailyBudget,
+		ProjectDailyBudget:   &dailyBudget,
 	}); err != nil {
 		_ = st.Close()
 		return nil, err
@@ -433,7 +435,7 @@ func printJSON(v any) error {
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, `LeanRein v1.6.0 — Pure-Go Sovereign Multi-LLM Control Plane
+	fmt.Fprintln(os.Stderr, `LeanRein v1.7.0 — Pure-Go Sovereign Multi-LLM Control Plane
 Usage:
   leanrein version
   leanrein init        [--project <id>] [--egress loopback_only|trusted_lan_only|cloud_allowed]

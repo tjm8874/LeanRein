@@ -165,10 +165,21 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 	}
 	packetBytes, _ := json.Marshal(packetMap)
 
-	// 1. Outbox 2-axis Egress + active consent check (SQLite triggers!)
+	// (#110) When run_id is supplied, verify it exists in this project before dispatch
+	if req.RunID != "" {
+		var runExists int
+		if err := st.DB().QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM runs WHERE run_id = ? AND billing_project_id = ?", req.RunID, req.ProjectID,
+		).Scan(&runExists); err != nil || runExists != 1 {
+			return ConsultResult{}, fmt.Errorf("unknown or cross-project run_id %q for project %q (#110)", req.RunID, req.ProjectID)
+		}
+	}
+
+	// 1. Outbox 2-axis Egress + active consent + external-taint approval check (SQLite triggers! #110)
 	packetSHA, err := st.PreparePeerDispatch(ctx, store.PeerDispatchSpec{
 		EffectID:       effID,
 		ProjectID:      req.ProjectID,
+		RunID:          req.RunID,
 		SessionID:      sessID,
 		ConnectorID:    target.ConnectorID,
 		TargetPeerID:   target.PeerPrincipalID,
@@ -197,7 +208,10 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 			StepMaxMicroUSD:      1_000_000,
 		},
 	}); err != nil {
-		_ = st.CompleteEffect(ctx, effID, "", false)
+		// (#100) Mark unsent effect failed and surface any cleanup error alongside the original budget error
+		if cErr := st.CompleteEffect(ctx, effID, "", false); cErr != nil {
+			return ConsultResult{}, fmt.Errorf("%w (effect cleanup error: %v)", err, cErr)
+		}
 		return ConsultResult{}, err
 	}
 
@@ -234,8 +248,14 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 	}
 	if req.RunID != "" {
 		if tErr := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-			_, e := tx.ExecContext(ctx, "UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = ?", req.RunID)
-			return e
+			res, e := tx.ExecContext(ctx, "UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = ?", req.RunID)
+			if e != nil {
+				return e
+			}
+			if n, _ := res.RowsAffected(); n != 1 {
+				return fmt.Errorf("run %q missing during taint escalation (#110)", req.RunID)
+			}
+			return nil
 		}); tErr != nil {
 			return ConsultResult{}, fmt.Errorf("failed to escalate run taint after peer consult: %w", tErr)
 		}

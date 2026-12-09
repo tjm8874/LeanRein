@@ -34,3 +34,14 @@ func fileLinkCount(fi os.FileInfo) uint64 {
 	}
 	return 1
 }
+
+func fileLinkCountFile(f *os.File) uint64 {
+	if f == nil {
+		return 1
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return 1
+	}
+	return fileLinkCount(fi)
+}

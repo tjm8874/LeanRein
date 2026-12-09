@@ -90,20 +90,20 @@ abbrev CanTransitionApprovalStatus.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionApprovalStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [112, 101, 110, 100, 105, 110, 103])) ∧ (((to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∨ (to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]))) ∨ (to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100])))) ⦄
 
-/-- `func CanFinalizeEffect(currentStatus string, targetStatus string) bool` (fsm.go:40) -/
+/-- `func CanFinalizeEffect(currentStatus string, targetStatus string) bool` (fsm.go:41) -/
 def CanFinalizeEffect (currentStatus : GoString) (targetStatus : GoString) : GoM Bool := do
   if currentStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]) then
     return false
-  return decide (((targetStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (targetStatus = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110]))) ∨ (targetStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])))
+  return decide ((((targetStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (targetStatus = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110]))) ∨ (targetStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ (targetStatus = (GoString.ofList [102, 97, 105, 108, 101, 100])))
 
 /-- The contract of `CanFinalizeEffect`. -/
 abbrev CanFinalizeEffect.spec : Prop :=
   ∀ (currentStatus : GoString) (targetStatus : GoString),
     ⦃ True ⦄ CanFinalizeEffect currentStatus targetStatus ⦃ fun result => (currentStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])) → (¬ (result = true)) ⦄
 
-/-- `func StallAction(stallCount int) int` (fsm.go:55) -/
+/-- `func StallAction(stallCount int) int` (fsm.go:57) -/
 def StallAction (stallCount : Int64) : GoM Int64 := do
-  if stallCount ≥ 10 then
+  if stallCount ≥ 9 then
     return 2
   if stallCount ≥ 8 then
     return 1
@@ -112,7 +112,7 @@ def StallAction (stallCount : Int64) : GoM Int64 := do
 /-- The contract of `StallAction`. -/
 abbrev StallAction.spec : Prop :=
   ∀ (stallCount : Int64),
-    ⦃ stallCount.toInt ≥ 0 ⦄ StallAction stallCount ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ 2)) ∧ ((stallCount.toInt ≥ 10) → (result.toInt = 2)) ∧ (((stallCount.toInt ≥ 8) ∧ (stallCount.toInt < 10)) → (result.toInt = 1)) ∧ ((stallCount.toInt < 8) → (result.toInt = 0)) ⦄
+    ⦃ stallCount.toInt ≥ 0 ⦄ StallAction stallCount ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ 2)) ∧ ((stallCount.toInt ≥ 9) → (result.toInt = 2)) ∧ (((stallCount.toInt ≥ 8) ∧ (stallCount.toInt < 9)) → (result.toInt = 1)) ∧ ((stallCount.toInt < 8) → (result.toInt = 0)) ⦄
 
 /-- `func CanDecideApprovalRole(principalKind string, memberRole string, requiredRole string, actionScope string) bool` (identity.go:8) -/
 def CanDecideApprovalRole (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString) : GoM Bool := do

@@ -16,7 +16,7 @@ def maxRiskBps            : Nat := 10000
 
 /-! ## Agent Loop, Quota & Compaction Cliffs -/
 def stallWarnSteps         : Nat := 8
-def stallHaltSteps         : Nat := 10
+def stallHaltSteps         : Nat := 9
 def quotaEvacuatePct       : Nat := 95
 def maxCompactionPending   : Nat := 20
 def maxInlineOverflowBytes : Nat := 4096
