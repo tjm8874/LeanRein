@@ -20,8 +20,9 @@ import (
 const CurrentSchemaVersion = 95 // v0.9.5
 
 type Store struct {
-	db     *sql.DB
-	writeM sync.Mutex
+	db      *sql.DB
+	writeM  sync.Mutex
+	NowFunc func() time.Time
 }
 
 func Open(dbPath string) (*Store, error) {

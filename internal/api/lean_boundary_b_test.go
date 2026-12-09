@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"net/http"
@@ -159,53 +160,83 @@ func TestAPIBoundary_ApprovalQuorumAndReleaseTheorems(t *testing.T) {
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
 		"approval_id": "ap-7499", "target_resource": "res1", "risk_score_bps": 7499,
 	}, nil)
-	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7499", map[string]any{"auth_assurance": "session_token"}, nil); c != http.StatusOK {
+	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7499", map[string]any{"use_session_token": true}, nil); c != http.StatusOK {
 		t.Fatalf("expected 7499 bps session_token to succeed, got %d", c)
 	}
 	// Boundary 7500 bps with session_token -> 409 rejected!
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
 		"approval_id": "ap-7500", "action_scope": "scm_release", "target_resource": "tag:v0.9.5", "risk_score_bps": 7500,
 	}, nil)
-	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7500", map[string]any{"auth_assurance": "session_token"}, nil); c != http.StatusConflict {
+	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7500", map[string]any{"use_session_token": true}, nil); c != http.StatusConflict {
 		t.Fatalf("expected 7500 bps session_token to fail (409), got %d", c)
 	}
-	// Fresh 1-time challenge + hardware_biometric signature -> 200 approved!
+	// Plain raw key signature WITHOUT WebAuthn UV assertion on 7500 bps MUST fail (#1)!
 	_, chRes, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7500/challenge", map[string]any{
 		"challenge_id": "ch-7500", "device_id": "dev-phone",
 	}, nil)
-	sig := ed25519.Sign(priv, []byte(chRes["signing_message"].(string)))
+	rawSig := ed25519.Sign(priv, []byte(chRes["signing_message"].(string)))
 	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7500", map[string]any{
-		"device_id": "dev-phone", "challenge_id": "ch-7500", "auth_assurance": "hardware_biometric", "signature_hex": hex.EncodeToString(sig),
+		"device_id": "dev-phone", "challenge_id": "ch-7500", "signature_hex": hex.EncodeToString(rawSig),
+	}, nil); c != http.StatusConflict {
+		t.Fatalf("expected plain key signature without WebAuthn UV=1 to fail (409), got %d", c)
+	}
+	// Fresh 1-time challenge + WebAuthn UV=1 assertion -> 200 approved!
+	ad7500, cd7500, sp7500 := store.BuildWebAuthnAssertion("localhost", rig.ts.URL, 1, true, true, []byte(chRes["signing_message"].(string)))
+	waSig := ed25519.Sign(priv, sp7500)
+	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-7500", map[string]any{
+		"device_id": "dev-phone", "challenge_id": "ch-7500",
+		"webauthn_assertion": map[string]any{
+			"rp_id":                  "localhost",
+			"authenticator_data_b64": base64.StdEncoding.EncodeToString(ad7500),
+			"client_data_json_b64":   base64.StdEncoding.EncodeToString(cd7500),
+			"signature_hex":          hex.EncodeToString(waSig),
+		},
 	}, nil); c != http.StatusOK {
-		t.Fatalf("valid biometric challenge approval failed: %d", c)
+		t.Fatalf("valid WebAuthn UV=1 biometric challenge approval failed: %d", c)
 	}
 	// Replay of consumed challenge ch-7500 on another approval MUST fail (409)!
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
 		"approval_id": "ap-replay", "action_scope": "scm_release", "target_resource": "tag:v0.9.5", "risk_score_bps": 7500,
 	}, nil)
 	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-replay", map[string]any{
-		"device_id": "dev-phone", "challenge_id": "ch-7500", "auth_assurance": "hardware_biometric", "signature_hex": hex.EncodeToString(sig),
+		"device_id": "dev-phone", "challenge_id": "ch-7500",
+		"webauthn_assertion": map[string]any{
+			"rp_id":                  "localhost",
+			"authenticator_data_b64": base64.StdEncoding.EncodeToString(ad7500),
+			"client_data_json_b64":   base64.StdEncoding.EncodeToString(cd7500),
+			"signature_hex":          hex.EncodeToString(waSig),
+		},
 	}, nil); c != http.StatusConflict {
 		t.Fatalf("expected challenge replay to be blocked (409), got %d", c)
 	}
 	// trust_core_override (9500 bps) from wearable (visual_diff_capable=0) MUST fail (409)!
-	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
+	_, apCoreRes, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
 		"approval_id": "ap-core", "action_scope": "trust_core_override", "target_resource": "ci/trust_core.paths", "risk_score_bps": 9500,
 	}, nil)
 	_, chWear, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-core/challenge", map[string]any{"challenge_id": "ch-wear", "device_id": "dev-wear"}, nil)
-	sigWear := ed25519.Sign(priv, []byte(chWear["signing_message"].(string)))
+	adW, cdW, spW := store.BuildWebAuthnAssertion("localhost", rig.ts.URL, 1, true, true, []byte(chWear["signing_message"].(string)))
+	sigWear := ed25519.Sign(priv, spW)
 	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-core", map[string]any{
-		"device_id": "dev-wear", "challenge_id": "ch-wear", "auth_assurance": "hardware_biometric_visual_diff", "signature_hex": hex.EncodeToString(sigWear),
+		"device_id": "dev-wear", "challenge_id": "ch-wear",
+		"webauthn_assertion": map[string]any{
+			"rp_id":                  "localhost",
+			"authenticator_data_b64": base64.StdEncoding.EncodeToString(adW),
+			"client_data_json_b64":   base64.StdEncoding.EncodeToString(cdW),
+			"signature_hex":          hex.EncodeToString(sigWear),
+			"displayed_diff_sha256":  apCoreRes["summary_sha256"],
+		},
 	}, nil); c != http.StatusConflict {
 		t.Fatalf("expected trust_core_override on wearable to fail (409), got %d", c)
 	}
 
-	// Theorem 19: LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release
+	// Theorem 19: LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release (persistent DB playbook & run taint)
+	_, _ = rig.st.DB().Exec("INSERT INTO owner_playbooks(playbook_id, project_id, owner_principal_id, trigger_phrase, action_template_json, max_risk_score_bps, require_biometric, enabled, created_at) VALUES ('pb-1','default','human:owner','go','{}',5000,1,1,1000)")
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{"run_id": "run-clean", "prompt": "clean", "taint_class": "none"}, nil)
 	for _, blocked := range []map[string]any{
-		{"mode": "playbook", "playbook_enabled": true, "taint_class": "external", "action_scope": "tool_call"},
-		{"mode": "playbook", "playbook_enabled": true, "taint_class": "none", "action_scope": "scm_release"},
-		{"mode": "playbook", "playbook_enabled": true, "taint_class": "repo_pinned", "action_scope": "scm_merge"},
-		{"mode": "playbook", "playbook_enabled": true, "taint_class": "none", "action_scope": "trust_core_override"},
+		{"mode": "playbook", "playbook_id": "pb-1", "run_id": "run-taint", "action_scope": "tool_call"},
+		{"mode": "playbook", "playbook_id": "pb-1", "run_id": "run-clean", "action_scope": "scm_release"},
+		{"mode": "playbook", "playbook_id": "pb-1", "run_id": "run-clean", "action_scope": "scm_merge"},
+		{"mode": "playbook", "playbook_id": "pb-1", "run_id": "run-clean", "action_scope": "trust_core_override"},
 	} {
 		if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/delegated", blocked, nil); c != http.StatusConflict {
 			t.Fatalf("delegated_policy_blocks_external_taint_release violated for %+v: got %d", blocked, c)

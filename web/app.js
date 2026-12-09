@@ -1,10 +1,19 @@
 "use strict";
 
-// Active non-extractable WebCrypto ECDSA P-256 keypair held strictly in browser memory (zero vendor API keys).
+// Active device key held strictly in memory; never auto-paired silently during approval (#1, #24-4).
 let activeDevice = null;
 
+function currentToken() {
+  const el = document.getElementById("inp-token");
+  return el ? el.value.trim() : "";
+}
+
 async function apiJSON(method, path, body) {
+  const tok = currentToken();
   const opts = { method, headers: {} };
+  if (tok) {
+    opts.headers["Authorization"] = `Bearer ${tok}`;
+  }
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -32,7 +41,21 @@ function addKV(dl, label, value) {
   dl.appendChild(wrap);
 }
 
-// Convert WebCrypto ECDSA P-256 raw IEEE P1363 (r||s, 64 bytes) signature into ASN.1 DER for Go ecdsa.VerifyASN1.
+const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+const P256_HALF_ORDER = P256_ORDER >> 1n;
+
+function normalizeLowSP256(sSlice) {
+  let s = 0n;
+  for (const b of sSlice) s = (s << 8n) | BigInt(b);
+  if (s > P256_HALF_ORDER) s = P256_ORDER - s;
+  const out = new Uint8Array(sSlice.length);
+  for (let i = out.length - 1; i >= 0; i--) {
+    out[i] = Number(s & 0xffn);
+    s >>= 8n;
+  }
+  return out;
+}
+
 function p1363ToAsn1Der(rawBuf) {
   const bytes = new Uint8Array(rawBuf);
   const half = bytes.length / 2;
@@ -48,7 +71,7 @@ function p1363ToAsn1Der(rawBuf) {
     return trimmed;
   };
   const r = encInt(bytes.slice(0, half));
-  const s = encInt(bytes.slice(half));
+  const s = encInt(normalizeLowSP256(bytes.slice(half)));
   const seqLen = 2 + r.length + 2 + s.length;
   const der = new Uint8Array(2 + seqLen);
   let off = 0;
@@ -68,7 +91,12 @@ function toHex(u8) {
   return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function pairBrowserDevice() {
+async function pairBrowserDeviceExplicit() {
+  const enrollEl = document.getElementById("inp-enroll");
+  const enrollCode = enrollEl ? enrollEl.value.trim() : "";
+  if (!enrollCode) {
+    throw new Error("1-time CLI enrollment code required to pair a new device");
+  }
   const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
   const spki = await crypto.subtle.exportKey("spki", kp.publicKey);
   const b64 = btoa(String.fromCharCode(...new Uint8Array(spki)));
@@ -77,20 +105,24 @@ async function pairBrowserDevice() {
   const devId = `pwa-${Date.now().toString(36)}`;
 
   await apiJSON("POST", "/api/v1/devices", {
+    enrollment_code: enrollCode,
     device_id: devId,
-    device_kind: "smartphone_pwa",
-    device_label: "Portable WebCrypto P-256 Hub",
+    device_kind: "web_browser",
+    device_label: "Explicitly Enrolled Browser Key (device_key)",
     public_key_pem: pem,
-    biometric_capable: true,
-    visual_diff_capable: true,
   });
+  if (enrollEl) enrollEl.value = "";
   activeDevice = { deviceId: devId, privateKey: kp.privateKey };
   await refreshAll();
 }
 
-async function signAndApprove(approvalId, scope) {
+async function signAndApprove(approvalId, riskBps) {
+  // Never implicitly register a device during approval (#24-4)
   if (!activeDevice) {
-    await pairBrowserDevice();
+    throw new Error("No active paired device in this tab. Pair explicitly with a 1-time enrollment code first.");
+  }
+  if (riskBps >= 7500) {
+    throw new Error("High-risk (>=7500 bps) approvals require a hardware WebAuthn UV=1 authenticator assertion.");
   }
   const ch = await apiJSON("POST", `/api/v1/approvals/${encodeURIComponent(approvalId)}/challenge`, {
     device_id: activeDevice.deviceId,
@@ -98,12 +130,10 @@ async function signAndApprove(approvalId, scope) {
   const msgBytes = new TextEncoder().encode(ch.signing_message);
   const rawSig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, activeDevice.privateKey, msgBytes);
   const derSig = p1363ToAsn1Der(rawSig);
-  const assurance = scope === "trust_core_override" ? "hardware_biometric_visual_diff" : "hardware_biometric";
 
   await apiJSON("POST", `/api/v1/approvals/${encodeURIComponent(approvalId)}`, {
     device_id: activeDevice.deviceId,
     challenge_id: ch.challenge.challenge_id,
-    auth_assurance: assurance,
     signature_hex: toHex(derSig),
   });
   await refreshAll();
@@ -176,8 +206,8 @@ async function refreshAll() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "primary";
-      btn.textContent = "Sign & Approve";
-      btn.addEventListener("click", () => signAndApprove(a.approval_id, a.action_scope).catch((e) => alert(e.message)));
+      btn.textContent = "Sign Challenge";
+      btn.addEventListener("click", () => signAndApprove(a.approval_id, a.risk_score_bps).catch((e) => alert(e.message)));
       tdBtn.appendChild(btn);
     } else {
       tdBtn.textContent = a.auth_assurance || "decided";
@@ -194,17 +224,14 @@ async function refreshAll() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("btn-refresh").addEventListener("click", () => refreshAll());
-  document.getElementById("btn-pair").addEventListener("click", () => pairBrowserDevice().catch((e) => alert(e.message)));
+  document.getElementById("btn-refresh").addEventListener("click", () => refreshAll().catch((e) => alert(e.message)));
+  document.getElementById("btn-pair").addEventListener("click", () => pairBrowserDeviceExplicit().catch((e) => alert(e.message)));
   document.getElementById("btn-sim-approval").addEventListener("click", async () => {
     await apiJSON("POST", "/api/v1/approvals", {
-      action_scope: "scm_release",
-      target_resource: "tag:v1.0.0",
-      risk_score_bps: 7500,
+      action_scope: "tool_call",
+      side_effect_class: "write_external",
+      target_resource: "webhook:notify",
     });
     await refreshAll();
-  });
-  refreshAll().catch((err) => {
-    document.getElementById("audit-box").textContent = `Hub API error: ${err.message}`;
   });
 });

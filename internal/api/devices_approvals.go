@@ -15,6 +15,7 @@ import (
 
 func (s *Server) registerDeviceAndApprovalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/devices", s.handleListDevices)
+	mux.HandleFunc("POST /api/v1/devices/enroll", s.handleIssueEnrollmentCode)
 	mux.HandleFunc("POST /api/v1/devices", s.handlePairDevice)
 	mux.HandleFunc("DELETE /api/v1/devices/{device_id}", s.handleRevokeDevice)
 
@@ -24,81 +25,6 @@ func (s *Server) registerDeviceAndApprovalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/approvals/{approval_id}/challenge", s.handleIssueChallenge)
 	mux.HandleFunc("POST /api/v1/approvals/{approval_id}", s.handleDecideApproval)
 	mux.HandleFunc("POST /api/v1/approvals/delegated", s.handleDelegatedApproval)
-}
-
-func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.Store.DB().QueryContext(r.Context(),
-		`SELECT device_id, principal_id, device_kind, device_label, biometric_capable, visual_diff_capable, status, paired_at
-		   FROM paired_devices ORDER BY paired_at DESC`)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		return
-	}
-	defer rows.Close()
-	devices := []map[string]any{}
-	for rows.Next() {
-		var id, pid, kind, label, status string
-		var bio, vis int
-		var pairedAt int64
-		if err := rows.Scan(&id, &pid, &kind, &label, &bio, &vis, &status, &pairedAt); err != nil {
-			continue
-		}
-		devices = append(devices, map[string]any{
-			"device_id":           id,
-			"principal_id":        pid,
-			"device_kind":         kind,
-			"device_label":        label,
-			"biometric_capable":   bio == 1,
-			"visual_diff_capable": vis == 1,
-			"status":              status,
-			"paired_at":           pairedAt,
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
-}
-
-func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		DeviceID          string `json:"device_id"`
-		PrincipalID       string `json:"principal_id"`
-		DeviceKind        string `json:"device_kind"`
-		DeviceLabel       string `json:"device_label"`
-		PublicKeyPEM      string `json:"public_key_pem"`
-		BiometricCapable  bool   `json:"biometric_capable"`
-		VisualDiffCapable bool   `json:"visual_diff_capable"`
-	}
-	if err := decodeJSON(r, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-		return
-	}
-	if body.PrincipalID == "" {
-		body.PrincipalID = "human:owner"
-	}
-	if body.DeviceID == "" {
-		body.DeviceID = fmt.Sprintf("dev-%d", time.Now().UnixNano())
-	}
-	if err := s.Store.PairDevice(r.Context(), store.DeviceRegistration{
-		DeviceID:          body.DeviceID,
-		PrincipalID:       body.PrincipalID,
-		DeviceKind:        body.DeviceKind,
-		DeviceLabel:       body.DeviceLabel,
-		PublicKeyPEM:      body.PublicKeyPEM,
-		BiometricCapable:  body.BiometricCapable,
-		VisualDiffCapable: body.VisualDiffCapable,
-	}); err != nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"device_id": body.DeviceID, "status": "active"})
-}
-
-func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
-	devID := r.PathValue("device_id")
-	if err := s.Store.RevokeDevice(r.Context(), devID); err != nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"device_id": devID, "status": "revoked"})
 }
 
 func (s *Server) handleEvaluateRisk(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +50,7 @@ func (s *Server) handleEvaluateRisk(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.Store.DB().QueryContext(r.Context(),
-		`SELECT approval_id, project_id, action_scope, target_resource, risk_score_bps, status, COALESCE(auth_assurance,'')
+		`SELECT approval_id, project_id, action_scope, target_resource, summary_sha256, risk_score_bps, status, COALESCE(auth_assurance,'')
 		   FROM approvals WHERE project_id = ? ORDER BY idle_expires_at DESC`, s.ProjectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -133,14 +59,15 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	list := []map[string]any{}
 	for rows.Next() {
-		var id, pid, scope, target, status, assurance string
+		var id, pid, scope, target, sumSHA, status, assurance string
 		var bps int
-		if rows.Scan(&id, &pid, &scope, &target, &bps, &status, &assurance) == nil {
+		if rows.Scan(&id, &pid, &scope, &target, &sumSHA, &bps, &status, &assurance) == nil {
 			list = append(list, map[string]any{
 				"approval_id":     id,
 				"project_id":      pid,
 				"action_scope":    scope,
 				"target_resource": target,
+				"summary_sha256":  sumSHA,
 				"risk_score_bps":  bps,
 				"status":          status,
 				"auth_assurance":  assurance,
@@ -165,6 +92,7 @@ func (s *Server) handleCreateApproval(w http.ResponseWriter, r *http.Request) {
 		CanonicalArgsHash string                    `json:"canonical_args_hash"`
 		CommandPreview    string                    `json:"command_preview"`
 		RiskScoreBps      *int                      `json:"risk_score_bps,omitempty"`
+		IdleTTLOverride   int64                     `json:"idle_ttl_sec,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
@@ -194,10 +122,28 @@ func (s *Server) handleCreateApproval(w http.ResponseWriter, r *http.Request) {
 	if body.CommandPreview == "" {
 		body.CommandPreview = body.TargetResource
 	}
-	bps := principal.ComputeRiskBps(body.ActionScope, body.SideEffectClass, principal.TaintNone, false, false)
-	if body.RiskScoreBps != nil {
+
+	actualTaint := principal.TaintNone
+	isolatedWT := false
+	if body.RunID != "" {
+		var dbTaint string
+		var dbWT sql.NullString
+		if err := s.Store.DB().QueryRowContext(r.Context(),
+			"SELECT taint_class, worktree_path FROM runs WHERE run_id = ?", body.RunID,
+		).Scan(&dbTaint, &dbWT); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "referenced run_id not found"})
+			return
+		}
+		actualTaint = principal.TaintClass(dbTaint)
+		isolatedWT = dbWT.Valid && strings.TrimSpace(dbWT.String) != ""
+	}
+	sensitive := principal.IsForbiddenSecretPath(body.TargetResource)
+	serverBps := principal.ComputeRiskBps(body.ActionScope, body.SideEffectClass, actualTaint, isolatedWT, sensitive)
+	bps := serverBps
+	if body.RiskScoreBps != nil && *body.RiskScoreBps > bps {
 		bps = *body.RiskScoreBps
 	}
+
 	if err := s.Store.CreatePendingApproval(r.Context(), store.PendingApprovalReq{
 		ApprovalID:        body.ApprovalID,
 		ProjectID:         body.ProjectID,
@@ -212,6 +158,7 @@ func (s *Server) handleCreateApproval(w http.ResponseWriter, r *http.Request) {
 		CanonicalArgsHash: body.CanonicalArgsHash,
 		CommandPreview:    body.CommandPreview,
 		RiskScoreBps:      bps,
+		IdleTTLOverride:   body.IdleTTLOverride,
 	}); err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
@@ -219,6 +166,7 @@ func (s *Server) handleCreateApproval(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"approval_id":    body.ApprovalID,
 		"risk_score_bps": bps,
+		"summary_sha256": store.SummaryDigestHex(body.CommandPreview),
 		"status":         "pending",
 	})
 }
@@ -248,33 +196,45 @@ func (s *Server) handleIssueChallenge(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func decodeHexOrB64(hexStr, b64Str string) ([]byte, error) {
+	if h := strings.TrimSpace(hexStr); h != "" {
+		return hex.DecodeString(h)
+	}
+	if b := strings.TrimSpace(b64Str); b != "" {
+		if out, err := base64.StdEncoding.DecodeString(b); err == nil {
+			return out, nil
+		}
+		return base64.RawURLEncoding.DecodeString(b)
+	}
+	return nil, nil
+}
+
 func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 	apprID := r.PathValue("approval_id")
+	authedPrincipal, _ := authenticatedPrincipal(r.Context())
+
 	var body struct {
-		Decision      string `json:"decision"` // "approved" | "rejected"
-		DecidedBy     string `json:"decided_by"`
-		DeviceID      string `json:"device_id"`
-		ChallengeID   string `json:"challenge_id"`
-		AuthAssurance string `json:"auth_assurance"` // "session_token" | "hardware_biometric" | "hardware_biometric_visual_diff"
-		SignatureHex  string `json:"signature_hex,omitempty"`
-		SignatureB64  string `json:"signature_b64,omitempty"`
+		Decision     string `json:"decision"`
+		DeviceID     string `json:"device_id"`
+		ChallengeID  string `json:"challenge_id"`
+		UseSession   bool   `json:"use_session_token,omitempty"`
+		SignatureHex string `json:"signature_hex,omitempty"`
+		SignatureB64 string `json:"signature_b64,omitempty"`
+		WebAuthn     *struct {
+			RPID              string `json:"rp_id"`
+			AuthenticatorB64  string `json:"authenticator_data_b64"`
+			ClientDataJSONB64 string `json:"client_data_json_b64"`
+			SignatureHex      string `json:"signature_hex,omitempty"`
+			SignatureB64      string `json:"signature_b64,omitempty"`
+			DisplayedDiffSHA  string `json:"displayed_diff_sha256,omitempty"`
+		} `json:"webauthn_assertion,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if body.DecidedBy == "" {
-		body.DecidedBy = "human:owner"
-	}
 	if body.Decision == "rejected" {
-		err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-			_, e := tx.ExecContext(r.Context(),
-				"UPDATE approvals SET status = 'rejected', decided_by_principal = ?, decided_at = ? WHERE approval_id = ? AND status = 'pending'",
-				body.DecidedBy, time.Now().Unix(), apprID,
-			)
-			return e
-		})
-		if err != nil {
+		if err := s.Store.DecideApprovalRejected(r.Context(), apprID, authedPrincipal); err != nil {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 			return
 		}
@@ -282,25 +242,8 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Standard `< 7500 bps` session_token approval path (SQLite `approvals_human_role_guard_upd` still rejects if risk >= 7500!)
-	if body.AuthAssurance == "session_token" && body.SignatureHex == "" && body.SignatureB64 == "" {
-		err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-			res, e := tx.ExecContext(r.Context(),
-				`UPDATE approvals
-				    SET status = 'approved', auth_assurance = 'session_token',
-				        decided_by_principal = ?, decided_at = ?
-				  WHERE approval_id = ? AND status = 'pending'`,
-				body.DecidedBy, time.Now().Unix(), apprID,
-			)
-			if e != nil {
-				return e
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				return fmt.Errorf("approval %s not pending", apprID)
-			}
-			return nil
-		})
-		if err != nil {
+	if body.UseSession && body.WebAuthn == nil && body.SignatureHex == "" && body.SignatureB64 == "" {
+		if err := s.Store.ApproveWithSessionToken(r.Context(), apprID, authedPrincipal); err != nil {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 			return
 		}
@@ -308,32 +251,44 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var sig []byte
-	var err error
-	if body.SignatureHex != "" {
-		sig, err = hex.DecodeString(strings.TrimSpace(body.SignatureHex))
-	} else if body.SignatureB64 != "" {
-		sig, err = base64.StdEncoding.DecodeString(strings.TrimSpace(body.SignatureB64))
+	var wa *store.WebAuthnAssertion
+	var rawSig []byte
+	if body.WebAuthn != nil {
+		ad, err1 := decodeHexOrB64("", body.WebAuthn.AuthenticatorB64)
+		cd, err2 := decodeHexOrB64("", body.WebAuthn.ClientDataJSONB64)
+		sig, err3 := decodeHexOrB64(body.WebAuthn.SignatureHex, body.WebAuthn.SignatureB64)
+		if err1 != nil || err2 != nil || err3 != nil || len(sig) == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed webauthn_assertion fields"})
+			return
+		}
+		wa = &store.WebAuthnAssertion{
+			RPID:              body.WebAuthn.RPID,
+			AuthenticatorData: ad,
+			ClientDataJSON:    cd,
+			Signature:         sig,
+			DisplayedDiffSHA:  body.WebAuthn.DisplayedDiffSHA,
+		}
+	} else {
+		var err error
+		rawSig, err = decodeHexOrB64(body.SignatureHex, body.SignatureB64)
+		if err != nil || len(rawSig) == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "webauthn_assertion, signature_hex/b64, or use_session_token required"})
+			return
+		}
 	}
-	if err != nil || len(sig) == 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "valid signature_hex or signature_b64 required"})
-		return
-	}
-	if body.AuthAssurance == "" {
-		body.AuthAssurance = "hardware_biometric"
-	}
-	if err := s.Store.ApproveWithSignature(r.Context(), apprID, body.DecidedBy, body.DeviceID, body.ChallengeID, body.AuthAssurance, sig); err != nil {
+
+	derivedAssurance, err := s.Store.ApproveWithDeviceProof(r.Context(), apprID, authedPrincipal, body.DeviceID, body.ChallengeID, rawSig, wa)
+	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"approval_id":    apprID,
 		"status":         "approved",
-		"auth_assurance": body.AuthAssurance,
+		"auth_assurance": derivedAssurance,
 	})
 }
 
-// CanAutoApproveViaPlaybook mirrors LeanRein.ApprovalAcl.canAutoApproveViaPlaybook.
 func CanAutoApproveViaPlaybook(enabled bool, taint principal.TaintClass, scope principal.ActionScope) bool {
 	if !enabled || taint == principal.TaintExternal {
 		return false
@@ -347,41 +302,50 @@ func CanAutoApproveViaPlaybook(enabled bool, taint principal.TaintClass, scope p
 }
 
 func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request) {
+	authedPrincipal, _ := authenticatedPrincipal(r.Context())
 	var body struct {
-		Mode            string                `json:"mode"` // "playbook" | "merge_policy"
-		PlaybookEnabled bool                  `json:"playbook_enabled"`
-		TaintClass      principal.TaintClass  `json:"taint_class"`
-		ActionScope     principal.ActionScope `json:"action_scope"`
-		ProjectID       string                `json:"project_id"`
-		RunID           string                `json:"run_id"`
-		MergePolicyID   string                `json:"merge_policy_id"`
-		TargetResource  string                `json:"target_resource"`
-		DecidedBy       string                `json:"decided_by"`
+		Mode           string                `json:"mode"`
+		PlaybookID     string                `json:"playbook_id,omitempty"`
+		ActionScope    principal.ActionScope `json:"action_scope"`
+		ProjectID      string                `json:"project_id"`
+		RunID          string                `json:"run_id"`
+		MergePolicyID  string                `json:"merge_policy_id"`
+		TargetResource string                `json:"target_resource"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if body.Mode == "playbook" || body.MergePolicyID == "" {
-		allowed := CanAutoApproveViaPlaybook(body.PlaybookEnabled, body.TaintClass, body.ActionScope)
-		if !allowed {
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"allowed": false,
-				"error":   "playbook auto-approval blocked by external taint or protected scope",
-			})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"allowed": true})
-		return
-	}
-
-	// SQLite `approvals_human_role_guard_ins` enforces delegated merge_policy rules
 	if body.ProjectID == "" {
 		body.ProjectID = s.ProjectID
 	}
-	if body.DecidedBy == "" {
-		body.DecidedBy = "human:owner"
+
+	if body.Mode == "playbook" || body.MergePolicyID == "" {
+		if body.PlaybookID == "" || body.RunID == "" {
+			writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "persistent playbook_id and run_id required"})
+			return
+		}
+		var pbEnabled int
+		var runTaint string
+		err1 := s.Store.DB().QueryRowContext(r.Context(),
+			"SELECT enabled FROM owner_playbooks WHERE playbook_id = ? AND project_id = ?",
+			body.PlaybookID, body.ProjectID,
+		).Scan(&pbEnabled)
+		err2 := s.Store.DB().QueryRowContext(r.Context(),
+			"SELECT taint_class FROM runs WHERE run_id = ? AND billing_project_id = ?",
+			body.RunID, body.ProjectID,
+		).Scan(&runTaint)
+		if err1 != nil || err2 != nil || !CanAutoApproveViaPlaybook(pbEnabled == 1, principal.TaintClass(runTaint), body.ActionScope) {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"allowed": false,
+				"error":   "playbook auto-approval blocked by disabled playbook, external taint, or protected scope",
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"allowed": true, "taint_class": runTaint})
+		return
 	}
+
 	apprID := fmt.Sprintf("appr-del-%d", time.Now().UnixNano())
 	now := time.Now().Unix()
 	var nullRun any
@@ -390,17 +354,18 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		nullRun = body.RunID
 		runAudit = body.RunID
 	}
+	sumHex := store.SummaryDigestHex(body.TargetResource)
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO approvals(
 			   approval_id, project_id, run_id, run_id_audit, event_id, requested_by_principal,
 			   required_role, action_scope, decision_mode, merge_policy_id, connector_id,
 			   tool_name, side_effect_class, taint_source_summary, target_resource,
-			   canonical_args_hash, command_preview, risk_score_bps, idle_expires_at, hard_expires_at,
+			   canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at,
 			   status, auth_assurance, decided_by_principal, decided_at
-			 ) VALUES (?, ?, ?, ?, NULL, 'system:core', 'owner', ?, 'delegated_policy', ?, NULL, ?, 'write_external', NULL, ?, 'sha256:del', ?, 7500, ?, ?, 'approved', 'delegated_policy', ?, ?)`,
+			 ) VALUES (?, ?, ?, ?, NULL, 'system:core', 'owner', ?, 'delegated_policy', ?, NULL, ?, 'write_external', NULL, ?, 'sha256:del', ?, ?, 7500, ?, ?, 'approved', 'delegated_policy', ?, ?)`,
 			apprID, body.ProjectID, nullRun, runAudit, string(body.ActionScope), body.MergePolicyID,
-			string(body.ActionScope), body.TargetResource, body.TargetResource, now+900, now+3600, body.DecidedBy, now,
+			string(body.ActionScope), body.TargetResource, body.TargetResource, sumHex, now+900, now+3600, authedPrincipal, now,
 		)
 		return e
 	})

@@ -313,25 +313,43 @@ def main() -> int:
     expect_abort(
         con,
         "biometric_wearable claiming visual_diff_capable=1 rejected",
-        "INSERT INTO paired_devices VALUES ('dev_spoof','human:owner','biometric_wearable','Charm','pem',1,1,'active',1000,NULL)",
+        "INSERT INTO paired_devices VALUES ('dev_spoof','human:owner','biometric_wearable','Charm','pem',1,1,0,'active',1000,NULL)",
     )
     with con:
-        con.execute("INSERT INTO paired_devices VALUES ('dev_phone','human:owner','smartphone_pwa','iPhone FaceID','pem_phone',1,1,'active',1000,NULL)")
-        con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,'active',1000,NULL)")
-        con.execute("INSERT INTO paired_devices VALUES ('dev_cli','human:owner','desktop_cli','Laptop CLI','pem_cli',0,1,'active',1000,NULL)")
+        con.execute("INSERT INTO paired_devices VALUES ('dev_phone','human:owner','smartphone_pwa','iPhone FaceID','pem_phone',1,1,0,'active',1000,NULL)")
+        con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,0,'active',1000,NULL)")
+        con.execute("INSERT INTO paired_devices VALUES ('dev_cli','human:owner','desktop_cli','Laptop CLI','pem_cli',0,1,0,'active',1000,NULL)")
 
-    # Trust core override requires visual_diff_capable=1 + hardware_biometric_visual_diff + 1-time challenge
+    # Trust core override requires visual_diff_capable=1 + hardware_biometric_visual_diff + 1-time challenge bound to target_approval_id & summary_sha256
     with con:
         con.execute(
-            "INSERT INTO approval_challenges VALUES ('ch_tc_charm','proj1','dev_charm','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
+            "INSERT INTO approval_challenges VALUES ('ch_tc_charm','ap_tc','proj1','dev_charm','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
         )
         con.execute(
-            "INSERT INTO approval_challenges VALUES ('ch_tc_phone','proj1','dev_phone','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
+            "INSERT INTO approval_challenges VALUES ('ch_tc_phone','ap_tc','proj1','dev_phone','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_tc','proj1','run1','run1',NULL,'human:owner','owner','trust_core_override','interactive',NULL,NULL,'edit','destructive','ext','ci/trust_core.paths','args_tc','diff',9500,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL)"
+            "INSERT INTO approval_challenges VALUES ('ch_tc_other','ap_other','proj1','dev_phone','trust_core_override','ci/trust_core.paths','args_tc','sum_tc',1000,1300,NULL)"
+        )
+        con.execute(
+            "INSERT INTO approvals VALUES ('ap_tc','proj1','run1','run1',NULL,'human:owner','owner','trust_core_override','interactive',NULL,NULL,'edit','destructive','ext','ci/trust_core.paths','args_tc','diff','sum_tc',9500,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL)"
         )
 
+    expect_abort(
+        con,
+        "destructive approval with risk_score_bps < 7500 rejected",
+        "INSERT INTO approvals VALUES ('ap_low_dest','proj1','run1','run1',NULL,'human:owner','owner','tool_call','interactive',NULL,NULL,'rm','destructive','ext','/tmp/x','args_d','rm','sum_d',100,1900,3600,'pending',NULL,NULL,NULL,NULL,NULL,NULL)",
+    )
+    expect_abort(
+        con,
+        "challenge issued for ap_other cannot approve ap_tc",
+        "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_other', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='hardware_biometric_visual_diff', decided_by_principal='human:owner', decided_at=1100 WHERE approval_id='ap_tc'",
+    )
+    expect_abort(
+        con,
+        "approval decided after idle_expires_at rejected even before hard_expires_at",
+        "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_phone', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='hardware_biometric_visual_diff', decided_by_principal='human:owner', decided_at=2500 WHERE approval_id='ap_tc'",
+    )
     expect_abort(
         con,
         "trust_core_override via non-visual wearable rejected",
@@ -339,8 +357,8 @@ def main() -> int:
     )
     expect_abort(
         con,
-        "high-risk approval with session_token rejected",
-        "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_phone', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='session_token', decided_by_principal='human:owner', decided_at=1100 WHERE approval_id='ap_tc'",
+        "high-risk approval with session_token or device_key rejected",
+        "UPDATE approvals SET status='approved', approved_via_device_id='dev_phone', challenge_id='ch_tc_phone', assurance_proof_sha256='0123456789abcdef0123', auth_assurance='device_key', decided_by_principal='human:owner', decided_at=1100 WHERE approval_id='ap_tc'",
     )
     expect_abort(
         con,
@@ -361,24 +379,24 @@ def main() -> int:
     expect_abort(
         con,
         "delegated_policy scm_release on external-tainted run1 rejected",
-        "INSERT INTO approvals VALUES ('ap_rel_deleg_bad','proj1','run1','run1',NULL,'human:owner','owner','scm_release','delegated_policy','mp1',NULL,'release','write_external','ext','tag:v0.9.5','args_rel','rel',7500,2000,5000,'approved',NULL,NULL,NULL,'delegated_policy','human:owner',1150)",
+        "INSERT INTO approvals VALUES ('ap_rel_deleg_bad','proj1','run1','run1',NULL,'human:owner','owner','scm_release','delegated_policy','mp1',NULL,'release','write_external','ext','tag:v0.9.5','args_rel','rel','sum_rel',7500,2000,5000,'approved',NULL,NULL,NULL,'delegated_policy','human:owner',1150)",
     )
 
     # Approve scm_merge and scm_release interactively with fresh biometric challenges
     with con:
         con.execute(
-            "INSERT INTO approval_challenges VALUES ('ch_mrg','proj1','dev_charm','scm_merge','pr:42','args_mrg','sum_mrg',1100,1500,NULL)"
+            "INSERT INTO approval_challenges VALUES ('ch_mrg','ap_mrg','proj1','dev_charm','scm_merge','pr:42','args_mrg','sum_mrg',1100,1500,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','args_mrg','merge pr 42',7500,2000,5000,'approved','dev_charm','ch_mrg','biometric_sig_merge_sha256','hardware_biometric','human:owner',1200)"
+            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','args_mrg','merge pr 42','sum_mrg',7500,2000,5000,'approved','dev_charm','ch_mrg','biometric_sig_merge_sha256','hardware_biometric','human:owner',1200)"
         )
         con.execute(
-            "INSERT INTO approval_challenges VALUES ('ch_rel','proj1','dev_charm','scm_release','tag:v0.9.5','args_rel','sum_rel',1100,1500,NULL)"
+            "INSERT INTO approval_challenges VALUES ('ch_rel','ap_rel','proj1','dev_charm','scm_release','tag:v0.9.5','args_rel','sum_rel',1100,1500,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5',7500,2000,5000,'approved','dev_charm','ch_rel','biometric_sig_release_sha256','hardware_biometric','human:owner',1210)"
+            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5','sum_rel',7500,2000,5000,'approved','dev_charm','ch_rel','biometric_sig_release_sha256','hardware_biometric','human:owner',1210)"
         )
-    assertions += 7
+    assertions += 10
 
     # 8. Merge Queue Guard & 5-Target Release Lineage + Post-Release Auto-Yank
     expect_abort(

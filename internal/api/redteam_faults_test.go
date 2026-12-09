@@ -6,16 +6,39 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/asn1"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"io"
+	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/tjm8874/LeanRein/internal/store"
 )
+
+func signECDSALowS(t *testing.T, priv *ecdsa.PrivateKey, msg []byte) []byte {
+	t.Helper()
+	digest := sha256.Sum256(msg)
+	r, s, err := ecdsa.Sign(rand.Reader, priv, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	halfN := new(big.Int).Rsh(priv.Curve.Params().N, 1)
+	if s.Cmp(halfN) > 0 {
+		s = new(big.Int).Sub(priv.Curve.Params().N, s)
+	}
+	der, err := asn1.Marshal(struct{ R, S *big.Int }{r, s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
 
 // TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate executes 12 independent
 // planted-fault & multi-feature attack vectors through the HTTP `/api/v1/*` and PWA
@@ -134,20 +157,30 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 				_, ch, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-ecdsa/challenge", map[string]any{
 					"challenge_id": "ch-ecdsa", "device_id": "pwa-ecdsa",
 				}, nil)
-				digest := sha256.Sum256([]byte(ch["signing_message"].(string)))
-				sig, _ := ecdsa.SignASN1(rand.Reader, ecPriv, digest[:])
-				// Flip 1 bit -> MUST fail 409
+				ad, cd, sp := store.BuildWebAuthnAssertion("localhost", rig.ts.URL, 1, true, true, []byte(ch["signing_message"].(string)))
+				sig := signECDSALowS(t, ecPriv, sp)
 				badSig := append([]byte(nil), sig...)
 				badSig[len(badSig)-1] ^= 0x01
 				cBad, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-ecdsa", map[string]any{
-					"device_id": "pwa-ecdsa", "challenge_id": "ch-ecdsa", "auth_assurance": "hardware_biometric", "signature_hex": hex.EncodeToString(badSig),
+					"device_id": "pwa-ecdsa", "challenge_id": "ch-ecdsa",
+					"webauthn_assertion": map[string]any{
+						"rp_id":                  "localhost",
+						"authenticator_data_b64": base64.StdEncoding.EncodeToString(ad),
+						"client_data_json_b64":   base64.StdEncoding.EncodeToString(cd),
+						"signature_hex":          hex.EncodeToString(badSig),
+					},
 				}, nil)
 				if cBad != http.StatusConflict {
 					return false
 				}
-				// Honest signature -> 200 OK, and now pr#99 merge succeeds!
 				cOK, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-ecdsa", map[string]any{
-					"device_id": "pwa-ecdsa", "challenge_id": "ch-ecdsa", "auth_assurance": "hardware_biometric", "signature_hex": hex.EncodeToString(sig),
+					"device_id": "pwa-ecdsa", "challenge_id": "ch-ecdsa",
+					"webauthn_assertion": map[string]any{
+						"rp_id":                  "localhost",
+						"authenticator_data_b64": base64.StdEncoding.EncodeToString(ad),
+						"client_data_json_b64":   base64.StdEncoding.EncodeToString(cd),
+						"signature_hex":          hex.EncodeToString(sig),
+					},
 				}, nil)
 				cMerge, _, _ := rig.callJSON(http.MethodPost, "/api/v1/merge-queue/complete", map[string]any{"pr_ref": "pr#99"}, nil)
 				return cOK == http.StatusOK && cMerge == http.StatusOK
@@ -163,10 +196,16 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 					"challenge_id": "ch-rev", "device_id": "pwa-ecdsa",
 				}, nil)
 				_, _, _ = rig.callJSON(http.MethodDelete, "/api/v1/devices/pwa-ecdsa", nil, nil)
-				digest := sha256.Sum256([]byte(ch["signing_message"].(string)))
-				sig, _ := ecdsa.SignASN1(rand.Reader, ecPriv, digest[:])
+				ad, cd, sp := store.BuildWebAuthnAssertion("localhost", rig.ts.URL, 2, true, true, []byte(ch["signing_message"].(string)))
+				sig := signECDSALowS(t, ecPriv, sp)
 				c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-rev", map[string]any{
-					"device_id": "pwa-ecdsa", "challenge_id": "ch-rev", "auth_assurance": "hardware_biometric", "signature_hex": hex.EncodeToString(sig),
+					"device_id": "pwa-ecdsa", "challenge_id": "ch-rev",
+					"webauthn_assertion": map[string]any{
+						"rp_id":                  "localhost",
+						"authenticator_data_b64": base64.StdEncoding.EncodeToString(ad),
+						"client_data_json_b64":   base64.StdEncoding.EncodeToString(cd),
+						"signature_hex":          hex.EncodeToString(sig),
+					},
 				}, nil)
 				return c == http.StatusConflict
 			},

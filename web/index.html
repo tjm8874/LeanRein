@@ -12,10 +12,14 @@
 <body>
   <header class="topbar">
     <div>
-      <h1>LeanRein <span class="badge" id="ver-badge">v1.0.0</span></h1>
-      <p class="subtitle">Zero-Secret Portable WebAuthn / ECDSA Control Hub (Pure-Go Core + 23 Lean 4 Theorems)</p>
+      <h1>LeanRein <span class="badge" id="ver-badge">v1.0.1</span></h1>
+      <p class="subtitle">Zero-Secret Portable WebAuthn Control Hub (Pure-Go Core + 23 Lean 4 Theorems)</p>
     </div>
-    <button type="button" class="primary" id="btn-refresh">Refresh Hub</button>
+    <div class="card-head">
+      <input type="password" id="inp-token" placeholder="Hub Session / API Token" aria-label="Hub Session or API Token">
+      <input type="text" id="inp-enroll" placeholder="1-Time Pairing Code" aria-label="1-Time Device Enrollment Code">
+      <button type="button" class="primary" id="btn-refresh">Connect / Refresh</button>
+    </div>
   </header>
 
   <main class="grid">
@@ -26,10 +30,10 @@
 
     <section class="card" aria-labelledby="h-devices">
       <div class="card-head">
-        <h2 id="h-devices">2. Zero-Secret Edge Devices (WebCrypto P-256)</h2>
-        <button type="button" class="primary" id="btn-pair">Pair This Browser Key</button>
+        <h2 id="h-devices">2. Zero-Secret Edge Devices (Explicit Enrollment Required)</h2>
+        <button type="button" class="primary" id="btn-pair">Pair Device With Code</button>
       </div>
-      <p class="hint">Vendor API keys stay strictly on the Hub. This device holds only its local ECDSA P-256 signing key.</p>
+      <p class="hint">Vendor API keys stay strictly on the Hub. High-risk (&gt;=7500 bps) approvals require W3C WebAuthn UV=1 assertion.</p>
       <div tabindex="0" role="region" aria-labelledby="cap-devices" class="table-wrapper">
         <table class="tbl-devices">
           <caption id="cap-devices">Paired Edge Signing Devices</caption>
@@ -50,7 +54,7 @@
     <section class="card" aria-labelledby="h-approvals">
       <div class="card-head">
         <h2 id="h-approvals">3. 1-Time Cryptographic Challenge Approvals</h2>
-        <button type="button" id="btn-sim-approval">+ Test High-Risk (7500 bps)</button>
+        <button type="button" id="btn-sim-approval">+ Test Standard Approval (4500 bps)</button>
       </div>
       <div tabindex="0" role="region" aria-labelledby="cap-approvals" class="table-wrapper">
         <table class="tbl-approvals">
@@ -71,7 +75,7 @@
 
     <section class="card" aria-labelledby="h-audit">
       <h2 id="h-audit">4. Pinned Instructions &amp; Egress Denial Audit</h2>
-      <pre class="audit-box" id="audit-box">Loading hub telemetry...</pre>
+      <pre class="audit-box" id="audit-box">Enter Hub Session / API Token and click Connect.</pre>
     </section>
   </main>
 </body>

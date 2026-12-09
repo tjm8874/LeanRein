@@ -32,31 +32,50 @@ type ReserveRequest struct {
 	EndpointID       string
 	Model            string
 	ReserveMicroUSD  int64
-	Caps             SixTierCaps
-	AccountingDayUTC string
+	Caps             SixTierCaps // Optional stricter caller caps (clamped strictly downward against server DB/Config caps!)
+	ServerOwnerCap   int64       // Authoritative Owner Ceiling from trusted server config (#14)
+	ServerStepCap    int64       // Authoritative Step Max from trusted server config (#14)
+	AccountingDayUTC string      // Ignored by Reserve6TierAuthoritative; always derived from server UTC clock (#14)
+}
+
+func clampPositiveCap(serverCap, callerCap int64) int64 {
+	if serverCap > 0 && callerCap > 0 {
+		if callerCap < serverCap {
+			return callerCap
+		}
+		return serverCap
+	}
+	if serverCap > 0 {
+		return serverCap
+	}
+	return callerCap
 }
 
 // Reserve6Tier enforces `spent + unsettled reserved + req <= cap` across all 6 tiers
 // inside a single serialized SQLite transaction (LeanRein.BudgetLedger.no_overspend).
+// Authoritative caps & UTC accounting day are always derived from server clock, config,
+// and persistent SQLite rows; caller-supplied caps can only tighten limits (#14).
 func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 	if req.ReserveMicroUSD < 0 {
 		return fmt.Errorf("negative reservation %d", req.ReserveMicroUSD)
 	}
-	if req.AccountingDayUTC == "" {
-		req.AccountingDayUTC = time.Now().UTC().Format("2006-01-02")
+	now := time.Now().UTC()
+	if s.NowFunc != nil {
+		now = s.NowFunc().UTC()
 	}
+	dayUTC := now.Format("2006-01-02")
 	runAudit := req.RunID
 	if runAudit == "" {
 		runAudit = "standalone"
 	}
 
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		// Tier 6: Step Max
-		if req.Caps.StepMaxMicroUSD > 0 && req.ReserveMicroUSD > req.Caps.StepMaxMicroUSD {
-			return fmt.Errorf("%w: step (%d > %d)", ErrBudgetExceeded, req.ReserveMicroUSD, req.Caps.StepMaxMicroUSD)
+		// Authoritative Tier 6: Step Max
+		stepCap := clampPositiveCap(req.ServerStepCap, req.Caps.StepMaxMicroUSD)
+		if stepCap > 0 && req.ReserveMicroUSD > stepCap {
+			return fmt.Errorf("%w: step (%d > %d)", ErrBudgetExceeded, req.ReserveMicroUSD, stepCap)
 		}
 
-		// Helper summing settled + active unsettled reservations
 		sumActive := func(where string, args ...any) (int64, error) {
 			var total int64
 			q := `SELECT COALESCE(SUM(CASE WHEN state = 'reserved' THEN reserved_micro_usd
@@ -69,61 +88,98 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			return total, nil
 		}
 
-		// Tier 1: Owner Daily
-		if req.Caps.OwnerDailyMicroUSD > 0 {
-			used, err := sumActive("accounting_day_utc = ?", req.AccountingDayUTC)
+		// Authoritative Tier 1: Owner Daily (clamped against ServerOwnerCap)
+		ownerCap := clampPositiveCap(req.ServerOwnerCap, req.Caps.OwnerDailyMicroUSD)
+		if ownerCap > 0 {
+			used, err := sumActive("accounting_day_utc = ?", dayUTC)
 			if err != nil {
 				return err
 			}
-			if used+req.ReserveMicroUSD > req.Caps.OwnerDailyMicroUSD {
-				return fmt.Errorf("%w: owner_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, req.Caps.OwnerDailyMicroUSD)
+			if used+req.ReserveMicroUSD > ownerCap {
+				return fmt.Errorf("%w: owner_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, ownerCap)
 			}
 		}
 
-		// Tier 2: Project Daily
-		projCap := req.Caps.ProjectDailyMicroUSD
-		if projCap <= 0 && req.ProjectID != "" {
-			_ = tx.QueryRowContext(ctx, "SELECT project_daily_budget_micro_usd FROM projects WHERE id = ?", req.ProjectID).Scan(&projCap)
+		// Authoritative Tier 2: Project Daily (always loaded from `projects` table first!)
+		var dbProjCap int64
+		if req.ProjectID != "" {
+			if err := tx.QueryRowContext(ctx,
+				"SELECT project_daily_budget_micro_usd FROM projects WHERE id = ?", req.ProjectID,
+			).Scan(&dbProjCap); err != nil {
+				return fmt.Errorf("project %q lookup failed: %w", req.ProjectID, err)
+			}
 		}
-		if projCap > 0 && req.ProjectID != "" {
-			used, err := sumActive("project_id = ? AND accounting_day_utc = ?", req.ProjectID, req.AccountingDayUTC)
+		projCap := clampPositiveCap(dbProjCap, req.Caps.ProjectDailyMicroUSD)
+		if projCap >= 0 && req.ProjectID != "" {
+			// Note: when dbProjCap == 0 (e.g. airgapped zero-cloud-budget project), any req > 0 is blocked!
+			if dbProjCap == 0 && req.ReserveMicroUSD > 0 {
+				return fmt.Errorf("%w: project_daily is 0", ErrBudgetExceeded)
+			}
+			if projCap > 0 {
+				used, err := sumActive("project_id = ? AND accounting_day_utc = ?", req.ProjectID, dayUTC)
+				if err != nil {
+					return err
+				}
+				if used+req.ReserveMicroUSD > projCap {
+					return fmt.Errorf("%w: project_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, projCap)
+				}
+			}
+		}
+
+		// Authoritative Tier 3: Automation Per-Fire (loaded from `automations.max_budget_micro_usd` when present)
+		var dbAutoCap sql.NullInt64
+		if req.AutomationID != "" {
+			_ = tx.QueryRowContext(ctx,
+				"SELECT max_budget_micro_usd FROM automations WHERE automation_id = ?", req.AutomationID,
+			).Scan(&dbAutoCap)
+		}
+		autoCap := clampPositiveCap(dbAutoCap.Int64, req.Caps.AutomationPerFireMicroUSD)
+		if req.AutomationID != "" && autoCap > 0 {
+			used, err := sumActive("automation_id = ? AND accounting_day_utc = ?", req.AutomationID, dayUTC)
 			if err != nil {
 				return err
 			}
-			if used+req.ReserveMicroUSD > projCap {
-				return fmt.Errorf("%w: project_daily (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, projCap)
+			if used+req.ReserveMicroUSD > autoCap {
+				return fmt.Errorf("%w: automation_per_fire (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, autoCap)
 			}
 		}
 
-		// Tier 3: Automation Per-Fire
-		if req.AutomationID != "" && req.Caps.AutomationPerFireMicroUSD > 0 {
-			used, err := sumActive("automation_id = ? AND accounting_day_utc = ?", req.AutomationID, req.AccountingDayUTC)
-			if err != nil {
-				return err
-			}
-			if used+req.ReserveMicroUSD > req.Caps.AutomationPerFireMicroUSD {
-				return fmt.Errorf("%w: automation_per_fire (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, req.Caps.AutomationPerFireMicroUSD)
-			}
-		}
-
-		// Tier 4: Collab Chain (also updates collab_chains.reserved_micro_usd trigger/CHECK!)
+		// Authoritative Tier 4: Collab Chain (`collab_chains` CHECK enforces `spent + reserved <= chain_budget_micro_usd`!)
 		if req.ChainID != "" {
+			var chainSpent, chainRes, chainCap int64
+			if err := tx.QueryRowContext(ctx,
+				"SELECT spent_micro_usd, reserved_micro_usd, chain_budget_micro_usd FROM collab_chains WHERE chain_id = ?",
+				req.ChainID,
+			).Scan(&chainSpent, &chainRes, &chainCap); err != nil {
+				return fmt.Errorf("chain %q lookup failed: %w", req.ChainID, err)
+			}
+			effChainCap := clampPositiveCap(chainCap, req.Caps.ChainMaxMicroUSD)
+			if effChainCap >= 0 && chainSpent+chainRes+req.ReserveMicroUSD > effChainCap {
+				return fmt.Errorf("%w: chain_max (%d + %d > %d)", ErrBudgetExceeded, chainSpent+chainRes, req.ReserveMicroUSD, effChainCap)
+			}
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE collab_chains SET reserved_micro_usd = reserved_micro_usd + ?, updated_at = ? WHERE chain_id = ?`,
-				req.ReserveMicroUSD, time.Now().Unix(), req.ChainID,
+				req.ReserveMicroUSD, now.Unix(), req.ChainID,
 			); err != nil {
 				return fmt.Errorf("%w: chain_max (%v)", ErrBudgetExceeded, err)
 			}
 		}
 
-		// Tier 5: Run Max
-		if req.RunID != "" && req.Caps.RunMaxMicroUSD > 0 {
+		// Authoritative Tier 5: Run Max (loaded from `runs.max_budget_micro_usd` when present)
+		var dbRunCap sql.NullInt64
+		if req.RunID != "" {
+			_ = tx.QueryRowContext(ctx,
+				"SELECT max_budget_micro_usd FROM runs WHERE run_id = ?", req.RunID,
+			).Scan(&dbRunCap)
+		}
+		runCap := clampPositiveCap(dbRunCap.Int64, req.Caps.RunMaxMicroUSD)
+		if req.RunID != "" && runCap > 0 {
 			used, err := sumActive("run_id_audit = ?", req.RunID)
 			if err != nil {
 				return err
 			}
-			if used+req.ReserveMicroUSD > req.Caps.RunMaxMicroUSD {
-				return fmt.Errorf("%w: run_max (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, req.Caps.RunMaxMicroUSD)
+			if used+req.ReserveMicroUSD > runCap {
+				return fmt.Errorf("%w: run_max (%d + %d > %d)", ErrBudgetExceeded, used, req.ReserveMicroUSD, runCap)
 			}
 		}
 
@@ -144,13 +200,14 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			   input_units, output_units, reserved_micro_usd, settled_micro_usd, state, latency_ms, created_at
 			 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '0.9.5', ?, ?, 'tokens', 0, 0, ?, 0, 'reserved', 0, ?)`,
 			req.ReservationID, nullRun, nullChain, runAudit, req.ProjectID, req.PrincipalID, nullAuto,
-			req.AccountingDayUTC, req.EndpointID, req.Model, req.ReserveMicroUSD, time.Now().Unix(),
+			dayUTC, req.EndpointID, req.Model, req.ReserveMicroUSD, now.Unix(),
 		)
 		return err
 	})
 }
 
 func (s *Store) SettleReservation(ctx context.Context, reservationID string, actualMicroUSD, inTokens, outTokens, latencyMS int64, refund bool) error {
+	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		var reserved int64
 		var chainID sql.NullString
@@ -180,7 +237,7 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 				        spent_micro_usd    = spent_micro_usd + ?,
 				        updated_at         = ?
 				  WHERE chain_id = ?`,
-				reserved, settled, time.Now().Unix(), chainID.String,
+				reserved, settled, now, chainID.String,
 			); err != nil {
 				return err
 			}
@@ -206,8 +263,6 @@ type PeerDispatchSpec struct {
 	PayloadJSON    string
 }
 
-// PreparePeerDispatch inserts a `peer_dispatch` Outbox record enforced by SQLite
-// 2-axis Egress triggers (`peer_dispatch_egress_guard_ins`) and unanimous member consent.
 func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) (string, error) {
 	sum := sha256.Sum256([]byte(spec.PayloadJSON))
 	packetSHA := hex.EncodeToString(sum[:])
@@ -215,6 +270,7 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 	if runAudit == "" {
 		runAudit = "mcp-broker"
 	}
+	now := s.nowUnix()
 
 	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		var trustZone string
@@ -245,7 +301,7 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 			 ) VALUES (?, ?, ?, ?, ?, ?, 'peer_dispatch', ?, ?, ?, ?, 'core-writer', ?, NULL, 'prepared', ?)`,
 			spec.EffectID, spec.ProjectID, nullRun, runAudit, spec.SessionID, spec.ConnectorID,
 			spec.TargetPeerID, spec.IdempotencyKey, packetSHA, spec.PayloadJSON,
-			time.Now().Unix()+120, time.Now().Unix(),
+			now+120, now,
 		)
 		return err
 	})
@@ -257,8 +313,8 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 	if !ok {
 		status = "failed"
 	}
+	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		// Recheck that effect was not canceled_before_dispatch by an egress downgrade or consent revocation!
 		var curStatus string
 		if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curStatus); err != nil {
 			return err
@@ -268,7 +324,7 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 		}
 		_, err := tx.ExecContext(ctx,
 			"UPDATE external_effects SET status = ?, external_receipt_id = ?, updated_at = ? WHERE effect_id = ?",
-			status, receiptID, time.Now().Unix(), effectID,
+			status, receiptID, now, effectID,
 		)
 		return err
 	})
@@ -283,7 +339,11 @@ type UsageReport struct {
 }
 
 func (s *Store) GetUsageReport(ctx context.Context, projectID string) (UsageReport, error) {
-	day := time.Now().UTC().Format("2006-01-02")
+	now := time.Now().UTC()
+	if s.NowFunc != nil {
+		now = s.NowFunc().UTC()
+	}
+	day := now.Format("2006-01-02")
 	rep := UsageReport{DayUTC: day}
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(CASE WHEN state IN ('settled','settled_uncancelable_unknown') THEN settled_micro_usd ELSE 0 END), 0),

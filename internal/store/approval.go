@@ -2,13 +2,9 @@ package store
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/x509"
 	"database/sql"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"time"
@@ -16,14 +12,29 @@ import (
 	"github.com/tjm8874/LeanRein/internal/principal"
 )
 
+var (
+	ErrApprovalNotPending = errors.New("approval is no longer pending")
+	ErrApprovalExpired    = errors.New("approval idle or hard deadline expired")
+	ErrChallengeConsumed  = errors.New("approval challenge expired, mismatched, or already consumed")
+	ErrWebAuthnUVRequired = errors.New("high-risk approval requires W3C WebAuthn assertion with UV=1 and UP=1")
+	ErrNonCanonicalECDSA  = errors.New("non-canonical or malleable high-S ECDSA signature rejected")
+)
+
 type DeviceRegistration struct {
 	DeviceID          string
 	PrincipalID       string
-	DeviceKind        string // biometric_wearable | smartphone_pwa | desktop_cli | web_browser
+	DeviceKind        string
 	DeviceLabel       string
 	PublicKeyPEM      string
 	BiometricCapable  bool
 	VisualDiffCapable bool
+}
+
+func (s *Store) nowUnix() int64 {
+	if s.NowFunc != nil {
+		return s.NowFunc().Unix()
+	}
+	return time.Now().Unix()
 }
 
 func (s *Store) PairDevice(ctx context.Context, d DeviceRegistration) error {
@@ -37,21 +48,22 @@ func (s *Store) PairDevice(ctx context.Context, d DeviceRegistration) error {
 	if d.VisualDiffCapable {
 		vis = 1
 	}
+	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO paired_devices(
 			   device_id, principal_id, device_kind, device_label, public_key_pem,
-			   biometric_capable, visual_diff_capable, status, paired_at, revoked_at
-			 ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL)`,
+			   biometric_capable, visual_diff_capable, last_sign_count, status, paired_at, revoked_at
+			 ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, NULL)`,
 			d.DeviceID, d.PrincipalID, d.DeviceKind, d.DeviceLabel, d.PublicKeyPEM,
-			bio, vis, time.Now().Unix(),
+			bio, vis, now,
 		)
 		return err
 	})
 }
 
 func (s *Store) RevokeDevice(ctx context.Context, deviceID string) error {
-	now := time.Now().Unix()
+	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			"UPDATE paired_devices SET status = 'revoked', revoked_at = ? WHERE device_id = ?",
@@ -75,11 +87,21 @@ type PendingApprovalReq struct {
 	CanonicalArgsHash string
 	CommandPreview    string
 	RiskScoreBps      int
+	IdleTTLOverride   int64
+}
+
+func SummaryDigestHex(preview string) string {
+	sum := sha256.Sum256([]byte(preview))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Store) CreatePendingApproval(ctx context.Context, r PendingApprovalReq) error {
-	now := time.Now().Unix()
-	idleExp := now + principal.MaxIdleExpirySec(r.RiskScoreBps)
+	now := s.nowUnix()
+	idleTTL := principal.MaxIdleExpirySec(r.RiskScoreBps)
+	if r.IdleTTLOverride > 0 && r.IdleTTLOverride < idleTTL {
+		idleTTL = r.IdleTTLOverride
+	}
+	idleExp := now + idleTTL
 	hardExp := now + 86400
 	if hardExp < idleExp {
 		hardExp = idleExp
@@ -95,18 +117,19 @@ func (s *Store) CreatePendingApproval(ctx context.Context, r PendingApprovalReq)
 	if r.RequiredRole == "" {
 		r.RequiredRole = "owner"
 	}
+	summaryHex := SummaryDigestHex(r.CommandPreview)
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO approvals(
 			   approval_id, project_id, run_id, run_id_audit, event_id, requested_by_principal,
 			   required_role, action_scope, decision_mode, merge_policy_id, connector_id,
 			   tool_name, side_effect_class, taint_source_summary, target_resource,
-			   canonical_args_hash, command_preview, risk_score_bps, idle_expires_at, hard_expires_at,
+			   canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at,
 			   status
-			 ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'interactive', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+			 ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'interactive', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
 			r.ApprovalID, r.ProjectID, nullRun, runAudit, r.RequestedBy,
 			r.RequiredRole, string(r.ActionScope), r.ToolName, string(r.SideEffectClass),
-			r.TaintSource, r.TargetResource, r.CanonicalArgsHash, r.CommandPreview,
+			r.TaintSource, r.TargetResource, r.CanonicalArgsHash, r.CommandPreview, summaryHex,
 			r.RiskScoreBps, idleExp, hardExp,
 		)
 		return err
@@ -115,6 +138,7 @@ func (s *Store) CreatePendingApproval(ctx context.Context, r PendingApprovalReq)
 
 type ChallengePayload struct {
 	ChallengeID       string `json:"challenge_id"`
+	TargetApprovalID  string `json:"target_approval_id"`
 	ProjectID         string `json:"project_id"`
 	DeviceID          string `json:"device_id"`
 	ActionScope       string `json:"action_scope"`
@@ -124,10 +148,9 @@ type ChallengePayload struct {
 	ExpiresAt         int64  `json:"expires_at"`
 }
 
-// SigningMessage returns the exact canonical byte payload signed by a paired WebAuthn / Ed25519 device.
 func (c ChallengePayload) SigningMessage() []byte {
-	msg := fmt.Sprintf("leanrein-approval-v1|%s|%s|%s|%s|%s|%s",
-		c.ChallengeID, c.ProjectID, c.ActionScope, c.TargetResource, c.CanonicalArgsHash, c.SummarySHA256)
+	msg := fmt.Sprintf("leanrein-approval-v2|%s|%s|%s|%s|%s|%s|%s",
+		c.ChallengeID, c.TargetApprovalID, c.ProjectID, c.ActionScope, c.TargetResource, c.CanonicalArgsHash, c.SummarySHA256)
 	return []byte(msg)
 }
 
@@ -136,29 +159,45 @@ func (s *Store) IssueChallenge(ctx context.Context, challengeID, approvalID, dev
 		ttlSec = 180
 	}
 	var cp ChallengePayload
-	now := time.Now().Unix()
+	now := s.nowUnix()
 	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var preview string
+		var idleExp, hardExp int64
+		var status string
 		err := tx.QueryRowContext(ctx,
-			`SELECT project_id, action_scope, target_resource, canonical_args_hash, command_preview
-			   FROM approvals WHERE approval_id = ? AND status = 'pending'`,
+			`SELECT project_id, action_scope, target_resource, canonical_args_hash, summary_sha256, idle_expires_at, hard_expires_at, status
+			   FROM approvals WHERE approval_id = ?`,
 			approvalID,
-		).Scan(&cp.ProjectID, &cp.ActionScope, &cp.TargetResource, &cp.CanonicalArgsHash, &preview)
+		).Scan(&cp.ProjectID, &cp.ActionScope, &cp.TargetResource, &cp.CanonicalArgsHash, &cp.SummarySHA256, &idleExp, &hardExp, &status)
 		if err != nil {
-			return fmt.Errorf("pending approval %s not found: %w", approvalID, err)
+			return fmt.Errorf("approval %s not found: %w", approvalID, err)
 		}
-		sum := sha256.Sum256([]byte(preview))
+		if status != "pending" {
+			return fmt.Errorf("%w: status=%s", ErrApprovalNotPending, status)
+		}
+		if now > idleExp || now > hardExp {
+			return fmt.Errorf("%w: now=%d idle=%d hard=%d", ErrApprovalExpired, now, idleExp, hardExp)
+		}
+		exp := now + ttlSec
+		if idleExp < exp {
+			exp = idleExp
+		}
+		if hardExp < exp {
+			exp = hardExp
+		}
+		if exp <= now {
+			return ErrApprovalExpired
+		}
 		cp.ChallengeID = challengeID
+		cp.TargetApprovalID = approvalID
 		cp.DeviceID = deviceID
-		cp.SummarySHA256 = hex.EncodeToString(sum[:])
-		cp.ExpiresAt = now + ttlSec
+		cp.ExpiresAt = exp
 
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO approval_challenges(
-			   challenge_id, project_id, device_id, action_scope, target_resource,
+			   challenge_id, target_approval_id, project_id, device_id, action_scope, target_resource,
 			   canonical_args_hash, summary_sha256, issued_at, expires_at, consumed_by_approval_id
-			 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-			cp.ChallengeID, cp.ProjectID, cp.DeviceID, cp.ActionScope,
+			 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+			cp.ChallengeID, cp.TargetApprovalID, cp.ProjectID, cp.DeviceID, cp.ActionScope,
 			cp.TargetResource, cp.CanonicalArgsHash, cp.SummarySHA256, now, cp.ExpiresAt,
 		)
 		return err
@@ -166,51 +205,188 @@ func (s *Store) IssueChallenge(ctx context.Context, challengeID, approvalID, dev
 	return cp, err
 }
 
-// ApproveWithSignature cryptographically verifies the device signature over the 1-time
-// challenge and commits the approval inside a single SQLite Tx where `approvals_human_role_guard_upd`
-// enforces role, active device, visual-diff capability, and 1-time challenge consumption.
-func (s *Store) ApproveWithSignature(ctx context.Context, approvalID, decidedBy, deviceID, challengeID, assurance string, signature []byte) error {
-	if len(signature) == 0 {
-		return errors.New("missing cryptographic device signature")
-	}
-	now := time.Now().Unix()
-	proofHash := sha256.Sum256(signature)
-	proofHex := hex.EncodeToString(proofHash[:])
-
+func (s *Store) DecideApprovalRejected(ctx context.Context, approvalID, decidedBy string) error {
+	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var pubPEM, devStatus string
-		err := tx.QueryRowContext(ctx,
-			"SELECT public_key_pem, status FROM paired_devices WHERE device_id = ?",
-			deviceID,
-		).Scan(&pubPEM, &devStatus)
+		var status string
+		var idleExp, hardExp int64
+		if err := tx.QueryRowContext(ctx,
+			"SELECT status, idle_expires_at, hard_expires_at FROM approvals WHERE approval_id = ?", approvalID,
+		).Scan(&status, &idleExp, &hardExp); err != nil {
+			return err
+		}
+		if status != "pending" {
+			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, status)
+		}
+		if now > idleExp || now > hardExp {
+			return ErrApprovalExpired
+		}
+		res, err := tx.ExecContext(ctx,
+			`UPDATE approvals SET status = 'rejected', decided_by_principal = ?, decided_at = ?
+			  WHERE approval_id = ? AND status = 'pending' AND ? <= idle_expires_at AND ? <= hard_expires_at`,
+			decidedBy, now, approvalID, now, now,
+		)
 		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrApprovalNotPending
+		}
+		return nil
+	})
+}
+
+func (s *Store) ApproveWithSessionToken(ctx context.Context, approvalID, authenticatedPrincipal string) error {
+	now := s.nowUnix()
+	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var status string
+		var idleExp, hardExp int64
+		if err := tx.QueryRowContext(ctx,
+			"SELECT status, idle_expires_at, hard_expires_at FROM approvals WHERE approval_id = ?", approvalID,
+		).Scan(&status, &idleExp, &hardExp); err != nil {
+			return err
+		}
+		if status != "pending" {
+			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, status)
+		}
+		if now > idleExp || now > hardExp {
+			return ErrApprovalExpired
+		}
+		res, err := tx.ExecContext(ctx,
+			`UPDATE approvals
+			    SET status = 'approved', auth_assurance = 'session_token',
+			        decided_by_principal = ?, decided_at = ?
+			  WHERE approval_id = ? AND status = 'pending' AND ? <= idle_expires_at AND ? <= hard_expires_at`,
+			authenticatedPrincipal, now, approvalID, now, now,
+		)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrApprovalNotPending
+		}
+		return nil
+	})
+}
+
+func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedBy, deviceID, challengeID string, rawSignature []byte, webauthn *WebAuthnAssertion) (string, error) {
+	if len(rawSignature) == 0 && (webauthn == nil || len(webauthn.Signature) == 0) {
+		return "", errors.New("missing cryptographic signature or WebAuthn assertion")
+	}
+	now := s.nowUnix()
+	var derivedAssurance string
+
+	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var pubPEM, devStatus, devOwner string
+		var bioCap, visCap int
+		var lastSignCount uint32
+		if err := tx.QueryRowContext(ctx,
+			`SELECT principal_id, public_key_pem, status, biometric_capable, visual_diff_capable, last_sign_count
+			   FROM paired_devices WHERE device_id = ?`,
+			deviceID,
+		).Scan(&devOwner, &pubPEM, &devStatus, &bioCap, &visCap, &lastSignCount); err != nil {
 			return fmt.Errorf("device %s lookup failed: %w", deviceID, err)
 		}
 		if devStatus != "active" {
 			return fmt.Errorf("device %s is %s", deviceID, devStatus)
 		}
+		if decidedBy == "" {
+			decidedBy = devOwner
+		} else if decidedBy != devOwner {
+			return fmt.Errorf("device %s belongs to %s, not %s", deviceID, devOwner, decidedBy)
+		}
+
+		var apprStatus, apprScope, apprProj, apprTarget, apprArgs, apprSum string
+		var idleExp, hardExp int64
+		var riskBps int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT project_id, action_scope, target_resource, canonical_args_hash, summary_sha256,
+			        risk_score_bps, idle_expires_at, hard_expires_at, status
+			   FROM approvals WHERE approval_id = ?`,
+			approvalID,
+		).Scan(&apprProj, &apprScope, &apprTarget, &apprArgs, &apprSum, &riskBps, &idleExp, &hardExp, &apprStatus); err != nil {
+			return fmt.Errorf("approval %s lookup failed: %w", approvalID, err)
+		}
+		if apprStatus != "pending" {
+			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, apprStatus)
+		}
+		if now > idleExp || now > hardExp {
+			return ErrApprovalExpired
+		}
 
 		var cp ChallengePayload
+		var consumed sql.NullString
 		cp.ChallengeID = challengeID
 		cp.DeviceID = deviceID
-		err = tx.QueryRowContext(ctx,
-			`SELECT project_id, action_scope, target_resource, canonical_args_hash, summary_sha256, expires_at
+		if err := tx.QueryRowContext(ctx,
+			`SELECT target_approval_id, project_id, action_scope, target_resource, canonical_args_hash, summary_sha256, expires_at, consumed_by_approval_id
 			   FROM approval_challenges WHERE challenge_id = ? AND device_id = ?`,
 			challengeID, deviceID,
-		).Scan(&cp.ProjectID, &cp.ActionScope, &cp.TargetResource, &cp.CanonicalArgsHash, &cp.SummarySHA256, &cp.ExpiresAt)
-		if err != nil {
-			return fmt.Errorf("challenge %s lookup failed: %w", challengeID, err)
+		).Scan(&cp.TargetApprovalID, &cp.ProjectID, &cp.ActionScope, &cp.TargetResource, &cp.CanonicalArgsHash, &cp.SummarySHA256, &cp.ExpiresAt, &consumed); err != nil {
+			return fmt.Errorf("%w: %v", ErrChallengeConsumed, err)
+		}
+		if consumed.Valid || now > cp.ExpiresAt {
+			return ErrChallengeConsumed
+		}
+		if cp.TargetApprovalID != approvalID || cp.ProjectID != apprProj || cp.ActionScope != apprScope ||
+			cp.TargetResource != apprTarget || cp.CanonicalArgsHash != apprArgs || cp.SummarySHA256 != apprSum {
+			return fmt.Errorf("%w: challenge attributes do not match target approval %s", ErrChallengeConsumed, approvalID)
 		}
 
 		pubKey, err := parseDevicePublicKey(pubPEM)
 		if err != nil {
 			return err
 		}
-		if err := verifySignature(pubKey, cp.SigningMessage(), signature); err != nil {
-			return fmt.Errorf("cryptographic signature verification failed: %w", err)
+
+		var proofInput []byte
+		if webauthn != nil {
+			newCount, verifyErr := verifyWebAuthnUVAssertion(pubKey, cp.SigningMessage(), apprScope, apprSum, lastSignCount, webauthn)
+			if verifyErr != nil {
+				return verifyErr
+			}
+			if bioCap != 1 {
+				return fmt.Errorf("%w: paired device %s is not enrolled as biometric_capable", ErrWebAuthnUVRequired, deviceID)
+			}
+			if apprScope == string(principal.ScopeTrustCoreOverride) {
+				if visCap != 1 || webauthn.DisplayedDiffSHA != apprSum {
+					return fmt.Errorf("%w: trust_core_override requires visual_diff_capable=1 and matching displayed_diff_sha256", ErrWebAuthnUVRequired)
+				}
+				derivedAssurance = "hardware_biometric_visual_diff"
+			} else {
+				derivedAssurance = "hardware_biometric"
+			}
+			if newCount > lastSignCount {
+				if _, err := tx.ExecContext(ctx, "UPDATE paired_devices SET last_sign_count = ? WHERE device_id = ?", newCount, deviceID); err != nil {
+					return err
+				}
+			}
+			proofInput = append(append([]byte(cp.ChallengeID+"|"), webauthn.AuthenticatorData...), webauthn.ClientDataJSON...)
+		} else {
+			if err := verifySignature(pubKey, cp.SigningMessage(), rawSignature); err != nil {
+				return fmt.Errorf("cryptographic signature verification failed: %w", err)
+			}
+			if riskBps >= 7500 || apprScope == "scm_merge" || apprScope == "scm_release" || apprScope == "trust_core_override" {
+				return ErrWebAuthnUVRequired
+			}
+			derivedAssurance = "device_key"
+			proofInput = append([]byte(cp.ChallengeID+"|"+pubPEM+"|"), cp.SigningMessage()...)
 		}
 
-		_, err = tx.ExecContext(ctx,
+		proofSum := sha256.Sum256(proofInput)
+		proofHex := hex.EncodeToString(proofSum[:])
+
+		cRes, err := tx.ExecContext(ctx,
+			"UPDATE approval_challenges SET consumed_by_approval_id = ? WHERE challenge_id = ? AND consumed_by_approval_id IS NULL",
+			approvalID, challengeID,
+		)
+		if err != nil {
+			return err
+		}
+		if cn, _ := cRes.RowsAffected(); cn != 1 {
+			return ErrChallengeConsumed
+		}
+
+		uRes, err := tx.ExecContext(ctx,
 			`UPDATE approvals
 			    SET status = 'approved',
 			        approved_via_device_id = ?,
@@ -219,35 +395,16 @@ func (s *Store) ApproveWithSignature(ctx context.Context, approvalID, decidedBy,
 			        auth_assurance = ?,
 			        decided_by_principal = ?,
 			        decided_at = ?
-			  WHERE approval_id = ? AND status = 'pending'`,
-			deviceID, challengeID, proofHex, assurance, decidedBy, now, approvalID,
+			  WHERE approval_id = ? AND status = 'pending' AND ? <= idle_expires_at AND ? <= hard_expires_at`,
+			deviceID, challengeID, proofHex, derivedAssurance, decidedBy, now, approvalID, now, now,
 		)
-		return err
+		if err != nil {
+			return err
+		}
+		if un, _ := uRes.RowsAffected(); un != 1 {
+			return ErrApprovalNotPending
+		}
+		return nil
 	})
-}
-
-func parseDevicePublicKey(pemStr string) (any, error) {
-	block, _ := pem.Decode([]byte(pemStr))
-	if block == nil {
-		return nil, errors.New("PEM decode failed")
-	}
-	return x509.ParsePKIXPublicKey(block.Bytes)
-}
-
-func verifySignature(pub any, msg, sig []byte) error {
-	switch k := pub.(type) {
-	case ed25519.PublicKey:
-		if !ed25519.Verify(k, msg, sig) {
-			return errors.New("ed25519 signature mismatch")
-		}
-		return nil
-	case *ecdsa.PublicKey:
-		digest := sha256.Sum256(msg)
-		if !ecdsa.VerifyASN1(k, digest[:], sig) {
-			return errors.New("ecdsa ASN.1 signature mismatch")
-		}
-		return nil
-	default:
-		return fmt.Errorf("unsupported public key type %T", pub)
-	}
+	return derivedAssurance, err
 }

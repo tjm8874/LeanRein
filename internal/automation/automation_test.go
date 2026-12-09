@@ -84,6 +84,7 @@ func TestGate0SCMGuardMergeQueueAndFiveAssetAutoYank(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	var signSeq uint32
 	approveBiometric := func(apprID string, scope principal.ActionScope, target string) {
 		t.Helper()
 		if err := st.CreatePendingApproval(ctx, store.PendingApprovalReq{
@@ -97,8 +98,12 @@ func TestGate0SCMGuardMergeQueueAndFiveAssetAutoYank(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sig := ed25519.Sign(priv, cp.SigningMessage())
-		if err := st.ApproveWithSignature(ctx, apprID, "human:owner", "dev-bio", cp.ChallengeID, "hardware_biometric", sig); err != nil {
+		signSeq++
+		ad, cd, sp := store.BuildWebAuthnAssertion("localhost", "http://localhost:8420", signSeq, true, true, cp.SigningMessage())
+		sig := ed25519.Sign(priv, sp)
+		if _, err := st.ApproveWithDeviceProof(ctx, apprID, "human:owner", "dev-bio", cp.ChallengeID, nil, &store.WebAuthnAssertion{
+			RPID: "localhost", AuthenticatorData: ad, ClientDataJSON: cd, Signature: sig,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

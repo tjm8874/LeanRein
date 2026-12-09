@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "1.0.0"
+const Version = "1.0.1"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -336,11 +336,17 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 			ProjectID: *proj, WorkspaceRoot: rt.WorkspaceRoot, Cfg: rt.Cfg,
 			Store: rt.Store, Client: rt.Client, Peers: rt.Peers,
 		}
+		tokenPath := filepath.Join(filepath.Dir(rt.DBPath), "api.token")
+		adminTok, err := api.LoadOrCreateAdminTokenFile(tokenPath)
+		if err != nil {
+			return err
+		}
 		srv := &api.Server{
 			ProjectID: *proj, WorkspaceRoot: rt.WorkspaceRoot, Cfg: rt.Cfg,
-			Store: rt.Store, Client: rt.Client, Broker: broker, StartedAt: time.Now(),
+			Store: rt.Store, Client: rt.Client, Broker: broker,
+			Auth: api.NewAuthManager(adminTok), StartedAt: time.Now(),
 		}
-		fmt.Fprintf(os.Stderr, "[LeanRein v%s] Public API v1 listening on http://%s\n", Version, bind)
+		fmt.Fprintf(os.Stderr, "[LeanRein v%s] Public API v1 listening on http://%s (0600 auth token: %s)\n", Version, bind, tokenPath)
 		return http.ListenAndServe(bind, srv.Handler())
 
 	default:

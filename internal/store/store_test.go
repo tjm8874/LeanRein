@@ -124,7 +124,7 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 		t.Fatalf("PairDevice charm: %v", err)
 	}
 
-	// Trust-core override via screenless wearable must fail SQLite trigger!
+	// Trust-core override via screenless wearable must fail even with WebAuthn UV=1!
 	if err := st.CreatePendingApproval(ctx, PendingApprovalReq{
 		ApprovalID: "ap-tc", ProjectID: "proj1", RequestedBy: "human:owner",
 		ActionScope: principal.ScopeTrustCoreOverride, ToolName: "edit",
@@ -137,19 +137,32 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sigCharm := ed25519.Sign(charmPriv, cpCharm.SigningMessage())
-	if err := st.ApproveWithSignature(ctx, "ap-tc", "human:owner", "dev-charm", "ch-charm-tc", "hardware_biometric_visual_diff", sigCharm); err == nil {
+	adC, cdC, spC := BuildWebAuthnAssertion("localhost", "http://localhost:8420", 1, true, true, cpCharm.SigningMessage())
+	sigCharm := ed25519.Sign(charmPriv, spC)
+	if _, err := st.ApproveWithDeviceProof(ctx, "ap-tc", "human:owner", "dev-charm", "ch-charm-tc", nil, &WebAuthnAssertion{
+		RPID: "localhost", AuthenticatorData: adC, ClientDataJSON: cdC, Signature: sigCharm, DisplayedDiffSHA: cpCharm.SummarySHA256,
+	}); err == nil {
 		t.Fatalf("expected trust_core_override on non-visual_diff wearable to be rejected!")
 	}
 
-	// Approving trust_core_override with FaceID phone (visual_diff_capable=1) succeeds!
+	// Plain key possession without WebAuthn UV assertion MUST fail on >=7500 bps (#1)!
 	cpPhone, err := st.IssueChallenge(ctx, "ch-phone-tc", "ap-tc", "dev-phone", 120)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sigPhone := ed25519.Sign(phonePriv, cpPhone.SigningMessage())
-	if err := st.ApproveWithSignature(ctx, "ap-tc", "human:owner", "dev-phone", "ch-phone-tc", "hardware_biometric_visual_diff", sigPhone); err != nil {
-		t.Fatalf("ApproveWithSignature phone failed: %v", err)
+	rawSigPhone := ed25519.Sign(phonePriv, cpPhone.SigningMessage())
+	if _, err := st.ApproveWithDeviceProof(ctx, "ap-tc", "human:owner", "dev-phone", "ch-phone-tc", rawSigPhone, nil); !errors.Is(err, ErrWebAuthnUVRequired) {
+		t.Fatalf("expected plain key signature to fail with ErrWebAuthnUVRequired, got %v", err)
+	}
+
+	// Approving trust_core_override with FaceID phone WebAuthn UV=1 + matching DisplayedDiffSHA succeeds!
+	adP, cdP, spP := BuildWebAuthnAssertion("localhost", "http://localhost:8420", 1, true, true, cpPhone.SigningMessage())
+	waSigPhone := ed25519.Sign(phonePriv, spP)
+	assurance, err := st.ApproveWithDeviceProof(ctx, "ap-tc", "human:owner", "dev-phone", "ch-phone-tc", nil, &WebAuthnAssertion{
+		RPID: "localhost", AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
+	})
+	if err != nil || assurance != "hardware_biometric_visual_diff" {
+		t.Fatalf("ApproveWithDeviceProof phone failed: assurance=%s err=%v", assurance, err)
 	}
 
 	// Replay of consumed challenge ch-phone-tc on a second approval must fail!
@@ -161,7 +174,9 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ApproveWithSignature(ctx, "ap-tc-2", "human:owner", "dev-phone", "ch-phone-tc", "hardware_biometric_visual_diff", sigPhone); err == nil {
+	if _, err := st.ApproveWithDeviceProof(ctx, "ap-tc-2", "human:owner", "dev-phone", "ch-phone-tc", nil, &WebAuthnAssertion{
+		RPID: "localhost", AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
+	}); err == nil {
 		t.Fatalf("expected consumed 1-time challenge replay to fail!")
 	}
 }

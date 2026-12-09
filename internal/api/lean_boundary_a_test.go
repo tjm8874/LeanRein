@@ -21,12 +21,14 @@ import (
 )
 
 type apiTestRig struct {
-	t      *testing.T
-	wsDir  string
-	st     *store.Store
-	cfg    *config.Config
-	ts     *httptest.Server
-	client *http.Client
+	t          *testing.T
+	wsDir      string
+	st         *store.Store
+	cfg        *config.Config
+	srv        *Server
+	adminToken string
+	ts         *httptest.Server
+	client     *http.Client
 }
 
 func newAPITestRig(t *testing.T) *apiTestRig {
@@ -96,12 +98,14 @@ func newAPITestRig(t *testing.T) *apiTestRig {
 		_ = st.Close()
 	})
 	return &apiTestRig{
-		t:      t,
-		wsDir:  wsDir,
-		st:     st,
-		cfg:    cfg,
-		ts:     ts,
-		client: &http.Client{Transport: &http.Transport{Proxy: nil}},
+		t:          t,
+		wsDir:      wsDir,
+		st:         st,
+		cfg:        cfg,
+		srv:        srv,
+		adminToken: srv.EnsureAuth().AdminToken(),
+		ts:         ts,
+		client:     &http.Client{Transport: &http.Transport{Proxy: nil}},
 	}
 }
 
@@ -122,8 +126,15 @@ func (r *apiTestRig) callJSON(method, path string, body any, headers map[string]
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set("Authorization", "Bearer "+r.adminToken)
 	for k, v := range headers {
-		req.Header.Set(k, v)
+		if k == "Host" {
+			req.Host = v
+		} else if v == "" {
+			req.Header.Del(k)
+		} else {
+			req.Header.Set(k, v)
+		}
 	}
 	resp, err := r.client.Do(req)
 	if err != nil {
@@ -409,7 +420,9 @@ func TestAPIBoundary_RouterBudgetAndForkTheorems(t *testing.T) {
 		t.Fatalf("fork_point_in_time_isolated violated: child saw %d events, want 2", len(list))
 	}
 	// Verify SSE replay_sync watermark after K=id1
-	sseResp, err := rig.client.Get(rig.ts.URL + "/api/v1/sessions/sess-child/stream?after_event_id=" + strings.TrimSpace(jsonNumber(id1)))
+	sseReq, _ := http.NewRequest(http.MethodGet, rig.ts.URL+"/api/v1/sessions/sess-child/stream?after_event_id="+strings.TrimSpace(jsonNumber(id1)), nil)
+	sseReq.Header.Set("Authorization", "Bearer "+rig.adminToken)
+	sseResp, err := rig.client.Do(sseReq)
 	if err != nil {
 		t.Fatal(err)
 	}

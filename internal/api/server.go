@@ -1,11 +1,7 @@
-// Package api exposes LeanRein Public API v1 (`/api/v1/*`) over Go stdlib net/http
-// with hardened security headers, same-origin CSRF enforcement, 22-leaf config &
-// Owner Ceiling endpoints, 6-tier budget/quota ledger, WebAuthn device/challenge
-// approvals, point-in-time forked sessions, SSE watermark replay, collab quorum,
-// 5-target release auto-yank, and Streamable HTTP MCP (`POST /api/v1/mcp`).
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -25,6 +21,8 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
+const ReleaseVersion = "1.0.1"
+
 type Server struct {
 	ProjectID     string
 	WorkspaceRoot string
@@ -33,20 +31,29 @@ type Server struct {
 	Client        *capability.Client
 	Broker        *mcp.Broker
 	EgressAudit   *tools.EgressAuditRing
+	Auth          *AuthManager
 	StartedAt     time.Time
 
 	loopMu     sync.Mutex
 	loopStates map[string]run.LoopState
 }
 
+func (s *Server) EnsureAuth() *AuthManager {
+	if s.Auth == nil {
+		s.Auth = NewAuthManager("")
+	}
+	return s.Auth
+}
+
 func (s *Server) Handler() http.Handler {
 	if s.EgressAudit == nil {
 		s.EgressAudit = tools.NewEgressAuditRing(32)
 	}
+	s.EnsureAuth()
 	mux := http.NewServeMux()
 
-	// Core health, status, config & 6-tier budget/quota
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
+	mux.HandleFunc("POST /api/v1/auth/session", s.handleIssueSession)
 	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
 	mux.HandleFunc("GET /api/v1/config", s.handleGetConfig)
 	mux.HandleFunc("POST /api/v1/config/effective", s.handleResolveEffectiveConfig)
@@ -55,16 +62,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/budget/reserve", s.handleBudgetReserve)
 	mux.HandleFunc("POST /api/v1/budget/settle", s.handleBudgetSettle)
 
-	// Zero-Credential Edge Devices, Risk & 1-Time Challenge Approvals (devices_approvals.go)
 	s.registerDeviceAndApprovalRoutes(mux)
-
-	// Sessions, Fork, Shares, Tombstones, FTS5, SSE, Runs, Rewind & HashEdit (sessions_runs.go)
 	s.registerSessionAndRunRoutes(mux)
-
-	// Egress, Connectors, Outbox, Collab Quorum & 5-Asset Releases (collab_release.go)
 	s.registerCollabAndReleaseRoutes(mux)
-
-	// Phase 3 Containment (Sandbox, Egress Suggest, Gate-0 SCM, Merge Queue) & Web PWA (phase3_routes.go)
 	s.registerPhase3ContainmentAndPWARoutes(mux)
 
 	if s.Broker != nil {
@@ -75,14 +75,23 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) securityAndOriginGuard(next http.Handler) http.Handler {
 	allowed := strings.TrimSpace(s.Cfg.Server.AllowedOrigins.Setting)
+	bindAddr := strings.TrimSpace(s.Cfg.Server.BindAddr.Setting)
+	authMgr := s.EnsureAuth()
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Preventative HTTP security headers (Modern Web Guidance Phase 3 companion policies)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
+		// 1. Strict Host allowlist blocks DNS-rebinding attacks even when Host==Origin (#15)
+		if !isAllowedHost(r.Host, bindAddr) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "disallowed Host header (DNS rebinding guard)"})
+			return
+		}
+
+		// 2. Origin & Fetch Metadata CSRF defense
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
 		if origin != "" && allowed == "same-origin" {
 			expectedHTTP := "http://" + r.Host
@@ -96,20 +105,69 @@ func (s *Server) securityAndOriginGuard(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "cross-site state mutation blocked by Fetch Metadata"})
 			return
 		}
+
+		// 3. Mandatory authentication on ALL `/api/v1/*` and `/api/v1/mcp` endpoints (#15)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			principalID, authKind, ok := authMgr.AuthenticateRequest(r)
+			if !ok {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required (Bearer API/session token)"})
+				return
+			}
+			// Browser session-token state mutations MUST supply an allowed Origin header (#15)
+			if authKind == AuthKindSessionToken && r.Method != http.MethodGet && r.Method != http.MethodHead && origin == "" {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "Origin header required for browser session mutations"})
+				return
+			}
+			ctx := context.WithValue(r.Context(), authPrincipalKey{}, principalID)
+			ctx = context.WithValue(ctx, authKindKey{}, authKind)
+			r = r.WithContext(ctx)
+		}
+
 		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleIssueSession(w http.ResponseWriter, r *http.Request) {
+	_, authKind := authenticatedPrincipal(r.Context())
+	if authKind != AuthKindAdminToken {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "admin API token required to mint session tokens"})
+		return
+	}
+	var body struct {
+		PrincipalID string `json:"principal_id"`
+		TTLSec      int64  `json:"ttl_sec"`
+	}
+	_ = decodeJSON(r, &body)
+	if body.PrincipalID == "" {
+		body.PrincipalID = "human:owner"
+	}
+	tok := s.EnsureAuth().IssueSessionToken(body.PrincipalID, body.TTLSec)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"session_token": tok,
+		"principal_id":  body.PrincipalID,
 	})
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	reg, tot, trg, err := s.Store.SchemaCounts(r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": err.Error()})
+	if err != nil || reg != 51 || tot != 61 || trg != 48 {
+		errMsg := "kernel schema integrity drift detected"
+		if err != nil {
+			errMsg = err.Error()
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"status":         "error",
+			"error":          errMsg,
+			"regular_tables": reg,
+			"total_tables":   tot,
+			"triggers":       trg,
+		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"product":        "LeanRein",
-		"version":        "1.0.0",
+		"version":        ReleaseVersion,
 		"schema_version": "0.9.5",
 		"regular_tables": reg,
 		"total_tables":   tot,
@@ -117,14 +175,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	decUp := s.Client != nil && s.Client.ProbeReachable("http://127.0.0.1:8081/v1")
 	wrkUp := s.Client != nil && s.Client.ProbeReachable("http://127.0.0.1:8082/v1")
 	_, errOR := capability.ResolveSecret("keychain:leanrein/openrouter_api_key")
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"product":                    "LeanRein",
-		"version":                    "1.0.0",
+		"version":                    ReleaseVersion,
 		"schema_version":             "0.9.5",
 		"project_id":                 s.ProjectID,
 		"state":                      "ready",
@@ -187,7 +245,6 @@ func (s *Server) handleResolveEffectiveConfig(w http.ResponseWriter, r *http.Req
 	})
 }
 
-// EvaluateQuotaAction mirrors LeanRein.BudgetLedger.evaluateQuotaWindow (8000 / 9500 bps).
 func EvaluateQuotaAction(usedBps int) string {
 	if usedBps >= 9500 {
 		return "checkpoint_and_evacuate"
@@ -274,18 +331,22 @@ func (s *Server) handleBudgetReserve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	authedPrincipal, _ := authenticatedPrincipal(r.Context())
 	if req.ProjectID == "" {
 		req.ProjectID = s.ProjectID
 	}
-	if req.PrincipalID == "" {
-		req.PrincipalID = "human:owner"
-	}
+	req.PrincipalID = authedPrincipal
 	if req.EndpointID == "" {
 		req.EndpointID = "openrouter-grok"
 	}
 	if req.Model == "" {
 		req.Model = "x-ai/grok-4.7"
 	}
+	// Enforce server-authoritative Owner Ceiling & UTC clock (caller caps can only tighten!) (#14)
+	req.ServerOwnerCap = s.Cfg.Security.DailyCloudBudgetMicroUSD.Setting
+	req.ServerStepCap = 1_000_000
+	req.AccountingDayUTC = ""
+
 	if err := s.Store.Reserve6Tier(r.Context(), req); err != nil {
 		code := http.StatusConflict
 		if errors.Is(err, store.ErrBudgetExceeded) {

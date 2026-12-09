@@ -950,6 +950,7 @@ CREATE TABLE paired_devices (
   public_key_pem      TEXT NOT NULL,
   biometric_capable   INTEGER NOT NULL DEFAULT 0 CHECK (biometric_capable IN (0,1)),
   visual_diff_capable INTEGER NOT NULL DEFAULT 0 CHECK (visual_diff_capable IN (0,1)),
+  last_sign_count     INTEGER NOT NULL DEFAULT 0 CHECK (last_sign_count >= 0),
   status              TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
   paired_at           INTEGER NOT NULL,
   revoked_at          INTEGER
@@ -1002,6 +1003,7 @@ BEGIN SELECT RAISE(ABORT, 'owner_playbooks requires an active human owner and re
 -- Astra ① & J2: 操作・対象・読上げ要約に拘束された 1回限りチャレンジ台帳（リプレイ攻撃を単一Tx消費で物理遮断）
 CREATE TABLE approval_challenges (
   challenge_id            TEXT PRIMARY KEY,
+  target_approval_id      TEXT NOT NULL,
   project_id              TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   device_id               TEXT NOT NULL REFERENCES paired_devices(device_id) ON DELETE CASCADE,
   action_scope            TEXT NOT NULL,
@@ -1031,6 +1033,7 @@ CREATE TABLE approvals (
   target_resource        TEXT NOT NULL,
   canonical_args_hash    TEXT NOT NULL,
   command_preview        TEXT NOT NULL,
+  summary_sha256         TEXT NOT NULL,
   risk_score_bps         INTEGER NOT NULL CHECK (risk_score_bps BETWEEN 0 AND 10000),
   idle_expires_at        INTEGER NOT NULL,
   hard_expires_at        INTEGER NOT NULL CHECK (hard_expires_at >= idle_expires_at),
@@ -1038,13 +1041,16 @@ CREATE TABLE approvals (
   approved_via_device_id TEXT REFERENCES paired_devices(device_id),
   challenge_id           TEXT UNIQUE REFERENCES approval_challenges(challenge_id),
   assurance_proof_sha256 TEXT,
-  auth_assurance         TEXT CHECK (auth_assurance IN ('session_token','hardware_biometric','hardware_biometric_visual_diff','delegated_policy')),
+  auth_assurance         TEXT CHECK (auth_assurance IN ('session_token','device_key','hardware_biometric','hardware_biometric_visual_diff','delegated_policy')),
   decided_by_principal   TEXT REFERENCES principals(principal_id),
   decided_at             INTEGER,
   UNIQUE (approval_id, project_id),
+  CHECK (side_effect_class != 'destructive' OR risk_score_bps >= 7500),
+  CHECK (action_scope NOT IN ('scm_merge','scm_release') OR risk_score_bps >= 7500),
+  CHECK (action_scope != 'trust_core_override' OR risk_score_bps >= 9500),
   CHECK (NOT (action_scope = 'trust_core_override' AND merge_policy_id IS NOT NULL)),
   CHECK ((decision_mode = 'interactive' AND merge_policy_id IS NULL) OR (decision_mode = 'delegated_policy' AND merge_policy_id IS NOT NULL)),
-  CHECK (status != 'approved' OR (decided_at IS NOT NULL AND decided_at <= hard_expires_at)),
+  CHECK (status NOT IN ('approved','rejected') OR (decided_at IS NOT NULL AND decided_at <= idle_expires_at AND decided_at <= hard_expires_at)),
   CHECK (decided_by_principal IS NULL OR decided_at IS NOT NULL)
 );
 
@@ -1094,11 +1100,13 @@ BEGIN
         OR NOT EXISTS (
              SELECT 1 FROM approval_challenges ac
               WHERE ac.challenge_id = NEW.challenge_id
+                AND ac.target_approval_id = NEW.approval_id
                 AND ac.project_id = NEW.project_id
                 AND ac.device_id = NEW.approved_via_device_id
                 AND ac.action_scope = NEW.action_scope
                 AND ac.target_resource = NEW.target_resource
                 AND ac.canonical_args_hash = NEW.canonical_args_hash
+                AND ac.summary_sha256 = NEW.summary_sha256
                 AND ac.consumed_by_approval_id IS NULL
                 AND NEW.decided_at <= ac.expires_at
            )
@@ -1129,7 +1137,7 @@ BEGIN
     THEN RAISE(ABORT, 'delegated_policy approval violates scope, approver, expiry, merge_and_release, or external-taint restriction')
   END;
   UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id
-   WHERE NEW.status = 'approved' AND challenge_id = NEW.challenge_id;
+   WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id;
 END;
 
 CREATE TRIGGER approvals_human_role_guard_upd
@@ -1177,11 +1185,13 @@ BEGIN
         OR NOT EXISTS (
              SELECT 1 FROM approval_challenges ac
               WHERE ac.challenge_id = NEW.challenge_id
+                AND ac.target_approval_id = NEW.approval_id
                 AND ac.project_id = NEW.project_id
                 AND ac.device_id = NEW.approved_via_device_id
                 AND ac.action_scope = NEW.action_scope
                 AND ac.target_resource = NEW.target_resource
                 AND ac.canonical_args_hash = NEW.canonical_args_hash
+                AND ac.summary_sha256 = NEW.summary_sha256
                 AND (ac.consumed_by_approval_id IS NULL OR ac.consumed_by_approval_id = NEW.approval_id)
                 AND NEW.decided_at <= ac.expires_at
            )
