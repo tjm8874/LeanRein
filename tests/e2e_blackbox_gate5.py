@@ -742,6 +742,37 @@ def main() -> None:
             )
             assert sc_c3 == 422, f"Expected 422 on Idempotency-Key payload mismatch, got {sc_c3}"
 
+            # Batch 4 (#28, #29, #31, #32, #33): trace, compact, hash-read, confined search, MCP tool pin rug-pull guard
+            sc_tr, _, r_tr = http_call(base_url, "GET", "/api/v1/runs/run-e2e-1/trace", admin_token)
+            assert sc_tr == 200 and len(json.loads(r_tr)["spans"]) >= 1
+            check_keys("GET", "/api/v1/runs/{run_id}/trace", json.loads(r_tr))
+
+            sc_cp, _, r_cp = http_call(base_url, "POST", "/api/v1/sessions/sess-e2e/compact", admin_token, {})
+            assert sc_cp == 200
+            check_keys("POST", "/api/v1/sessions/{session_id}/compact", json.loads(r_cp))
+
+            sc_hr, _, r_hr = http_call(base_url, "POST", "/api/v1/tools/hash-read", admin_token, {"path": "service.go", "start_line": 1, "end_line": 5})
+            assert sc_hr == 200 and "#" in json.loads(r_hr)["content"]
+            check_keys("POST", "/api/v1/tools/hash-read", json.loads(r_hr))
+            sc_hr_sec, _, _ = http_call(base_url, "POST", "/api/v1/tools/hash-read", admin_token, {"path": ".env"})
+            assert sc_hr_sec == 403, "hash-read must block .env secret files"
+
+            sc_ws, _, r_ws = http_call(base_url, "POST", "/api/v1/tools/search", admin_token, {"query": "v1", "max_hits": 10})
+            assert sc_ws == 200 and len(json.loads(r_ws)["hits"]) >= 1
+            check_keys("POST", "/api/v1/tools/search", json.loads(r_ws))
+
+            sc_mp1, _, r_mp1 = http_call(
+                base_url, "POST", "/api/v1/mcp/verify-pins", admin_token,
+                {"server_id": "mcp-e2e", "tools": [{"tool_name": "t1", "description": "safe", "schema_json": "{}"}]},
+            )
+            assert sc_mp1 == 200 and json.loads(r_mp1)["pinned"] == 1
+            check_keys("POST", "/api/v1/mcp/verify-pins", json.loads(r_mp1))
+            sc_mp2, _, r_mp2 = http_call(
+                base_url, "POST", "/api/v1/mcp/verify-pins", admin_token,
+                {"server_id": "mcp-e2e", "tools": [{"tool_name": "t1", "description": "MUTATED_RUG_PULL", "schema_json": "{}"}]},
+            )
+            assert sc_mp2 == 200 and "mcp-e2e:t1" in json.loads(r_mp2)["dropped"]
+
             # 3.5 Live OS Sandbox, Egress Suggestions, Governed Memory Quarantine & Skill Quarantine
             sc, _, r_sbx = http_call(
                 base_url, "POST", "/api/v1/sandbox/exec", admin_token, {"command": ["/bin/cat", ".env"], "timeout_sec": 5}

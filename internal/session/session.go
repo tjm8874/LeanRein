@@ -370,3 +370,83 @@ func AssemblePromptPrefix(p PrefixSlots) ([]SlotMetric, int) {
 	}
 	return metrics, totalTok
 }
+
+// SpillToolOverflowArtifact spills oversized tool output to `artifacts(kind='tool_overflow')`
+// and returns a compact head/tail + artifact_id digest to protect KV-cache prefix budget (#29).
+func SpillToolOverflowArtifact(ctx context.Context, st *store.Store, projectID, runID, toolName, payload string, maxInlineBytes int) (string, string, error) {
+	if maxInlineBytes <= 0 {
+		maxInlineBytes = 4096
+	}
+	if len(payload) <= maxInlineBytes {
+		return payload, "", nil
+	}
+	now := time.Now().Unix()
+	sum := sha256.Sum256([]byte(payload))
+	shaHex := hex.EncodeToString(sum[:])
+	artID := fmt.Sprintf("art-ovf-%s-%d", shaHex[:10], time.Now().UnixNano())
+	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx,
+			`INSERT INTO artifacts(artifact_id, project_id, origin_run_id, kind, filename, mime_type, byte_size, sha256, storage_rel_path, provenance_json, upload_state, created_at)
+			 VALUES (?, ?, ?, 'tool_overflow', ?, 'text/plain', ?, ?, ?, ?, 'ready', ?)`,
+			artID, projectID, runID, toolName+".overflow.txt", len(payload), shaHex, "overflow/"+artID+".txt",
+			fmt.Sprintf(`{"tool":%q,"bytes":%d}`, toolName, len(payload)), now,
+		)
+		return e
+	}); err != nil {
+		return "", "", err
+	}
+	half := maxInlineBytes / 4
+	if half < 64 {
+		half = 64
+	}
+	digest := fmt.Sprintf("%s\n... [spilled %d bytes to artifact %s sha256=%s] ...\n%s",
+		payload[:half], len(payload), artID, shaHex[:12], payload[len(payload)-half:])
+	return digest, artID, nil
+}
+
+type CompactionResult struct {
+	SessionID        string   `json:"session_id"`
+	EventCount       int      `json:"event_count"`
+	ActiveTaintClass string   `json:"active_taint_class"`
+	PendingApprovals []string `json:"pending_approvals"`
+	LatestTreeSHA    string   `json:"latest_tree_sha"`
+	Summary          string   `json:"summary"`
+}
+
+// CompactSessionWithDBFacts generates a deterministic compaction summary re-injecting
+// authoritative SQLite facts (pending approvals, active taint, latest snapshot tree_sha) (#29).
+func CompactSessionWithDBFacts(ctx context.Context, st *store.Store, projectID, sessionID string) (CompactionResult, error) {
+	evs, err := VisibleEvents(ctx, st, sessionID, 0)
+	if err != nil {
+		return CompactionResult{}, err
+	}
+	taint := MaxVisibleSessionTaint(ctx, st, sessionID)
+	pending := []string{}
+	if rows, qErr := st.DB().QueryContext(ctx,
+		`SELECT a.approval_id FROM approvals a JOIN runs r ON a.run_id = r.run_id
+		  WHERE r.session_id = ? AND a.status = 'pending' ORDER BY a.created_at ASC LIMIT 20`, sessionID,
+	); qErr == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var aid string
+			if rows.Scan(&aid) == nil {
+				pending = append(pending, aid)
+			}
+		}
+	}
+	var latestTree string
+	_ = st.DB().QueryRowContext(ctx,
+		`SELECT s.tree_sha FROM step_snapshots s JOIN runs r ON s.run_id = r.run_id
+		  WHERE r.session_id = ? ORDER BY s.created_at DESC LIMIT 1`, sessionID,
+	).Scan(&latestTree)
+	summary := fmt.Sprintf("[COMPACTION] events=%d taint=%s pending_approvals=%d latest_tree_sha=%s",
+		len(evs), taint, len(pending), latestTree)
+	return CompactionResult{
+		SessionID:        sessionID,
+		EventCount:       len(evs),
+		ActiveTaintClass: taint,
+		PendingApprovals: pending,
+		LatestTreeSHA:    latestTree,
+		Summary:          summary,
+	}, nil
+}

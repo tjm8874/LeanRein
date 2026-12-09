@@ -176,3 +176,52 @@ func VerifyStdioMCPBeforeLaunch(ctx context.Context, st *store.Store, serverID, 
 	}
 	return nil
 }
+
+type MCPToolPinInput struct {
+	ToolName        string `json:"tool_name"`
+	Description     string `json:"description"`
+	SchemaJSON      string `json:"schema_json"`
+	SideEffectClass string `json:"side_effect_class,omitempty"`
+}
+
+// VerifyOrPinMCPTools enforces rug-pull resistance via `mcp_tool_pins` (#32).
+// First-seen tools are pinned; any tool whose descriptor SHA-256 mutates is dropped.
+func VerifyOrPinMCPTools(ctx context.Context, st *store.Store, serverID string, tools []MCPToolPinInput) ([]string, int, error) {
+	dropped := []string{}
+	pinned := 0
+	now := time.Now().Unix()
+	err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		for _, tl := range tools {
+			if tl.ToolName == "" {
+				continue
+			}
+			sum := sha256.Sum256([]byte(tl.Description + "\x00" + tl.SchemaJSON))
+			digest := hex.EncodeToString(sum[:])
+			var existing string
+			qErr := tx.QueryRowContext(ctx,
+				"SELECT descriptor_sha256 FROM mcp_tool_pins WHERE server_id = ? AND tool_name = ?",
+				serverID, tl.ToolName,
+			).Scan(&existing)
+			if qErr == nil {
+				if existing != digest {
+					dropped = append(dropped, serverID+":"+tl.ToolName)
+				}
+				continue
+			}
+			cls := tl.SideEffectClass
+			if cls == "" {
+				cls = "write_external"
+			}
+			if _, iErr := tx.ExecContext(ctx,
+				`INSERT INTO mcp_tool_pins(server_id, tool_name, descriptor_sha256, side_effect_class, approved_at)
+				 VALUES (?, ?, ?, ?, ?)`,
+				serverID, tl.ToolName, digest, cls, now,
+			); iErr != nil {
+				return iErr
+			}
+			pinned++
+		}
+		return nil
+	})
+	return dropped, pinned, err
+}

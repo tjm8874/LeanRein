@@ -391,22 +391,7 @@ func (s *Server) handleRunStepTransition(w http.ResponseWriter, r *http.Request)
 	if body.Config != nil {
 		cfg = *body.Config
 	}
-	var takeover int
-	_ = s.Store.DB().QueryRowContext(r.Context(), "SELECT human_takeover FROM runs WHERE run_id = ?", runID).Scan(&takeover)
-
-	s.loopMu.Lock()
-	if s.loopStates == nil {
-		s.loopStates = map[string]run.LoopState{}
-	}
-	st, ok := s.loopStates[runID]
-	if !ok {
-		st = run.LoopState{Stop: run.StopRunning}
-	}
-	st.HumanTakeover = takeover == 1
-	next := run.StepTransition(cfg, st, body.Obs)
-	s.loopStates[runID] = next
-	s.loopMu.Unlock()
-
+	next := s.stepRunPersistent(r.Context(), runID, cfg, body.Obs)
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "state": next})
 }
 

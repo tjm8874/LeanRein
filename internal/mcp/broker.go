@@ -67,40 +67,48 @@ func (b *Broker) NewServer() *sdkmcp.Server {
 		Version: "1.1.0",
 	}, nil)
 
+	objOut := map[string]any{"type": "object"}
+
 	// Toolset A-1: consult_peer
 	sdkmcp.AddTool(srv, &sdkmcp.Tool{
-		Name:        "consult_peer",
-		Description: "Consult another LLM family (auto, local-qwen4, grok, gpt, claude, gemini) under LeanRein SQLite 2-axis Egress triggers, secret-path exclusion, and 6-tier budget controls.",
+		Name:         "consult_peer",
+		Description:  "Consult another LLM family (auto, local-qwen4, grok, gpt, claude, gemini) under LeanRein SQLite 2-axis Egress triggers, secret-path exclusion, and 6-tier budget controls.",
+		OutputSchema: objOut,
 	}, b.handleConsultPeer)
 
 	// Toolset A-2: run_cross_family_review
 	sdkmcp.AddTool(srv, &sdkmcp.Tool{
-		Name:        "run_cross_family_review",
-		Description: "Execute an immutable Cross-Family Blind Review round across >=2 distinct model families in SQLite collab_rounds and evaluate quorum.",
+		Name:         "run_cross_family_review",
+		Description:  "Execute an immutable Cross-Family Blind Review round across >=2 distinct model families in SQLite collab_rounds and evaluate quorum.",
+		OutputSchema: objOut,
 	}, b.handleCrossFamilyReview)
 
 	// Toolset A-3: list_models_and_quota
 	sdkmcp.AddTool(srv, &sdkmcp.Tool{
-		Name:        "list_models_and_quota",
-		Description: "List configured local and cloud LLM peers, live reachability, project 2-axis egress posture, and 6-tier daily budget usage.",
+		Name:         "list_models_and_quota",
+		Description:  "List configured local and cloud LLM peers, live reachability, project 2-axis egress posture, and 6-tier daily budget usage.",
+		OutputSchema: objOut,
 	}, b.handleListModelsAndQuota)
 
 	// Toolset B-1: start_scheduled_task
 	sdkmcp.AddTool(srv, &sdkmcp.Tool{
-		Name:        "start_scheduled_task",
-		Description: "Inbound scheduler trigger with (automation_id, fire_slot_key, params_sha256) idempotency and 409 Conflict guard.",
+		Name:         "start_scheduled_task",
+		Description:  "Inbound scheduler trigger with (automation_id, fire_slot_key, params_sha256) idempotency and 409 Conflict guard.",
+		OutputSchema: objOut,
 	}, b.handleStartScheduledTask)
 
 	// Toolset B-2: get_run_status
 	sdkmcp.AddTool(srv, &sdkmcp.Tool{
-		Name:        "get_run_status",
-		Description: "Query status and taint_class of a LeanRein run_id.",
+		Name:         "get_run_status",
+		Description:  "Query status and taint_class of a LeanRein run_id.",
+		OutputSchema: objOut,
 	}, b.handleGetRunStatus)
 
 	// Toolset B-3: collect_run_result
 	sdkmcp.AddTool(srv, &sdkmcp.Tool{
-		Name:        "collect_run_result",
-		Description: "Collect final status and summary of a scheduled run after re-verifying active non-revoked project membership.",
+		Name:         "collect_run_result",
+		Description:  "Collect final status and summary of a scheduled run after re-verifying active non-revoked project membership.",
+		OutputSchema: objOut,
 	}, b.handleCollectRunResult)
 
 	return srv

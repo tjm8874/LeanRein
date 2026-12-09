@@ -394,3 +394,90 @@ func (r *EgressAuditRing) Recent() []DeniedDomainEvent {
 	copy(out, r.events)
 	return out
 }
+
+// ReadHashRangeConfined reads a bounded line range with `LINE#HASH|text` tags using ReadFileConfined (#31).
+func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int) (string, string, int, error) {
+	raw, err := ReadFileConfined(workspaceRoot, relPath, 512<<10)
+	if err != nil {
+		return "", "", 0, err
+	}
+	sum := sha256.Sum256(raw)
+	lines := strings.Split(string(raw), "\n")
+	if startLine < 1 {
+		startLine = 1
+	}
+	if endLine <= 0 || endLine > len(lines) {
+		endLine = len(lines)
+	}
+	if endLine-startLine+1 > 200 {
+		endLine = startLine + 199
+	}
+	if startLine > len(lines) {
+		return "", hex.EncodeToString(sum[:]), len(lines), nil
+	}
+	var b strings.Builder
+	for i := startLine; i <= endLine; i++ {
+		if i > startLine {
+			b.WriteByte('\n')
+		}
+		fmt.Fprintf(&b, "%d#%s|%s", i, LineHash(lines[i-1]), lines[i-1])
+	}
+	return b.String(), hex.EncodeToString(sum[:]), len(lines), nil
+}
+
+type SearchHit struct {
+	Path    string `json:"path"`
+	Line    int    `json:"line"`
+	Hash    string `json:"hash"`
+	Snippet string `json:"snippet"`
+}
+
+// SearchWorkspaceConfined performs a bounded, symlink-free, secret-safe substring search (#31).
+func SearchWorkspaceConfined(workspaceRoot, query string, maxHits int) ([]SearchHit, error) {
+	if strings.TrimSpace(query) == "" {
+		return []SearchHit{}, nil
+	}
+	if maxHits <= 0 || maxHits > 100 {
+		maxHits = 50
+	}
+	hits := []SearchHit{}
+	_ = filepath.WalkDir(workspaceRoot, func(path string, d os.DirEntry, err error) error {
+		if err != nil || len(hits) >= maxHits {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		rel, rErr := filepath.Rel(workspaceRoot, path)
+		if rErr != nil || rel == "." {
+			return nil
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == ".lake" || principal.IsForbiddenSecretPath(rel) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if principal.IsForbiddenSecretPath(rel) {
+			return nil
+		}
+		raw, fErr := ReadFileConfined(workspaceRoot, rel, 256<<10)
+		if fErr != nil {
+			return nil
+		}
+		for idx, ln := range strings.Split(string(raw), "\n") {
+			if strings.Contains(ln, query) {
+				snip := ln
+				if len(snip) > 160 {
+					snip = snip[:160]
+				}
+				hits = append(hits, SearchHit{Path: filepath.ToSlash(rel), Line: idx + 1, Hash: LineHash(ln), Snippet: snip})
+				if len(hits) >= maxHits {
+					return filepath.SkipAll
+				}
+			}
+		}
+		return nil
+	})
+	return hits, nil
+}

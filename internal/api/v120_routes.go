@@ -2,17 +2,31 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/tjm8874/LeanRein/internal/profile"
+	"github.com/tjm8874/LeanRein/internal/run"
+	"github.com/tjm8874/LeanRein/internal/session"
+	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
 func (s *Server) registerV120Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/runs/{run_id}/cancel", s.handleCancelRun)
+	mux.HandleFunc("GET /api/v1/runs/{run_id}/trace", s.handleGetRunTrace)
+	mux.HandleFunc("POST /api/v1/sessions/{session_id}/compact", s.handleCompactSession)
+	mux.HandleFunc("POST /api/v1/tools/hash-read", s.handleHashRead)
+	mux.HandleFunc("POST /api/v1/tools/search", s.handleWorkspaceSearch)
+	mux.HandleFunc("POST /api/v1/mcp/verify-pins", s.handleVerifyMCPToolPins)
 }
 
 // handleCancelRun cancels an active/waiting run, cancels prepared un-dispatched effects,
@@ -165,5 +179,150 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 			cw.status, cw.buf.String(), principalID, idemKey, r.Method, r.URL.Path,
 		)
 		return err
+	})
+}
+
+// stepRunPersistent loads and saves LoopState in SQLite `runs.loop_state_json` and records a `run_spans` trace (#28, #33).
+func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.LoopConfig, obs run.StepObs) run.LoopState {
+	var takeover int
+	var rawState string
+	st := run.LoopState{Stop: run.StopRunning}
+	if err := s.Store.DB().QueryRowContext(ctx,
+		"SELECT human_takeover, COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID,
+	).Scan(&takeover, &rawState); err == nil && rawState != "" && rawState != "{}" {
+		_ = json.Unmarshal([]byte(rawState), &st)
+	}
+	st.HumanTakeover = takeover == 1
+	next := run.StepTransition(cfg, st, obs)
+	nextJSON, _ := json.Marshal(next)
+	now := time.Now().Unix()
+	runStatus := "running"
+	switch next.Stop {
+	case run.StopWaitingApproval:
+		runStatus = "waiting_approval"
+	case run.StopCompleted:
+		runStatus = "completed"
+	case run.StopBudgetExhausted, run.StopMaxTurns, run.StopMaxToolCalls, run.StopLoopDetected:
+		runStatus = "failed"
+	}
+	_ = s.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		_, _ = tx.ExecContext(ctx,
+			"UPDATE runs SET loop_state_json = ?, status = ?, stop_reason = ?, last_heartbeat_at = ? WHERE run_id = ?",
+			string(nextJSON), runStatus, string(next.Stop), now, runID,
+		)
+		spanID := fmt.Sprintf("sp-%s-%d", runID, time.Now().UnixNano())
+		_, e := tx.ExecContext(ctx,
+			`INSERT INTO run_spans(span_id, run_id, run_id_audit, kind, status, started_at, ended_at)
+			 VALUES (?, ?, ?, 'step', ?, ?, ?)`,
+			spanID, runID, runID, string(next.Stop), now, now,
+		)
+		return e
+	})
+	return next
+}
+
+func (s *Server) handleGetRunTrace(w http.ResponseWriter, r *http.Request) {
+	runID := r.PathValue("run_id")
+	rows, err := s.Store.DB().QueryContext(r.Context(),
+		`SELECT span_id, kind, COALESCE(tool_name,''), tokens_in, tokens_out, micro_usd, status, COALESCE(error_class,''), started_at
+		   FROM run_spans WHERE run_id_audit = ? ORDER BY started_at ASC`, runID,
+	)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	spans := []map[string]any{}
+	for rows.Next() {
+		var id, kind, tool, status, errCls string
+		var tIn, tOut, usd, started int64
+		if rows.Scan(&id, &kind, &tool, &tIn, &tOut, &usd, &status, &errCls, &started) == nil {
+			spans = append(spans, map[string]any{
+				"span_id": id, "kind": kind, "tool_name": tool,
+				"tokens_in": tIn, "tokens_out": tOut, "micro_usd": usd,
+				"status": status, "error_class": errCls, "started_at": started,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "spans": spans})
+}
+
+func (s *Server) handleCompactSession(w http.ResponseWriter, r *http.Request) {
+	sessID := r.PathValue("session_id")
+	res, err := session.CompactSessionWithDBFacts(r.Context(), s.Store, s.ProjectID, sessID)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleHashRead(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path      string `json:"path"`
+		StartLine int    `json:"start_line,omitempty"`
+		EndLine   int    `json:"end_line,omitempty"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	tagged, shaHex, total, err := tools.ReadHashRangeConfined(s.WorkspaceRoot, body.Path, body.StartLine, body.EndLine)
+	if err != nil {
+		code := http.StatusNotFound
+		if errors.Is(err, tools.ErrForbiddenTarget) {
+			code = http.StatusForbidden
+		}
+		writeJSON(w, code, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":        body.Path,
+		"file_sha256": shaHex,
+		"total_lines": total,
+		"content":     tagged,
+	})
+}
+
+func (s *Server) handleWorkspaceSearch(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Query   string `json:"query"`
+		MaxHits int    `json:"max_hits,omitempty"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	hits, err := tools.SearchWorkspaceConfined(s.WorkspaceRoot, body.Query, body.MaxHits)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"query": body.Query, "hits": hits})
+}
+
+func (s *Server) handleVerifyMCPToolPins(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ServerID string                    `json:"server_id"`
+		Tools    []profile.MCPToolPinInput `json:"tools"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	dropped, pinned, err := profile.VerifyOrPinMCPTools(r.Context(), s.Store, body.ServerID, body.Tools)
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	}
+	if len(dropped) > 0 {
+		s.loopMu.Lock()
+		s.toolsDropped = append(s.toolsDropped, dropped...)
+		s.loopMu.Unlock()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"server_id": body.ServerID,
+		"pinned":    pinned,
+		"dropped":   dropped,
 	})
 }

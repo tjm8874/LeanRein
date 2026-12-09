@@ -121,8 +121,20 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 	return st
 }
 
-// DeterminismEnv injects Clock and ID generation for reproducible spec-oracle replay (§8.1).
+// DeterminismEnv injects Clock, ID generation, and cassette replay responses for reproducible spec-oracle replay (§8.1, #33).
 type DeterminismEnv struct {
-	Now   func() time.Time
-	NewID func(prefix string) string
+	Now               func() time.Time
+	NewID             func(prefix string) string
+	ExternalResponses []string
+	cassetteIdx       int
+}
+
+// NextCassetteResponse replays the next recorded external response deterministically (#33).
+func (d *DeterminismEnv) NextCassetteResponse() (string, bool) {
+	if d == nil || d.cassetteIdx >= len(d.ExternalResponses) {
+		return "", false
+	}
+	v := d.ExternalResponses[d.cassetteIdx]
+	d.cassetteIdx++
+	return v, true
 }

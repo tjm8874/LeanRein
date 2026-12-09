@@ -268,6 +268,14 @@ paths:
       x-required-keys: [run_id, state]
       responses:
         "200": { description: Next loop state }
+  /api/v1/sessions/{session_id}/compact:
+    post:
+      operationId: compactSession
+      summary: Deterministically compact session history while re-injecting authoritative SQLite taint, approvals, and snapshot facts
+      x-required-keys: [session_id, event_count, active_taint_class, summary]
+      responses:
+        "200": { description: Session compaction summary }
+        "404": { description: Session not found }
   /api/v1/runs/{run_id}/cancel:
     post:
       operationId: cancelRun
@@ -276,6 +284,13 @@ paths:
       responses:
         "200": { description: Run cancelled }
         "404": { description: Run not found }
+  /api/v1/runs/{run_id}/trace:
+    get:
+      operationId: getRunTrace
+      summary: Retrieve structured run_spans execution trace for a run
+      x-required-keys: [run_id, spans]
+      responses:
+        "200": { description: Execution trace spans }
   /api/v1/runs/{run_id}/snapshots:
     post:
       operationId: recordStepSnapshot
@@ -299,6 +314,29 @@ paths:
         "200": { description: Edit applied }
         "403": { description: Secret or symlink target forbidden }
         "409": { description: Hash mismatch or concurrent edit }
+  /api/v1/tools/hash-read:
+    post:
+      operationId: readHashRange
+      summary: Read a bounded symlink-free secret-safe LINE#HASH file slice inside os.OpenRoot
+      x-required-keys: [path, file_sha256, total_lines, content]
+      responses:
+        "200": { description: Tagged file slice }
+        "403": { description: Secret or symlink target forbidden }
+        "404": { description: File not found }
+  /api/v1/tools/search:
+    post:
+      operationId: searchWorkspaceConfined
+      summary: Perform a bounded symlink-free secret-safe workspace search returning LINE#HASH hits
+      x-required-keys: [query, hits]
+      responses:
+        "200": { description: Search hits }
+  /api/v1/mcp/verify-pins:
+    post:
+      operationId: verifyMCPToolPins
+      summary: Pin or verify MCP tool descriptors in mcp_tool_pins and drop rug-pulled tool mutations
+      x-required-keys: [server_id, pinned, dropped]
+      responses:
+        "200": { description: Tool pin verification result }
   /api/v1/projects/{project_id}/egress:
     put:
       operationId: updateProjectEgress

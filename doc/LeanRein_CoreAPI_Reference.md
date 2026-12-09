@@ -10,7 +10,7 @@
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
 | Product & Release Version | `LeanRein v1.1.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
-| Public HTTP REST / SSE / MCP Operations | **65 operations** across **61 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
+| Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**50 triggers**) | `db/schema.sql` |
@@ -64,15 +64,15 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 
 | Method | Path | Operation ID | Auth Tier | 2xx | Handler Source |
 | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/health` | `getHealth` | `admin` / `session` | `200` | `internal/api/server.go:192` |
-| `POST` | `/api/v1/auth/session` | `issueSessionToken` | `admin_token` | `201` | `internal/api/server.go:171` |
-| `GET` | `/api/v1/status` | `getStatus` | `admin` / `session` | `200` | `internal/api/server.go:216` |
-| `GET` | `/api/v1/config` | `getConfig` | `admin` / `session` | `200` | `internal/api/server.go:245` |
-| `POST` | `/api/v1/config/effective` | `resolveEffectiveConfig` | `admin` / `session` | `200` | `internal/api/server.go:270` |
-| `GET` | `/api/v1/usage` | `getUsage` | `admin` / `session` | `200` | `internal/api/server.go:335` |
-| `POST` | `/api/v1/quota-windows` | `upsertQuotaWindow` | `admin` / `session` | `200` | `internal/api/server.go:301` |
-| `POST` | `/api/v1/budget/reserve` | `reserveBudget` | `admin` / `session` | `200` | `internal/api/server.go:371` |
-| `POST` | `/api/v1/budget/settle` | `settleBudget` | `admin` / `session` | `200` | `internal/api/server.go:404` |
+| `GET` | `/api/v1/health` | `getHealth` | `admin` / `session` | `200` | `internal/api/server.go:193` |
+| `POST` | `/api/v1/auth/session` | `issueSessionToken` | `admin_token` | `201` | `internal/api/server.go:172` |
+| `GET` | `/api/v1/status` | `getStatus` | `admin` / `session` | `200` | `internal/api/server.go:217` |
+| `GET` | `/api/v1/config` | `getConfig` | `admin` / `session` | `200` | `internal/api/server.go:256` |
+| `POST` | `/api/v1/config/effective` | `resolveEffectiveConfig` | `admin` / `session` | `200` | `internal/api/server.go:281` |
+| `GET` | `/api/v1/usage` | `getUsage` | `admin` / `session` | `200` | `internal/api/server.go:346` |
+| `POST` | `/api/v1/quota-windows` | `upsertQuotaWindow` | `admin` / `session` | `200` | `internal/api/server.go:312` |
+| `POST` | `/api/v1/budget/reserve` | `reserveBudget` | `admin` / `session` | `200` | `internal/api/server.go:382` |
+| `POST` | `/api/v1/budget/settle` | `settleBudget` | `admin` / `session` | `200` | `internal/api/server.go:415` |
 | `GET` | `/api/v1/devices` | `listDevices` | `admin` / `session` | `200` | `internal/api/devices.go:36` |
 | `POST` | `/api/v1/devices` | `pairDevice` | `admin` / `session` | `201` | `internal/api/devices.go:67` |
 | `POST` | `/api/v1/devices/enroll` | `issueEnrollmentCode` | `admin_token` | `201` | `internal/api/devices.go:11` |
@@ -87,6 +87,7 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `GET` | `/api/v1/sessions/{session_id}/events` | `getSessionEvents` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:65` |
 | `POST` | `/api/v1/sessions/{session_id}/fork` | `forkSession` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:76` |
 | `GET` | `/api/v1/sessions/{session_id}/stream` | `streamSessionSSE` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:106` |
+| `POST` | `/api/v1/sessions/{session_id}/compact` | `compactSession` | `admin` / `session` | `200` | `internal/api/v120_routes.go:250` |
 | `DELETE` | `/api/v1/events/{event_id}` | `deleteEventTombstone` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:130` |
 | `POST` | `/api/v1/topics/share` | `createTopicShare` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:143` |
 | `GET` | `/api/v1/topics/share/{share_id}` | `getTopicShare` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:173` |
@@ -98,10 +99,14 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/runs/{run_id}/takeover` | `takeoverRun` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:363` |
 | `POST` | `/api/v1/runs/{run_id}/return-control` | `returnRunControl` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:367` |
 | `POST` | `/api/v1/runs/{run_id}/step` | `stepRunTransition` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:380` |
-| `POST` | `/api/v1/runs/{run_id}/cancel` | `cancelRun` | `admin` / `session` | `200` | `internal/api/v120_routes.go:20` |
-| `POST` | `/api/v1/runs/{run_id}/snapshots` | `recordStepSnapshot` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:413` |
-| `POST` | `/api/v1/runs/{run_id}/rewind` | `rewindRunToStep` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:430` |
-| `POST` | `/api/v1/tools/hash-edit` | `applyHashEdit` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:455` |
+| `POST` | `/api/v1/runs/{run_id}/cancel` | `cancelRun` | `admin` / `session` | `200` | `internal/api/v120_routes.go:34` |
+| `GET` | `/api/v1/runs/{run_id}/trace` | `getRunTrace` | `admin` / `session` | `200` | `internal/api/v120_routes.go:224` |
+| `POST` | `/api/v1/runs/{run_id}/snapshots` | `recordStepSnapshot` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:398` |
+| `POST` | `/api/v1/runs/{run_id}/rewind` | `rewindRunToStep` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:415` |
+| `POST` | `/api/v1/tools/hash-edit` | `applyHashEdit` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:440` |
+| `POST` | `/api/v1/tools/hash-read` | `readHashRange` | `admin` / `session` | `200` | `internal/api/v120_routes.go:260` |
+| `POST` | `/api/v1/tools/search` | `searchWorkspaceConfined` | `admin` / `session` | `200` | `internal/api/v120_routes.go:287` |
+| `POST` | `/api/v1/mcp/verify-pins` | `verifyMCPToolPins` | `admin` / `session` | `200` | `internal/api/v120_routes.go:304` |
 | `PUT` | `/api/v1/projects/{project_id}/egress` | `updateProjectEgress` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:24` |
 | `POST` | `/api/v1/peer-connectors` | `createPeerConnector` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:66` |
 | `POST` | `/api/v1/sessions/{session_id}/members` | `addSpaceMember` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:123` |
@@ -128,7 +133,7 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/merge-queue/complete` | `completeMerge` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:226` |
 | `POST` | `/api/v1/memory/write` | `writeGovernedMemory` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:243` |
 | `POST` | `/api/v1/skills/quarantine` | `quarantineSkill` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:270` |
-| `POST` | `/api/v1/mcp` | `mcpStreamableHTTP` | `admin` / `session` | `200` | `internal/api/server.go:112` |
+| `POST` | `/api/v1/mcp` | `mcpStreamableHTTP` | `admin` / `session` | `200` | `internal/api/server.go:113` |
 
 ### 3.1 Health, Authentication, Configuration & 6-Tier Budget Ledger
 
@@ -138,7 +143,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Verify SQLite 51/61 table counts and 48-trigger SHA-256 definition digest
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleHealth` (`internal/api/server.go:192`)
+- **Go Handler**: `handleHealth` (`internal/api/server.go:193`)
 - **HTTP Status Codes**: `200` (Kernel healthy), `401`, `403`, `500` (Schema or trigger drift detected)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `status`, `product`, `version`, `schema_version`, `regular_tables`, `total_tables`, `triggers`, `trigger_digest_sha256`
 
@@ -146,7 +151,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Mint short-lived browser session_token using owner admin API token
 - **Auth**: Owner `admin_token` only (`403` on browser `session_token`)
-- **Go Handler**: `handleIssueSession` (`internal/api/server.go:171`)
+- **Go Handler**: `handleIssueSession` (`internal/api/server.go:172`)
 - **HTTP Status Codes**: `201` (Session token minted), `401`, `403` (Admin token required)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `session_token`, `principal_id`
 
@@ -159,7 +164,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Inspect runtime version, local LLM reachability, and recent egress audit
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleStatus` (`internal/api/server.go:216`)
+- **Go Handler**: `handleStatus` (`internal/api/server.go:217`)
 - **HTTP Status Codes**: `200` (Runtime status), `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `product`, `version`, `schema_version`, `project_id`, `state`, `egress_denied_recent`
 - **Additional / Conditional `2xx` JSON Keys**: `last_heartbeat_at`, `exec_location`, `continues_if_laptop_closed`, `local_decision_8081_ready`, `local_worker_8082_ready`, `openrouter_key_configured`, `tools_dropped`, `instruction_files`, `model_regression_suspected`, `stale_runs_count`
@@ -168,7 +173,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Return 22-leaf Self-Documented JSON configuration and Owner Ceiling
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetConfig` (`internal/api/server.go:245`)
+- **Go Handler**: `handleGetConfig` (`internal/api/server.go:256`)
 - **HTTP Status Codes**: `200` (Configuration payload), `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `leaf_count`, `owner_ceiling`, `config`
 
@@ -176,7 +181,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Project requested security posture onto Owner Ceiling lattice
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleResolveEffectiveConfig` (`internal/api/server.go:270`)
+- **Go Handler**: `handleResolveEffectiveConfig` (`internal/api/server.go:281`)
 - **HTTP Status Codes**: `200` (Projected posture), `400`, `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `ceiling`, `requested`, `effective`
 
@@ -195,7 +200,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Report settled + reserved micro-USD spend, quota windows, and prefix breakdown
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleUsage` (`internal/api/server.go:335`)
+- **Go Handler**: `handleUsage` (`internal/api/server.go:346`)
 - **HTTP Status Codes**: `200` (Usage report), `401`, `403`, `500`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `project_id`, `daily_cap_micro_usd`, `remaining_micro_usd`, `usage_report`
 - **Additional / Conditional `2xx` JSON Keys**: `plan_quota_windows`, `prompt_prefix_breakdown`, `prompt_approx_tokens`
@@ -204,7 +209,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Record subscription quota window utilization and evaluate 80%/95% evacuation
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleUpsertQuotaWindow` (`internal/api/server.go:301`)
+- **Go Handler**: `handleUpsertQuotaWindow` (`internal/api/server.go:312`)
 - **HTTP Status Codes**: `200` (Quota window updated), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `connector_id`, `window_kind`, `used_bps`, `action`
 
@@ -219,7 +224,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Pre-reserve micro-USD across all 6 budget tiers using server-authoritative ceilings
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleBudgetReserve` (`internal/api/server.go:371`)
+- **Go Handler**: `handleBudgetReserve` (`internal/api/server.go:382`)
 - **HTTP Status Codes**: `200` (Budget reserved), `400`, `401`, `402` (Budget ceiling exceeded), `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `reservation_id`, `status`
 
@@ -249,7 +254,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Settle or refund a 6-tier budget reservation
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleBudgetSettle` (`internal/api/server.go:404`)
+- **Go Handler**: `handleBudgetSettle` (`internal/api/server.go:415`)
 - **HTTP Status Codes**: `200` (Reservation settled), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `reservation_id`, `status`
 
@@ -484,6 +489,16 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 - **HTTP Status Codes**: `200` (text/event-stream SSE replay), `401`, `403`, `404`
 - **SSE Wire Format (`text/event-stream`)**: Replays visible events `after_event_id < id <= W` as `id: <event_id>\nevent: session_event\ndata: <EventJSON>\n\n`, followed deterministically by `event: replay_sync\ndata: {"watermark_event_id":<W>}\n\n`.
 
+#### `POST /api/v1/sessions/{session_id}/compact` (`compactSession`)
+
+- **Summary**: Deterministically compact session history while re-injecting authoritative SQLite taint, approvals, and snapshot facts
+- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Go Handler**: `handleCompactSession` (`internal/api/v120_routes.go:250`)
+- **Path Parameters**: `session_id`
+- **HTTP Status Codes**: `200` (Session compaction summary), `401`, `403`, `404` (Session not found)
+- **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `session_id`, `event_count`, `active_taint_class`, `summary`
+- **Additional / Conditional `2xx` JSON Keys**: `pending_approvals`, `latest_tree_sha`
+
 #### `DELETE /api/v1/events/{event_id}` (`deleteEventTombstone`)
 
 - **Summary**: Permanently scrub an event and propagate irreversible tombstones to topic shares
@@ -635,7 +650,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Cancel an active run, cancel prepared effects, and release reserved budget
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCancelRun` (`internal/api/v120_routes.go:20`)
+- **Go Handler**: `handleCancelRun` (`internal/api/v120_routes.go:34`)
 - **Path Parameters**: `run_id`
 - **HTTP Status Codes**: `200` (Run cancelled), `401`, `403`, `404` (Run not found)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `run_id`, `status`, `stop_reason`, `canceled_effects`
@@ -644,11 +659,20 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 | --- | --- | --- | --- |
 | `reason` | `string` | accepted | Go field `Reason` |
 
+#### `GET /api/v1/runs/{run_id}/trace` (`getRunTrace`)
+
+- **Summary**: Retrieve structured run_spans execution trace for a run
+- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Go Handler**: `handleGetRunTrace` (`internal/api/v120_routes.go:224`)
+- **Path Parameters**: `run_id`
+- **HTTP Status Codes**: `200` (Execution trace spans), `401`, `403`, `500`
+- **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `run_id`, `spans`
+
 #### `POST /api/v1/runs/{run_id}/snapshots` (`recordStepSnapshot`)
 
 - **Summary**: Capture deterministic worktree git tree SHA via SafeGitCommand temp index
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleRecordSnapshot` (`internal/api/sessions_runs.go:413`)
+- **Go Handler**: `handleRecordSnapshot` (`internal/api/sessions_runs.go:398`)
 - **Path Parameters**: `run_id`
 - **HTTP Status Codes**: `201` (Snapshot recorded), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `run_id`, `step_no`, `tree_sha`
@@ -661,7 +685,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Restore worktree to exact snapshot tree SHA using ls-tree -z and post-rewind tree verification
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleRewind` (`internal/api/sessions_runs.go:430`)
+- **Go Handler**: `handleRewind` (`internal/api/sessions_runs.go:415`)
 - **Path Parameters**: `run_id`
 - **HTTP Status Codes**: `200` (Worktree restored), `400`, `401`, `403`, `404`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `run_id`, `rewound_step_no`, `restored_tree_sha`
@@ -674,7 +698,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Atomically apply LINE#HASH anchored edits inside os.OpenRoot with CAS conflict detection
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleHashEdit` (`internal/api/sessions_runs.go:455`)
+- **Go Handler**: `handleHashEdit` (`internal/api/sessions_runs.go:440`)
 - **HTTP Status Codes**: `200` (Edit applied), `400`, `401`, `403` (Secret or symlink target forbidden), `409` (Hash mismatch or concurrent edit)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `content`
 - **Additional / Conditional `2xx` JSON Keys**: `path`
@@ -691,6 +715,50 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 | `hunks[].end_hash` | `string` | optional (`omitempty`) | Go field `EndHash` |
 | `hunks[].replacement` | `string` | accepted | Go field `Replacement` |
 | `hunks[].delete_lines` | `bool` | optional (`omitempty`) | Go field `DeleteLines` |
+
+#### `POST /api/v1/tools/hash-read` (`readHashRange`)
+
+- **Summary**: Read a bounded symlink-free secret-safe LINE#HASH file slice inside os.OpenRoot
+- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Go Handler**: `handleHashRead` (`internal/api/v120_routes.go:260`)
+- **HTTP Status Codes**: `200` (Tagged file slice), `400`, `401`, `403` (Secret or symlink target forbidden), `404` (File not found)
+- **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `path`, `file_sha256`, `total_lines`, `content`
+
+| Request JSON Field | Go Type | Presence | Notes |
+| --- | --- | --- | --- |
+| `path` | `string` | accepted | Go field `Path` |
+| `start_line` | `int` | optional (`omitempty`) | Go field `StartLine` |
+| `end_line` | `int` | optional (`omitempty`) | Go field `EndLine` |
+
+#### `POST /api/v1/tools/search` (`searchWorkspaceConfined`)
+
+- **Summary**: Perform a bounded symlink-free secret-safe workspace search returning LINE#HASH hits
+- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Go Handler**: `handleWorkspaceSearch` (`internal/api/v120_routes.go:287`)
+- **HTTP Status Codes**: `200` (Search hits), `400`, `401`, `403`
+- **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `query`, `hits`
+
+| Request JSON Field | Go Type | Presence | Notes |
+| --- | --- | --- | --- |
+| `query` | `string` | accepted | Go field `Query` |
+| `max_hits` | `int` | optional (`omitempty`) | Go field `MaxHits` |
+
+#### `POST /api/v1/mcp/verify-pins` (`verifyMCPToolPins`)
+
+- **Summary**: Pin or verify MCP tool descriptors in mcp_tool_pins and drop rug-pulled tool mutations
+- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Go Handler**: `handleVerifyMCPToolPins` (`internal/api/v120_routes.go:304`)
+- **HTTP Status Codes**: `200` (Tool pin verification result), `400`, `401`, `403`, `409`
+- **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `server_id`, `pinned`, `dropped`
+
+| Request JSON Field | Go Type | Presence | Notes |
+| --- | --- | --- | --- |
+| `server_id` | `string` | accepted | Go field `ServerID` |
+| `tools` | `[]profile.MCPToolPinInput` | accepted | Go field `Tools` |
+| `tools[].tool_name` | `string` | accepted | Go field `ToolName` |
+| `tools[].description` | `string` | accepted | Go field `Description` |
+| `tools[].schema_json` | `string` | accepted | Go field `SchemaJSON` |
+| `tools[].side_effect_class` | `string` | optional (`omitempty`) | Go field `SideEffectClass` |
 
 
 ### 3.4 2-Axis Egress Control, Space Consent & Single-Winner Transactional Outbox
@@ -1090,7 +1158,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Governed MCP Streamable HTTP JSON-RPC 2.0 endpoint (Toolset A & Toolset B)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `Broker.StreamableHTTPHandler` (`internal/api/server.go:112`)
+- **Go Handler**: `Broker.StreamableHTTPHandler` (`internal/api/server.go:113`)
 - **HTTP Status Codes**: `200` (MCP JSON-RPC response), `401`, `403`
 - **Protocol**: MCP Streamable HTTP (`JSON-RPC 2.0`, `Accept: application/json, text/event-stream`). Exposes the exact 6 tools documented in Section 4.
 
@@ -1102,17 +1170,17 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 | Tool Name | Toolset | Handler (`internal/mcp/broker.go`) | Summary |
 | --- | --- | --- | --- |
-| `consult_peer` | Toolset A (Multi-LLM Peer & Blind Review) | `handleConsultPeer` (`L120`) | Consult another LLM family (auto, local-qwen4, grok, gpt, claude, gemini) under LeanRein SQLite 2-axis Egress triggers, secret-path exclusion, and 6-tier budget controls. |
-| `run_cross_family_review` | Toolset A (Multi-LLM Peer & Blind Review) | `handleCrossFamilyReview` (`L173`) | Execute an immutable Cross-Family Blind Review round across >=2 distinct model families in SQLite collab_rounds and evaluate quorum. |
-| `list_models_and_quota` | Toolset A (Multi-LLM Peer & Blind Review) | `handleListModelsAndQuota` (`L194`) | List configured local and cloud LLM peers, live reachability, project 2-axis egress posture, and 6-tier daily budget usage. |
-| `start_scheduled_task` | Toolset B (Inbound Governed Automation) | `handleStartScheduledTask` (`L234`) | Inbound scheduler trigger with (automation_id, fire_slot_key, params_sha256) idempotency and 409 Conflict guard. |
-| `get_run_status` | Toolset B (Inbound Governed Automation) | `handleGetRunStatus` (`L257`) | Query status and taint_class of a LeanRein run_id. |
-| `collect_run_result` | Toolset B (Inbound Governed Automation) | `handleCollectRunResult` (`L271`) | Collect final status and summary of a scheduled run after re-verifying active non-revoked project membership. |
+| `consult_peer` | Toolset A (Multi-LLM Peer & Blind Review) | `handleConsultPeer` (`L128`) | Consult another LLM family (auto, local-qwen4, grok, gpt, claude, gemini) under LeanRein SQLite 2-axis Egress triggers, secret-path exclusion, and 6-tier budget controls. |
+| `run_cross_family_review` | Toolset A (Multi-LLM Peer & Blind Review) | `handleCrossFamilyReview` (`L181`) | Execute an immutable Cross-Family Blind Review round across >=2 distinct model families in SQLite collab_rounds and evaluate quorum. |
+| `list_models_and_quota` | Toolset A (Multi-LLM Peer & Blind Review) | `handleListModelsAndQuota` (`L202`) | List configured local and cloud LLM peers, live reachability, project 2-axis egress posture, and 6-tier daily budget usage. |
+| `start_scheduled_task` | Toolset B (Inbound Governed Automation) | `handleStartScheduledTask` (`L242`) | Inbound scheduler trigger with (automation_id, fire_slot_key, params_sha256) idempotency and 409 Conflict guard. |
+| `get_run_status` | Toolset B (Inbound Governed Automation) | `handleGetRunStatus` (`L265`) | Query status and taint_class of a LeanRein run_id. |
+| `collect_run_result` | Toolset B (Inbound Governed Automation) | `handleCollectRunResult` (`L279`) | Collect final status and summary of a scheduled run after re-verifying active non-revoked project membership. |
 
 ### MCP Tool: `consult_peer`
 
 - **Description**: Consult another LLM family (auto, local-qwen4, grok, gpt, claude, gemini) under LeanRein SQLite 2-axis Egress triggers, secret-path exclusion, and 6-tier budget controls.
-- **Input Go Struct**: `mcp.ConsultPeerArgs` (`internal/mcp/broker.go:120`)
+- **Input Go Struct**: `mcp.ConsultPeerArgs` (`internal/mcp/broker.go:128`)
 - **Result JSON Keys**: `jev_route`, `result`, `peer`, `model`, `model_family`, `trust`, `packet_sha256`, `content`, `input_tokens`, `output_tokens`, `cost_micro_usd`, `latency_ms`
 
 | Input Property | Type | Required | Schema Description |
@@ -1126,7 +1194,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 ### MCP Tool: `run_cross_family_review`
 
 - **Description**: Execute an immutable Cross-Family Blind Review round across >=2 distinct model families in SQLite collab_rounds and evaluate quorum.
-- **Input Go Struct**: `mcp.CrossFamilyReviewArgs` (`internal/mcp/broker.go:173`)
+- **Input Go Struct**: `mcp.CrossFamilyReviewArgs` (`internal/mcp/broker.go:181`)
 - **Result JSON Keys**: `chain_id`, `round_no`, `target_sha256`, `lead_model_family`, `distinct_approving_families`, `quorum_met`, `votes`
 
 | Input Property | Type | Required | Schema Description |
@@ -1138,14 +1206,14 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 ### MCP Tool: `list_models_and_quota`
 
 - **Description**: List configured local and cloud LLM peers, live reachability, project 2-axis egress posture, and 6-tier daily budget usage.
-- **Input Go Struct**: `mcp.EmptyArgs` (`internal/mcp/broker.go:194`)
+- **Input Go Struct**: `mcp.EmptyArgs` (`internal/mcp/broker.go:202`)
 - **Result JSON Keys**: `project_id`, `inference_egress`, `channel_connector_egress`, `local_jev_8081_reachable`, `openrouter_key_configured`, `daily_budget_micro_usd`, `usage`, `peers`
 - **Input Properties**: `{}` (empty object)
 
 ### MCP Tool: `start_scheduled_task`
 
 - **Description**: Inbound scheduler trigger with (automation_id, fire_slot_key, params_sha256) idempotency and 409 Conflict guard.
-- **Input Go Struct**: `mcp.StartScheduledTaskArgs` (`internal/mcp/broker.go:234`)
+- **Input Go Struct**: `mcp.StartScheduledTaskArgs` (`internal/mcp/broker.go:242`)
 - **Result JSON Keys**: `run_id`, `taint_class`, `trust`, `params_sha256`
 
 | Input Property | Type | Required | Schema Description |
@@ -1157,7 +1225,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 ### MCP Tool: `get_run_status`
 
 - **Description**: Query status and taint_class of a LeanRein run_id.
-- **Input Go Struct**: `mcp.RunIDArgs` (`internal/mcp/broker.go:257`)
+- **Input Go Struct**: `mcp.RunIDArgs` (`internal/mcp/broker.go:265`)
 - **Result JSON Keys**: `run_id`, `status`, `taint_class`
 
 | Input Property | Type | Required | Schema Description |
@@ -1168,7 +1236,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 ### MCP Tool: `collect_run_result`
 
 - **Description**: Collect final status and summary of a scheduled run after re-verifying active non-revoked project membership.
-- **Input Go Struct**: `mcp.RunIDArgs` (`internal/mcp/broker.go:271`)
+- **Input Go Struct**: `mcp.RunIDArgs` (`internal/mcp/broker.go:279`)
 - **Result JSON Keys**: `run_id`, `project_id`, `status`, `taint_class`, `stop_reason`, `trust`
 
 | Input Property | Type | Required | Schema Description |

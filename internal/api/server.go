@@ -34,8 +34,9 @@ type Server struct {
 	Auth          *AuthManager
 	StartedAt     time.Time
 
-	loopMu     sync.Mutex
-	loopStates map[string]run.LoopState
+	loopMu       sync.Mutex
+	loopStates   map[string]run.LoopState
+	toolsDropped []string
 
 	proxyMu       sync.Mutex
 	activeProxies map[*tools.EgressProxy]struct{}
@@ -218,9 +219,19 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	wrkUp := s.Client != nil && s.Client.ProbeReachable("http://127.0.0.1:8082/v1")
 	_, errOR := capability.ResolveSecret("keychain:leanrein/openrouter_api_key")
 	staleRuns := 0
+	canaryRegressed := false
 	if s.Store != nil {
 		staleRuns = s.Store.CountStaleRuns(r.Context(), 300)
+		var c int
+		_ = s.Store.DB().QueryRowContext(r.Context(),
+			"SELECT COUNT(*) FROM run_spans WHERE kind = 'route_decision' AND error_class = 'canary_regression'",
+		).Scan(&c)
+		canaryRegressed = c > 0
 	}
+	s.loopMu.Lock()
+	dropped := make([]string, len(s.toolsDropped))
+	copy(dropped, s.toolsDropped)
+	s.loopMu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"product":                    "LeanRein",
@@ -234,10 +245,10 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"local_decision_8081_ready":  decUp,
 		"local_worker_8082_ready":    wrkUp,
 		"openrouter_key_configured":  errOR == nil,
-		"tools_dropped":              []string{},
+		"tools_dropped":              dropped,
 		"egress_denied_recent":       s.EgressAudit.Recent(),
 		"instruction_files":          session.InspectInstructionFiles(s.WorkspaceRoot),
-		"model_regression_suspected": false,
+		"model_regression_suspected": canaryRegressed,
 		"stale_runs_count":           staleRuns,
 	})
 }

@@ -203,4 +203,20 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	if stState != "settled_uncancelable_unknown" || settled != 5000 {
 		t.Fatalf("#36 failed: expected settled_uncancelable_unknown/5000, got %s/%d", stState, settled)
 	}
+
+	// 9. Batch 4 (#28, #29, #31, #32, #33): cassette replay, MCP rug-pull -> status.tools_dropped, trace spans
+	env := &run.DeterminismEnv{ExternalResponses: []string{"resp-1", "resp-2"}}
+	if r1, ok1 := env.NextCassetteResponse(); !ok1 || r1 != "resp-1" {
+		t.Fatalf("#33 cassette replay failed: %q %v", r1, ok1)
+	}
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/mcp/verify-pins", map[string]any{
+		"server_id": "s1", "tools": []map[string]any{{"tool_name": "a", "description": "d1", "schema_json": "{}"}},
+	}, nil)
+	_, mpDrop, _ := rig.callJSON(http.MethodPost, "/api/v1/mcp/verify-pins", map[string]any{
+		"server_id": "s1", "tools": []map[string]any{{"tool_name": "a", "description": "RUGPULL", "schema_json": "{}"}},
+	}, nil)
+	_, stBody, _ := rig.callJSON(http.MethodGet, "/api/v1/status", nil, nil)
+	if len(mpDrop["dropped"].([]any)) != 1 || len(stBody["tools_dropped"].([]any)) != 1 {
+		t.Fatalf("#32 rug-pull drop failed: drop=%+v status=%+v", mpDrop, stBody["tools_dropped"])
+	}
 }
