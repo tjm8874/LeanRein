@@ -127,6 +127,6 @@ bash scripts/check_all_gates.sh && bash scripts/check_go_gates.sh
 
 To keep `README.md` and `README.ja.md` clear, honest, and bloat-free as implementation progresses, Gate 2 in `scripts/check_all_gates.sh` enforces these rules on every change:
 
-1. **Plain-Language Front Door (`<= 220` Lines)**: Keep the README understandable in 3 minutes. Never paste raw SQL schema/trigger blocks, full JSON dumps, or exhaustive table column lists here — link to [ARCHITECTURE.en.md](./ARCHITECTURE.en.md), [db/schema.sql](./db/schema.sql), and [config/default.leanrein.json](./config/default.leanrein.json) instead.
+1. **Plain-Language Front Door (`<= 220` Lines)**: Keep the README understandable in 3 minutes. Never paste raw SQL schema/trigger blocks, full JSON dumps, or exhaustive table column lists here — link to [ARCHITECTURE.en.md](./ARCHITECTURE.en.md), [doc/LeanRein_CoreAPI_Reference.md](./doc/LeanRein_CoreAPI_Reference.md), [db/schema.sql](./db/schema.sql), and [config/default.leanrein.json](./config/default.leanrein.json) instead.
 2. **Fixed 6-Section Structure**: Preserve the six top-level sections: ① Why build a new harness, ② Core responsibilities & non-goals, ③ Core vs. UI separation, ④ Hard LOC/dependency/binary budgets, ⑤ Honest current version & phase status (completed vs. upcoming), and ⑥ This maintenance policy.
 3. **Strict EN / JA Top-Page Synchronization**: [README.md](./README.md) and [README.ja.md](./README.ja.md) must always match in section count, cross-links, and current version tag (`v0.9.5`). Updating only one language fails CI.

@@ -14,6 +14,8 @@ assert manifest["product"] == "LeanRein"
 assert manifest["schema_version"] == "0.9.5"
 assert (root / "ci/trust_core.paths").is_file()
 assert (root / "api/openapi.v1.yaml").is_file()
+assert (root / "doc/LeanRein_CoreAPI_Reference.md").is_file()
+assert (root / "scripts/gen_core_api_reference.py").is_file()
 assert (root / "db/schema.sql").is_file()
 assert (root / "spec/LeanRein.lean").is_file()
 
@@ -110,6 +112,7 @@ for rname, rtxt, peer in [("README.md", en_readme, "README.ja.md"), ("README.ja.
     assert "LeanRein" in rtxt and "v0.9.5" in rtxt, f"{rname} must state LeanRein and current version v0.9.5"
     assert peer in rtxt, f"{rname} must cross-link to {peer}"
     assert "ARCHITECTURE.md" in rtxt and "ARCHITECTURE.en.md" in rtxt, f"{rname} must link to ARCHITECTURE specs"
+    assert "doc/LeanRein_CoreAPI_Reference.md" in rtxt, f"{rname} must link to doc/LeanRein_CoreAPI_Reference.md"
     assert "CREATE TRIGGER" not in rtxt and "CREATE TABLE" not in rtxt, f"{rname} must not contain raw SQL DDL"
     rsec = re.findall(r"^## (\d+)\.\s+", rtxt, flags=re.M)
     assert rsec == expected_readme_sec, f"{rname} must preserve the 6 mandatory README sections, got {rsec}"

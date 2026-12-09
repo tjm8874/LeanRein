@@ -414,7 +414,7 @@ paths:
     post:
       operationId: recordReleaseRecheck
       summary: Record post-release asset recheck (mismatch automatically yanks release)
-      x-required-keys: [recheck_id, release_stage]
+      x-required-keys: [release_id, release_stage, post_release_smoke_status]
       responses:
         "201": { description: Recheck recorded }
   /api/v1/releases/{release_id}:

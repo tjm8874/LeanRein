@@ -127,6 +127,6 @@ bash scripts/check_all_gates.sh && bash scripts/check_go_gates.sh
 
 `README.md` / `README.ja.md` が設計の進行とともに陳腐化・肥大化しないよう、以下の記載ルールを定め、`scripts/check_all_gates.sh`（Gate 2）で自動検査します。
 
-1. **専門用語を抑えた「3 分で分かる玄関口」に徹する**：内部テーブルの全列名、生 SQL のテーブル／トリガ定義全文、生 JSON 全文は README に書かず、[ARCHITECTURE.md](./ARCHITECTURE.md)・[db/schema.sql](./db/schema.sql)・[config/default.leanrein.json](./config/default.leanrein.json) へ委譲します（README は **220 行以内** を維持）。
+1. **専門用語を抑えた「3 分で分かる玄関口」に徹する**：内部テーブルの全列名、生 SQL のテーブル／トリガ定義全文、生 JSON 全文は README に書かず、[ARCHITECTURE.md](./ARCHITECTURE.md)・[doc/LeanRein_CoreAPI_Reference.md](./doc/LeanRein_CoreAPI_Reference.md)・[db/schema.sql](./db/schema.sql)・[config/default.leanrein.json](./config/default.leanrein.json) へ委譲します（README は **220 行以内** を維持）。
 2. **必須 6 章の固定**：① なぜ作るのか（課題と解決）、② コアの責務と非責務、③ コアと UI の分離、④ 行数・依存・サイズの数値上限、⑤ 最新バージョンと実装状況の正直な区分（完了 vs 未実装）、⑥ 本記載ルール、の 6 章構成を保ちます。
 3. **日英トップページの完全同期**：英語版 [README.md](./README.md) と日本語版 [README.ja.md](./README.ja.md) は同じ章番号・同じ最新バージョン表記（`v0.9.5`）を保ち、どちらか片方だけの更新は CI ゲートで拒否します。

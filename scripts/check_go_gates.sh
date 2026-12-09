@@ -112,6 +112,9 @@ for js in web_dir.rglob("*.js"):
 print(f"[Go Gate 2D] OK: {len(web_files)} PWA files, {loc} LOC (<=3000), {total_bytes/1024:.2f} KiB (<=200 KiB), 0 dangerous DOM XSS sinks.")
 PY
 
+echo "=== [Go Gate 2E] Source-Generated Core API Reference & Go-AST <-> OpenAPI <-> PWA Zero-Drift Check ==="
+python3 "$ROOT_DIR/scripts/gen_core_api_reference.py" --check
+
 echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, 23-Theorem API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
 CGO_ENABLED=0 go test -v ./...
 
