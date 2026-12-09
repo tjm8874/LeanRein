@@ -13,6 +13,7 @@ manifest = json.loads((root / "ci/gates_manifest.json").read_text(encoding="utf-
 assert manifest["product"] == "LeanRein"
 assert manifest["schema_version"] == "0.9.5"
 assert (root / "ci/trust_core.paths").is_file()
+assert (root / "api/openapi.v1.yaml").is_file()
 assert (root / "db/schema.sql").is_file()
 assert (root / "spec/LeanRein.lean").is_file()
 

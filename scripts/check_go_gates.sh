@@ -112,7 +112,10 @@ for js in web_dir.rglob("*.js"):
 print(f"[Go Gate 2D] OK: {len(web_files)} PWA files, {loc} LOC (<=3000), {total_bytes/1024:.2f} KiB (<=200 KiB), 0 dangerous DOM XSS sinks.")
 PY
 
-echo "=== [Go Gates 3-5] Pure-Go Unit, Seatbelt Sandbox, 23-Theorem API Boundary, Gate 4 ABBA & Gate 5 Red-Team ==="
+echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, 23-Theorem API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
 CGO_ENABLED=0 go test -v ./...
+
+echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 64-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
+python3 "$ROOT_DIR/tests/e2e_blackbox_gate5.py" "$HOST_BIN"
 
 echo "=== ALL LEANREIN PHASE 1-3 GO GATES (GATES 0-5) PASSED ==="

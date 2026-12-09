@@ -1,0 +1,478 @@
+openapi: "3.1.0"
+info:
+  title: "LeanRein Sovereign Multi-LLM Control Plane API"
+  version: "1.1.0"
+  description: "Frozen /api/v1/* REST, SSE, and Streamable HTTP MCP contract enforced by 23 Lean 4 theorems and 48 SQLite triggers."
+servers:
+  - url: "http://127.0.0.1:8420"
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "0600 startup admin API token or short-lived browser session_token."
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Verify SQLite 51/61 table counts and 48-trigger SHA-256 definition digest
+      x-required-keys: [status, product, version, schema_version, regular_tables, total_tables, triggers, trigger_digest_sha256]
+      responses:
+        "200": { description: Kernel healthy }
+        "500": { description: Schema or trigger drift detected }
+  /api/v1/auth/session:
+    post:
+      operationId: issueSessionToken
+      summary: Mint short-lived browser session_token using owner admin API token
+      x-required-keys: [session_token, principal_id]
+      responses:
+        "201": { description: Session token minted }
+        "403": { description: Admin token required }
+  /api/v1/status:
+    get:
+      operationId: getStatus
+      summary: Inspect runtime version, local LLM reachability, and recent egress audit
+      x-required-keys: [product, version, schema_version, project_id, state, egress_denied_recent]
+      responses:
+        "200": { description: Runtime status }
+  /api/v1/config:
+    get:
+      operationId: getConfig
+      summary: Return 22-leaf Self-Documented JSON configuration and Owner Ceiling
+      x-required-keys: [leaf_count, owner_ceiling, config]
+      responses:
+        "200": { description: Configuration payload }
+  /api/v1/config/effective:
+    post:
+      operationId: resolveEffectiveConfig
+      summary: Project requested security posture onto Owner Ceiling lattice
+      x-required-keys: [ceiling, requested, effective]
+      responses:
+        "200": { description: Projected posture }
+  /api/v1/usage:
+    get:
+      operationId: getUsage
+      summary: Report settled + reserved micro-USD spend, quota windows, and prefix breakdown
+      x-required-keys: [project_id, daily_cap_micro_usd, remaining_micro_usd, usage_report]
+      responses:
+        "200": { description: Usage report }
+  /api/v1/quota-windows:
+    post:
+      operationId: upsertQuotaWindow
+      summary: Record subscription quota window utilization and evaluate 80%/95% evacuation
+      x-required-keys: [connector_id, window_kind, used_bps, action]
+      responses:
+        "200": { description: Quota window updated }
+  /api/v1/budget/reserve:
+    post:
+      operationId: reserveBudget
+      summary: Pre-reserve micro-USD across all 6 budget tiers using server-authoritative ceilings
+      x-required-keys: [reservation_id, status]
+      responses:
+        "200": { description: Budget reserved }
+        "402": { description: Budget ceiling exceeded }
+  /api/v1/budget/settle:
+    post:
+      operationId: settleBudget
+      summary: Settle or refund a 6-tier budget reservation
+      x-required-keys: [reservation_id, status]
+      responses:
+        "200": { description: Reservation settled }
+  /api/v1/mcp:
+    post:
+      operationId: mcpStreamableHTTP
+      summary: Governed MCP Streamable HTTP JSON-RPC 2.0 endpoint (Toolset A & Toolset B)
+      x-required-keys: []
+      responses:
+        "200": { description: MCP JSON-RPC response }
+  /api/v1/devices:
+    get:
+      operationId: listDevices
+      summary: List paired WebAuthn/Ed25519/P-256 signing devices
+      x-required-keys: [devices]
+      responses:
+        "200": { description: Device list }
+    post:
+      operationId: pairDevice
+      summary: Pair a new signing device via 1-time CLI enrollment_code or admin token
+      x-required-keys: [device_id, status]
+      responses:
+        "201": { description: Device paired }
+        "403": { description: Missing or invalid enrollment code }
+  /api/v1/devices/enroll:
+    post:
+      operationId: issueEnrollmentCode
+      summary: Mint a 1-time CLI device enrollment code (admin token only)
+      x-required-keys: [enrollment_code, principal_id, biometric_capable, visual_diff_capable]
+      responses:
+        "201": { description: Enrollment code minted }
+        "403": { description: Admin token required }
+  /api/v1/devices/{device_id}:
+    delete:
+      operationId: revokeDevice
+      summary: Revoke a paired signing device immediately
+      x-required-keys: [device_id, status]
+      responses:
+        "200": { description: Device revoked }
+  /api/v1/risk/evaluate:
+    post:
+      operationId: evaluateRisk
+      summary: Compute deterministic risk_score_bps from closed Lean-verified enum inputs
+      x-required-keys: [risk_score_bps, auto_allow, requires_biometric, idle_expiry_sec]
+      responses:
+        "200": { description: Evaluated risk score }
+        "400": { description: Invalid closed enum input }
+  /api/v1/approvals:
+    get:
+      operationId: listApprovals
+      summary: List pending and decided approvals for the project
+      x-required-keys: [approvals]
+      responses:
+        "200": { description: Approvals list }
+    post:
+      operationId: createApproval
+      summary: Create a pending approval with server-authoritative taint/worktree risk floor
+      x-required-keys: [approval_id, risk_score_bps, summary_sha256, status]
+      responses:
+        "201": { description: Pending approval created }
+  /api/v1/approvals/{approval_id}/challenge:
+    post:
+      operationId: issueApprovalChallenge
+      summary: Issue a 1-time signing challenge bound to target_approval_id and summary_sha256
+      x-required-keys: [challenge, signing_message]
+      responses:
+        "201": { description: Challenge issued }
+  /api/v1/approvals/{approval_id}:
+    post:
+      operationId: decideApproval
+      summary: Approve or reject a pending approval with low-S key proof or WebAuthn UV=1 assertion
+      x-required-keys: [approval_id, status]
+      responses:
+        "200": { description: Decision committed }
+        "409": { description: Concurrent decision, expired idle window, or assurance violation }
+  /api/v1/approvals/delegated:
+    post:
+      operationId: delegatedApproval
+      summary: Evaluate persistent owner_playbooks or pre-approved merge_policies
+      x-required-keys: [allowed]
+      responses:
+        "200": { description: Playbook allowed }
+        "201": { description: Delegated approval created }
+        "409": { description: Blocked by external taint or scope }
+  /api/v1/sessions/{session_id}/events:
+    post:
+      operationId: appendSessionEvent
+      summary: Append an event to a session and index into Japanese trigram FTS5
+      x-required-keys: [event_id, session_id]
+      responses:
+        "201": { description: Event appended }
+    get:
+      operationId: getSessionEvents
+      summary: List visible events respecting point-in-time fork ceiling
+      x-required-keys: [session_id, events]
+      responses:
+        "200": { description: Visible events }
+  /api/v1/sessions/{session_id}/fork:
+    post:
+      operationId: forkSession
+      summary: Create a point-in-time isolated child session at forked_at_event_id
+      x-required-keys: [parent_session_id, child_session_id, forked_at_event_id]
+      responses:
+        "201": { description: Session forked }
+  /api/v1/sessions/{session_id}/stream:
+    get:
+      operationId: streamSessionSSE
+      summary: Replay session events after watermark K and emit replay_sync SSE watermark
+      x-required-keys: []
+      responses:
+        "200": { description: text/event-stream SSE replay }
+  /api/v1/events/{event_id}:
+    delete:
+      operationId: deleteEventTombstone
+      summary: Permanently scrub an event and propagate irreversible tombstones to topic shares
+      x-required-keys: [deleted_event_id, tombstone_scrubbed]
+      responses:
+        "200": { description: Tombstone applied }
+  /api/v1/topics/share:
+    post:
+      operationId: createTopicShare
+      summary: Create a project-confined frozen topic excerpt share
+      x-required-keys: [share_id, frozen_max_event_id]
+      responses:
+        "201": { description: Frozen share created }
+  /api/v1/topics/share/{share_id}:
+    get:
+      operationId: getTopicShare
+      summary: Retrieve items in a frozen topic share
+      x-required-keys: [share_id, items]
+      responses:
+        "200": { description: Topic share items }
+  /api/v1/topics/share-items/{item_id}:
+    patch:
+      operationId: mutateShareItem
+      summary: Attempt mutation on a share item (irreversible tombstone trigger guard)
+      x-required-keys: [item_id]
+      responses:
+        "200": { description: Share item updated }
+        "409": { description: Blocked by irreversible tombstone trigger }
+  /api/v1/search:
+    get:
+      operationId: searchTrigram
+      summary: Full-text Japanese/English trigram search across project events
+      x-required-keys: [query, results]
+      responses:
+        "200": { description: Search results }
+  /api/v1/sessions/{session_id}/runs:
+    post:
+      operationId: createRun
+      summary: Create an idempotent agent run or perform dry-run micro-USD cost estimation
+      x-required-keys: [run_id]
+      responses:
+        "200": { description: Dry cost estimate }
+        "202": { description: Run accepted }
+  /api/v1/runs/{run_id}:
+    get:
+      operationId: getRun
+      summary: Retrieve run status, taint_class, and human_takeover state
+      x-required-keys: [run_id, status, taint_class, human_takeover]
+      responses:
+        "200": { description: Run metadata }
+  /api/v1/runs/{run_id}/taint:
+    post:
+      operationId: escalateRunTaint
+      summary: Escalate run taint_class monotonically (none <= repo_pinned <= external)
+      x-required-keys: [run_id, taint_class]
+      responses:
+        "200": { description: Taint updated }
+        "409": { description: Monotonic downgrade blocked }
+  /api/v1/runs/{run_id}/takeover:
+    post:
+      operationId: takeoverRun
+      summary: Pause autonomous step execution under human takeover
+      x-required-keys: [run_id, human_takeover]
+      responses:
+        "200": { description: Human takeover active }
+  /api/v1/runs/{run_id}/return-control:
+    post:
+      operationId: returnRunControl
+      summary: Return run execution control from human takeover
+      x-required-keys: [run_id, human_takeover]
+      responses:
+        "200": { description: Control returned }
+  /api/v1/runs/{run_id}/step:
+    post:
+      operationId: stepRunTransition
+      summary: Advance Lean-verified terminating agent loop state machine
+      x-required-keys: [run_id, state]
+      responses:
+        "200": { description: Next loop state }
+  /api/v1/runs/{run_id}/snapshots:
+    post:
+      operationId: recordStepSnapshot
+      summary: Capture deterministic worktree git tree SHA via SafeGitCommand temp index
+      x-required-keys: [run_id, step_no, tree_sha]
+      responses:
+        "201": { description: Snapshot recorded }
+  /api/v1/runs/{run_id}/rewind:
+    post:
+      operationId: rewindRunToStep
+      summary: Restore worktree to exact snapshot tree SHA using ls-tree -z and post-rewind tree verification
+      x-required-keys: [run_id, rewound_step_no, restored_tree_sha]
+      responses:
+        "200": { description: Worktree restored }
+  /api/v1/tools/hash-edit:
+    post:
+      operationId: applyHashEdit
+      summary: Atomically apply LINE#HASH anchored edits inside os.OpenRoot with CAS conflict detection
+      x-required-keys: [content]
+      responses:
+        "200": { description: Edit applied }
+        "403": { description: Secret or symlink target forbidden }
+        "409": { description: Hash mismatch or concurrent edit }
+  /api/v1/projects/{project_id}/egress:
+    put:
+      operationId: updateProjectEgress
+      summary: Update 2-axis egress posture, evict/cancel cloud dispatches, and revoke active CONNECT tunnels
+      x-required-keys: [project_id, inference_egress, channel_connector_egress, revoked_active_tunnels]
+      responses:
+        "200": { description: Egress updated }
+  /api/v1/peer-connectors:
+    post:
+      operationId: createPeerConnector
+      summary: Register a peer connector enforcing transport x trust_zone soundness
+      x-required-keys: [connector_id]
+      responses:
+        "201": { description: Connector registered }
+  /api/v1/sessions/{session_id}/members:
+    post:
+      operationId: addSpaceMember
+      summary: Add a member to a collaboration space enforcing external cloud worktree prohibition
+      x-required-keys: [session_id, principal_id]
+      responses:
+        "201": { description: Space member added }
+  /api/v1/sessions/{session_id}/members/{principal_id}/consent:
+    patch:
+      operationId: updateMemberConsent
+      summary: Update external AI consent (revocation automatically scrubs prepared peer_dispatch rows)
+      x-required-keys: [session_id, principal_id, consent_external_ai]
+      responses:
+        "200": { description: Consent updated }
+  /api/v1/outbox/peer-dispatch:
+    post:
+      operationId: preparePeerDispatch
+      summary: Enqueue a governed peer_dispatch effect in transactional outbox
+      x-required-keys: [effect_id, packet_sha256]
+      responses:
+        "201": { description: Outbox effect prepared }
+  /api/v1/outbox/{effect_id}/claim:
+    post:
+      operationId: claimOutboxLease
+      summary: Atomically claim exclusive single-winner outbox worker lease
+      x-required-keys: [effect_id, claimed, lease_owner]
+      responses:
+        "200": { description: Lease claimed }
+        "409": { description: Already leased or not prepared }
+  /api/v1/outbox/{effect_id}:
+    get:
+      operationId: getOutboxEffect
+      summary: Inspect outbox effect status, lease owner, and payload scrub state
+      x-required-keys: [effect_id, status, payload_scrubbed]
+      responses:
+        "200": { description: Outbox effect state }
+  /api/v1/chains:
+    post:
+      operationId: createCollabChain
+      summary: Create a bounded multi-AI collaboration chain
+      x-required-keys: [chain_id]
+      responses:
+        "201": { description: Chain created }
+  /api/v1/chains/{chain_id}/advance:
+    post:
+      operationId: advanceChainHop
+      summary: Advance collaboration hop enforcing hop ceiling and chain budget checkpoint
+      x-required-keys: [chain_id, stage, hop_count, max_collab_hops]
+      responses:
+        "200": { description: Chain advanced }
+  /api/v1/collab/rounds:
+    post:
+      operationId: createCollabRound
+      summary: Create an immutable Cross-Family Blind Review round
+      x-required-keys: [chain_id, round_no]
+      responses:
+        "201": { description: Review round created }
+  /api/v1/collab/rounds/{chain_id}/{round_no}:
+    patch:
+      operationId: mutateCollabRound
+      summary: Attempt mutation on an immutable collab_round (blocked by SQLite trigger)
+      x-required-keys: [updated]
+      responses:
+        "409": { description: Immutable round mutation rejected }
+  /api/v1/collab/verdicts:
+    post:
+      operationId: submitReviewVerdict
+      summary: Record a blind review verdict from an independent model family
+      x-required-keys: [verdict_id]
+      responses:
+        "201": { description: Verdict recorded }
+  /api/v1/collab/rounds/{chain_id}/{round_no}/quorum:
+    get:
+      operationId: evaluateRoundQuorum
+      summary: Evaluate Cross-Family Blind Review quorum soundness
+      x-required-keys: [chain_id, round_no, quorum_met, distinct_families_count]
+      responses:
+        "200": { description: Quorum result }
+  /api/v1/releases:
+    post:
+      operationId: createReleaseLedger
+      summary: Create a release ledger row requiring tag == merge commit and approved scm_release
+      x-required-keys: [release_id]
+      responses:
+        "201": { description: Release ledger created }
+  /api/v1/releases/{release_id}/receipts:
+    post:
+      operationId: addReleaseAssetReceipt
+      summary: Record a Tier-1 binary asset receipt (<= 30 MiB)
+      x-required-keys: [release_id, target_platform]
+      responses:
+        "201": { description: Receipt recorded }
+    patch:
+      operationId: mutateReleaseAssetReceipt
+      summary: Attempt post-publish receipt mutation (blocked by immutability trigger)
+      x-required-keys: [updated]
+      responses:
+        "409": { description: Published receipt mutation rejected }
+  /api/v1/releases/{release_id}/publish:
+    post:
+      operationId: publishRelease
+      summary: Transition release to published once all 5 Tier-1 targets are smoke_verified
+      x-required-keys: [release_id, release_stage]
+      responses:
+        "200": { description: Release published }
+  /api/v1/releases/{release_id}/rechecks:
+    post:
+      operationId: recordReleaseRecheck
+      summary: Record post-release asset recheck (mismatch automatically yanks release)
+      x-required-keys: [recheck_id, release_stage]
+      responses:
+        "201": { description: Recheck recorded }
+  /api/v1/releases/{release_id}:
+    get:
+      operationId: getRelease
+      summary: Get release stage and post-release smoke status
+      x-required-keys: [release_id, release_stage, post_release_smoke_status]
+      responses:
+        "200": { description: Release status }
+  /api/v1/sandbox/exec:
+    post:
+      operationId: execSandboxed
+      summary: Execute subprocess inside ephemeral worktree and OS Seatbelt/bwrap containment
+      x-required-keys: [backend, exit_code, timed_out, stdout, stderr, duration_ms]
+      responses:
+        "200": { description: Subprocess completed }
+  /api/v1/egress/suggest:
+    get:
+      operationId: suggestEgressDomains
+      summary: List recently denied egress domains and suggested allowlist entries
+      x-required-keys: [denied_recent, suggested_domains]
+      responses:
+        "200": { description: Denied domain suggestions }
+  /api/v1/scm/validate:
+    post:
+      operationId: validateSCMAction
+      summary: Enforce Gate-0 Git base..head diff inspection, 1-time diff-bound override, and PR/Issue caps
+      x-required-keys: [effect_id, status]
+      responses:
+        "201": { description: SCM effect prepared }
+        "403": { description: Protected branch or trust_core.paths violation }
+        "429": { description: PR/Issue flood limit reached }
+  /api/v1/merge-queue:
+    post:
+      operationId: enqueueMerge
+      summary: Enqueue a PR with immutable target_ref and head_sha into serialized merge_queue
+      x-required-keys: [pr_ref, position, status]
+      responses:
+        "201": { description: PR queued }
+  /api/v1/merge-queue/complete:
+    post:
+      operationId: completeMerge
+      summary: Mark PR merged after verifying approved scm_merge bound to target_ref@head_sha
+      x-required-keys: [pr_ref, head_sha, status]
+      responses:
+        "200": { description: PR merged }
+        "409": { description: Missing matching target_ref@head_sha approval }
+  /api/v1/memory/write:
+    post:
+      operationId: writeGovernedMemory
+      summary: Governed memory write quarantining external-tainted runs
+      x-required-keys: [quarantined]
+      responses:
+        "200": { description: Memory written or quarantined }
+  /api/v1/skills/quarantine:
+    post:
+      operationId: quarantineSkill
+      summary: Static prompt-injection/exfiltration scan and quarantine of external skill
+      x-required-keys: [skill_id, status, findings]
+      responses:
+        "201": { description: Skill scanned and quarantined }
