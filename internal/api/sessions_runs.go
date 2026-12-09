@@ -399,7 +399,17 @@ func (s *Server) handleRunStepTransition(w http.ResponseWriter, r *http.Request)
 	if body.Config != nil {
 		cfg = *body.Config
 	}
-	next := s.stepRunPersistent(r.Context(), runID, cfg, body.Obs)
+	next, err := s.stepRunPersistent(r.Context(), runID, cfg, body.Obs)
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		} else if errors.Is(err, errRunTerminal) {
+			code = http.StatusConflict
+		}
+		writeJSON(w, code, map[string]any{"error": err.Error()})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "state": next})
 }
 

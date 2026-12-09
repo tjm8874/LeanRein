@@ -285,4 +285,12 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 			}
 		})
 	}
+
+	// #70: step on missing run -> 404; step on cancelled run -> 409 without mutating status/spans
+	if cMiss, _, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/no-such-run/step", map[string]any{"obs": map[string]any{"BudgetOK": true}}, nil); cMiss != http.StatusNotFound {
+		t.Fatalf("#70 failed: missing run step must return 404, got %d", cMiss)
+	}
+	if cTerm, _, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/r-b3/step", map[string]any{"obs": map[string]any{"BudgetOK": true}}, nil); cTerm != http.StatusConflict {
+		t.Fatalf("#70 failed: cancelled run step must return 409, got %d", cTerm)
+	}
 }

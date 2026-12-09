@@ -25,34 +25,60 @@ func canonicalWorkspacePath(p string) string {
 	return filepath.Clean(trimmed)
 }
 
-// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.1.0 SQLite DBs
-// transactionally to the v1.2.0 schema (52/62/50) after verifying legacy trigger integrity (#48, #55).
+const legacyV120ConsumeApprovalTrigger = `CREATE TRIGGER external_effects_consume_approval
+AFTER INSERT ON external_effects
+WHEN NEW.approval_id IS NOT NULL AND NEW.approval_id != ''
+BEGIN
+  SELECT CASE
+    WHEN NOT EXISTS (
+      SELECT 1 FROM approvals a
+       WHERE a.approval_id = NEW.approval_id
+         AND a.project_id = NEW.project_id
+         AND a.status = 'approved'
+         AND a.consumed_by_effect_id IS NULL
+    )
+    THEN RAISE(ABORT, 'external_effects.approval_id requires an approved unconsumed approval in same project')
+  END;
+  UPDATE approvals
+     SET consumed_by_effect_id = NEW.effect_id
+   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
+END;`
+
+// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.2.0 SQLite DBs
+// transactionally to the current schema (52/62/50) after verifying legacy trigger integrity (#48, #55, #71).
 func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
-	if err != nil || reg != 51 || trg != 48 {
-		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected 51/48)", reg, trg)
+	if err != nil || !((reg == 51 && trg == 48) || (reg == 52 && trg == 50)) {
+		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected 51/48 or 52/50)", reg, trg)
 	}
 	var migVer string
-	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil || (migVer != "95" && migVer != "0.9.5") {
+	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil || (migVer != "95" && migVer != "0.9.5" && migVer != "120") {
 		return fmt.Errorf("unrecognized legacy schema_migrations version %q", migVer)
 	}
-	// (#55) Verify all 48 existing legacy triggers match canonical schema SQL BEFORE migrating (anti-tamper)
+	// (#55, #71) Verify all existing triggers match canonical or known v1.2.0 SQL BEFORE migrating (anti-tamper)
 	canonTrgs := map[string]string{}
+	canonRaw := map[string]string{}
 	for _, stmt := range extractCreateTriggerStatements(leanrein.SchemaSQL) {
 		if name := triggerNameFromDDL(stmt); name != "" {
 			canonTrgs[name] = normalizeSQL(stmt)
+			canonRaw[name] = stmt
 		}
 	}
+	v120ApprNorm := normalizeSQL(legacyV120ConsumeApprovalTrigger)
 	rows, err := s.db.QueryContext(ctx, "SELECT name, sql FROM sqlite_master WHERE type='trigger'")
 	if err != nil {
 		return err
 	}
 	var existingTrgs []string
+	upgradeConsumeTrg := false
 	for rows.Next() {
 		var name, sqlText string
 		if rows.Scan(&name, &sqlText) == nil {
 			want, ok := canonTrgs[name]
-			if !ok || normalizeSQL(sqlText) != want {
+			norm := normalizeSQL(sqlText)
+			if reg == 52 && trg == 50 && name == "external_effects_consume_approval" && norm == v120ApprNorm {
+				upgradeConsumeTrg = true
+			} else if !ok || norm != want {
 				rows.Close()
 				return fmt.Errorf("legacy trigger %q failed integrity verification prior to migration", name)
 			}
@@ -60,6 +86,26 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		}
 	}
 	rows.Close()
+	if reg == 52 && trg == 50 {
+		if len(existingTrgs) != 50 || !upgradeConsumeTrg {
+			return fmt.Errorf("v1.2.0 migration requires exact known external_effects_consume_approval definition")
+		}
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, "DROP TRIGGER external_effects_consume_approval"); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, canonRaw["external_effects_consume_approval"]); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (121, ?)", time.Now().Unix()); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	if len(existingTrgs) != 48 {
 		return fmt.Errorf("expected 48 verified legacy triggers, got %d", len(existingTrgs))
 	}

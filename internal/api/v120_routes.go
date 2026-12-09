@@ -202,43 +202,62 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 	})
 }
 
-// stepRunPersistent loads and saves LoopState in SQLite `runs.loop_state_json` and records a `run_spans` trace (#28, #33).
-func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.LoopConfig, obs run.StepObs) run.LoopState {
-	var takeover int
-	var rawState string
-	st := run.LoopState{Stop: run.StopRunning}
-	if err := s.Store.DB().QueryRowContext(ctx,
-		"SELECT human_takeover, COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID,
-	).Scan(&takeover, &rawState); err == nil && rawState != "" && rawState != "{}" {
-		_ = json.Unmarshal([]byte(rawState), &st)
-	}
-	st.HumanTakeover = takeover == 1
-	next := run.StepTransition(cfg, st, obs)
-	nextJSON, _ := json.Marshal(next)
-	now := time.Now().Unix()
-	runStatus := "running"
-	switch next.Stop {
-	case run.StopWaitingApproval:
-		runStatus = "waiting_approval"
-	case run.StopCompleted:
-		runStatus = "completed"
-	case run.StopBudgetExhausted, run.StopMaxTurns, run.StopMaxToolCalls, run.StopLoopDetected:
-		runStatus = "failed"
-	}
-	_ = s.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		_, _ = tx.ExecContext(ctx,
-			"UPDATE runs SET loop_state_json = ?, status = ?, stop_reason = ?, last_heartbeat_at = ? WHERE run_id = ?",
-			string(nextJSON), runStatus, string(next.Stop), now, runID,
-		)
+var errRunTerminal = errors.New("run is already in a terminal state")
+
+// stepRunPersistent atomically verifies active run status, advances LoopState in SQLite `runs.loop_state_json`,
+// and records a `run_spans` row inside a single WithWriteTx (#28, #33, #70).
+func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.LoopConfig, obs run.StepObs) (run.LoopState, error) {
+	var next run.LoopState
+	err := s.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var curStatus string
+		var takeover int
+		var rawState string
+		if err := tx.QueryRowContext(ctx,
+			"SELECT status, human_takeover, COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID,
+		).Scan(&curStatus, &takeover, &rawState); err != nil {
+			return err
+		}
+		if curStatus == "cancelled" || curStatus == "completed" || curStatus == "failed" || curStatus == "reconcile_required" {
+			return fmt.Errorf("%w: %s", errRunTerminal, curStatus)
+		}
+		st := run.LoopState{Stop: run.StopRunning}
+		if rawState != "" && rawState != "{}" {
+			_ = json.Unmarshal([]byte(rawState), &st)
+		}
+		st.HumanTakeover = takeover == 1
+		next = run.StepTransition(cfg, st, obs)
+		nextJSON, err := json.Marshal(next)
+		if err != nil {
+			return err
+		}
+		now := time.Now().Unix()
+		runStatus := "running"
+		var finishedAt any
+		switch next.Stop {
+		case run.StopWaitingApproval:
+			runStatus = "waiting_approval"
+		case run.StopCompleted:
+			runStatus = "completed"
+			finishedAt = now
+		case run.StopBudgetExhausted, run.StopMaxTurns, run.StopMaxToolCalls, run.StopLoopDetected:
+			runStatus = "failed"
+			finishedAt = now
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE runs SET loop_state_json = ?, status = ?, stop_reason = ?, last_heartbeat_at = ?, finished_at = COALESCE(?, finished_at) WHERE run_id = ?",
+			string(nextJSON), runStatus, string(next.Stop), now, finishedAt, runID,
+		); err != nil {
+			return err
+		}
 		spanID := fmt.Sprintf("sp-%s-%d", runID, time.Now().UnixNano())
-		_, e := tx.ExecContext(ctx,
+		_, err = tx.ExecContext(ctx,
 			`INSERT INTO run_spans(span_id, run_id, run_id_audit, kind, status, started_at, ended_at)
 			 VALUES (?, ?, ?, 'step', ?, ?, ?)`,
 			spanID, runID, runID, string(next.Stop), now, now,
 		)
-		return e
+		return err
 	})
-	return next
+	return next, err
 }
 
 func (s *Server) handleGetRunTrace(w http.ResponseWriter, r *http.Request) {
