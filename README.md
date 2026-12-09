@@ -92,7 +92,8 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 ├── config/default.leanrein.json      # 22 self-documented config leaves generated directly from Lean SSOT
 ├── ci/                               # Protected paths (trust_core.paths), gate manifest & Lean axiom checker
 ├── tests/sqlite_adversarial_test.py  # Adversarial SQLite trigger & release-lineage test suite
-└── scripts/check_all_gates.sh        # Single-command verifier for proofs, config drift, 6-doc sync & SQLite
+├── examples/co-located-apple-silicon/# Sample: running co-located headless LLMs on the same 128 GB Mac host
+└── scripts/                          # check_all_gates.sh, secret_store.sh (Keychain), local_llms.sh wrapper
 ```
 
 ### Verify Everything Locally in One Command

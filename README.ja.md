@@ -92,7 +92,8 @@ AI が自分で考えてツールを呼ぶ「会話ループ」自体は急速�
 ├── config/default.leanrein.json      # Lean 仕様から自動生成された 22 項目の説明付き既定設定ファイル
 ├── ci/                               # 改ざん保護パス一覧 (trust_core.paths)・ゲート定義・公理チェッカ
 ├── tests/sqlite_adversarial_test.py  # SQLite 全 48 トリガの不正操作ブロック＆リリース系譜テスト
-└── scripts/check_all_gates.sh        # 全ゲート（証明・設定一致・6 文書同期・SQLite 検証）一括実行スクリプト
+├── examples/co-located-apple-silicon/# LeanRein と同一機体（128GB Mac 等）でローカル LLM を同居させるサンプル
+└── scripts/                          # check_all_gates.sh・secret_store.sh (Keychain)・local_llms.sh ラッパー
 ```
 
 ### 手元での 1 コマンド検証（Phase 0 ゲート実行）
