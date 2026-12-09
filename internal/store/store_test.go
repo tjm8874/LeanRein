@@ -5,8 +5,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"database/sql"
 	"encoding/pem"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/tjm8874/LeanRein/internal/principal"
@@ -178,5 +180,32 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 		RPID: "localhost", AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
 	}); err == nil {
 		t.Fatalf("expected consumed 1-time challenge replay to fail!")
+	}
+
+	// 5. (#16) VerifyKernelIntegrity & Open fail closed when a trigger is dropped OR replaced with a no-op trigger!
+	dbFile := filepath.Join(t.TempDir(), "state.db")
+	diskSt, err := Open(dbFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = diskSt.Close()
+
+	rawDB, err := sql.Open("sqlite", dbFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Replace an existing security trigger with a fake no-op trigger keeping count==48!
+	var trigName, tblName string
+	if err := rawDB.QueryRow("SELECT name, tbl_name FROM sqlite_master WHERE type='trigger' ORDER BY name ASC LIMIT 1").Scan(&trigName, &tblName); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rawDB.Exec("DROP TRIGGER " + trigName + "; CREATE TRIGGER " + trigName + " BEFORE UPDATE ON " + tblName + " BEGIN SELECT 1; END;"); err != nil {
+		t.Fatal(err)
+	}
+	_ = rawDB.Close()
+
+	if tamperedSt, err := Open(dbFile); err == nil {
+		_ = tamperedSt.Close()
+		t.Fatalf("SECURITY BREACH (#16): Open succeeded on DB with tampered trigger body!")
 	}
 }

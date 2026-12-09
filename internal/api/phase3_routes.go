@@ -4,6 +4,9 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	leanrein "github.com/tjm8874/LeanRein"
@@ -31,16 +34,76 @@ func (s *Server) registerPhase3ContainmentAndPWARoutes(mux *http.ServeMux) {
 	}
 }
 
+func prepareEphemeralSandboxWorktree(workspaceRoot, dbPath string) (string, func(), error) {
+	tmpWT, err := os.MkdirTemp("", "leanrein-api-wt-*")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { _ = os.RemoveAll(tmpWT) }
+	if workspaceRoot == "" {
+		return tmpWT, cleanup, nil
+	}
+	cleanDB := ""
+	if dbPath != "" && dbPath != ":memory:" {
+		cleanDB = filepath.Clean(dbPath)
+	}
+	_ = filepath.WalkDir(workspaceRoot, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || path == workspaceRoot {
+			return nil
+		}
+		if cleanDB != "" && (filepath.Clean(path) == cleanDB || filepath.Clean(path) == filepath.Dir(cleanDB)) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(workspaceRoot, path)
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && (rel == ".git" || rel == ".leanrein" || rel == "dist" || rel == "node_modules") {
+			if rel == ".git" {
+				// Seed an empty read-only .git dir in ephemeral worktree so git config writes fail with EPERM (#17)
+				_ = os.MkdirAll(filepath.Join(tmpWT, ".git"), 0o755)
+			}
+			return filepath.SkipDir
+		}
+		dst := filepath.Join(tmpWT, rel)
+		if d.IsDir() {
+			_ = os.MkdirAll(dst, 0o755)
+			return nil
+		}
+		if d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil && fi.Size() <= 2*1024*1024 {
+				if raw, err := os.ReadFile(path); err == nil {
+					_ = os.MkdirAll(filepath.Dir(dst), 0o755)
+					_ = os.WriteFile(dst, raw, fi.Mode().Perm())
+				}
+			}
+		}
+		return nil
+	})
+	return tmpWT, cleanup, nil
+}
+
 func (s *Server) handleSandboxExec(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Command    []string `json:"command"`
 		TimeoutSec int      `json:"timeout_sec"`
 		UseProxy   bool     `json:"use_egress_proxy"`
+		ExtraEnv   []string `json:"extra_env"`
 	}
 	if err := decodeJSON(r, &body); err != nil || len(body.Command) == 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "non-empty command array required"})
 		return
 	}
+	execWT, cleanupWT, err := prepareEphemeralSandboxWorktree(s.WorkspaceRoot, s.Store.DBPath())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	defer cleanupWT()
+
 	proxyPort := 0
 	if body.UseProxy {
 		px, err := tools.StartEgressProxy(func() (string, string, string) {
@@ -62,16 +125,27 @@ func (s *Server) handleSandboxExec(w http.ResponseWriter, r *http.Request) {
 	if body.TimeoutSec > 0 && body.TimeoutSec <= 60 {
 		to = time.Duration(body.TimeoutSec) * time.Second
 	}
+	var protectedDirs []string
+	if dbp := s.Store.DBPath(); dbp != "" && dbp != ":memory:" {
+		protectedDirs = append(protectedDirs, filepath.Dir(dbp), dbp)
+	}
+	if s.WorkspaceRoot != "" {
+		protectedDirs = append(protectedDirs, filepath.Join(s.WorkspaceRoot, ".leanrein"))
+	}
 	res, err := tools.RunSandboxed(r.Context(), tools.SandboxSpec{
-		WorktreeDir:     s.WorkspaceRoot,
-		Command:         body.Command,
-		EgressProxyPort: proxyPort,
-		Timeout:         to,
+		WorktreeDir:        execWT,
+		Command:            body.Command,
+		EgressProxyPort:    proxyPort,
+		Timeout:            to,
+		ExtraEnv:           body.ExtraEnv,
+		ProtectedStateDirs: protectedDirs,
 	})
 	if err != nil {
 		code := http.StatusInternalServerError
 		if errors.Is(err, tools.ErrSandboxUnavailable) {
 			code = http.StatusServiceUnavailable
+		} else if errors.Is(err, tools.ErrForbiddenSandboxEnv) || strings.Contains(err.Error(), "worktree_dir") {
+			code = http.StatusBadRequest
 		}
 		writeJSON(w, code, map[string]any{"error": err.Error()})
 		return

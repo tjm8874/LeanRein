@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/store"
+	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
 // CaptureStepSnapshot records the exact worktree filesystem tree (including untracked
@@ -27,18 +27,14 @@ func CaptureStepSnapshot(ctx context.Context, st *store.Store, worktreeDir, runI
 	_ = os.Remove(tmpIdxPath)
 	defer os.Remove(tmpIdxPath)
 
-	gitEnv := append(os.Environ(), "GIT_INDEX_FILE="+tmpIdxPath)
+	idxEnv := []string{"GIT_INDEX_FILE=" + tmpIdxPath}
 
-	addCmd := exec.CommandContext(ctx, "git", "add", "-A")
-	addCmd.Dir = worktreeDir
-	addCmd.Env = gitEnv
+	addCmd := tools.SafeGitCommand(ctx, worktreeDir, idxEnv, "add", "-A")
 	if out, err := addCmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git add -A (temp index): %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 
-	wtCmd := exec.CommandContext(ctx, "git", "write-tree")
-	wtCmd.Dir = worktreeDir
-	wtCmd.Env = gitEnv
+	wtCmd := tools.SafeGitCommand(ctx, worktreeDir, idxEnv, "write-tree")
 	out, err := wtCmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git write-tree: %w", err)
@@ -81,25 +77,20 @@ func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID strin
 	_ = os.Remove(tmpIdxPath)
 	defer os.Remove(tmpIdxPath)
 
-	gitEnv := append(os.Environ(), "GIT_INDEX_FILE="+tmpIdxPath)
+	idxEnv := []string{"GIT_INDEX_FILE=" + tmpIdxPath}
 
-	rtCmd := exec.CommandContext(ctx, "git", "read-tree", treeSHA)
-	rtCmd.Dir = worktreeDir
-	rtCmd.Env = gitEnv
+	rtCmd := tools.SafeGitCommand(ctx, worktreeDir, idxEnv, "read-tree", treeSHA)
 	if out, err := rtCmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git read-tree %s: %w (%s)", treeSHA, err, strings.TrimSpace(string(out)))
 	}
 
-	coCmd := exec.CommandContext(ctx, "git", "checkout-index", "-a", "-f")
-	coCmd.Dir = worktreeDir
-	coCmd.Env = gitEnv
+	coCmd := tools.SafeGitCommand(ctx, worktreeDir, idxEnv, "checkout-index", "-a", "-f")
 	if out, err := coCmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git checkout-index: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 
 	// Remove files created after the snapshot that do not exist in `treeSHA`
-	lsCmd := exec.CommandContext(ctx, "git", "ls-tree", "-r", "--name-only", treeSHA)
-	lsCmd.Dir = worktreeDir
+	lsCmd := tools.SafeGitCommand(ctx, worktreeDir, nil, "ls-tree", "-r", "--name-only", treeSHA)
 	treeOut, err := lsCmd.Output()
 	if err != nil {
 		return "", err

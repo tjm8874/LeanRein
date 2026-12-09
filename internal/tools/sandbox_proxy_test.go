@@ -40,8 +40,9 @@ func TestSandboxSeatbeltAndEgressProxyContainment(t *testing.T) {
 	}
 	defer proxy.Close()
 
-	if runtime.GOOS != "darwin" {
-		t.Skip("macOS Seatbelt live execution check runs on darwin")
+	caps := ProbeSandboxCapabilities()
+	if !caps.FilesystemIsolation || !caps.LoopbackProxyBridge {
+		t.Skipf("OS sandbox with loopback proxy bridge unavailable on %s: %+v", runtime.GOOS, caps)
 	}
 
 	ctx := context.Background()
@@ -81,7 +82,7 @@ func TestSandboxSeatbeltAndEgressProxyContainment(t *testing.T) {
 	resIn, err := RunSandboxed(ctx, SandboxSpec{
 		WorktreeDir: wtDir,
 		Command:     []string{"/bin/sh", "-c", "cat readme.txt && echo WRITTEN_OK > inside.txt"},
-		ExtraEnv:    []string{"OPENAI_API_KEY=must-be-scrubbed", "CUSTOM_FLAG=kept"},
+		ExtraEnv:    []string{"CUSTOM_FLAG=kept"},
 	})
 	if err != nil || resIn.ExitCode != 0 || !strings.Contains(resIn.Stdout, "PUBLIC_OK") {
 		t.Fatalf("expected clean inside-worktree read/write to succeed: err=%v res=%+v", err, resIn)

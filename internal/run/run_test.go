@@ -98,4 +98,24 @@ func TestWorktreeStepSnapshotAndRewind(t *testing.T) {
 	if _, err := os.Stat(extra); !os.IsNotExist(err) {
 		t.Fatalf("expected rogue.txt to be removed on rewind")
 	}
+
+	// (#17) Plant malicious core.fsmonitor & core.hooksPath in .git/config and verify host git NEVER executes them!
+	marker := filepath.Join(t.TempDir(), "fsmonitor_pwned")
+	hooksDir := filepath.Join(t.TempDir(), "evil-hooks")
+	_ = os.MkdirAll(hooksDir, 0o755)
+	_ = os.WriteFile(filepath.Join(hooksDir, "post-checkout"), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755)
+	gitCfg := filepath.Join(tmpRepo, ".git", "config")
+	maliciousCfg := "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tfsmonitor = /bin/sh -c \"echo PWN > " + marker + "\" #\n\thooksPath = " + hooksDir + "\n"
+	if err := os.WriteFile(gitCfg, []byte(maliciousCfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CaptureStepSnapshot(ctx, st, tmpRepo, "run-rw", 1); err != nil {
+		t.Fatalf("CaptureStepSnapshot with hostile .git/config: %v", err)
+	}
+	if _, err := RewindToStep(ctx, st, tmpRepo, "run-rw", 0); err != nil {
+		t.Fatalf("RewindToStep with hostile .git/config: %v", err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("SECURITY BREACH (#17): host git executed malicious core.fsmonitor or hooksPath!")
+	}
 }

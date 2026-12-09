@@ -21,8 +21,53 @@ const CurrentSchemaVersion = 95 // v0.9.5
 
 type Store struct {
 	db      *sql.DB
+	dbPath  string
 	writeM  sync.Mutex
 	NowFunc func() time.Time
+}
+
+var (
+	refDigestOnce          sync.Once
+	canonicalTriggerDigest string
+	canonicalDigestErr     error
+)
+
+func referenceTriggerDigest() (string, error) {
+	refDigestOnce.Do(func() {
+		mem, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			canonicalDigestErr = err
+			return
+		}
+		defer mem.Close()
+		if _, err := mem.Exec(leanrein.SchemaSQL); err != nil {
+			canonicalDigestErr = err
+			return
+		}
+		canonicalTriggerDigest, canonicalDigestErr = computeTriggerDigestFromDB(context.Background(), mem)
+	})
+	return canonicalTriggerDigest, canonicalDigestErr
+}
+
+func computeTriggerDigestFromDB(ctx context.Context, db *sql.DB) (string, error) {
+	rows, err := db.QueryContext(ctx,
+		"SELECT name, tbl_name, COALESCE(sql, '') FROM sqlite_master WHERE type='trigger' ORDER BY name ASC")
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	h := sha256.New()
+	for rows.Next() {
+		var name, tbl, sqlText string
+		if err := rows.Scan(&name, &tbl, &sqlText); err != nil {
+			return "", err
+		}
+		_, _ = fmt.Fprintf(h, "%s|%s|%s\n", name, tbl, sqlText)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func Open(dbPath string) (*Store, error) {
@@ -45,7 +90,7 @@ func Open(dbPath string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	s := &Store{db: db}
+	s := &Store{db: db, dbPath: dbPath}
 	if err := s.initKernel(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -55,6 +100,10 @@ func Open(dbPath string) (*Store, error) {
 
 func (s *Store) Close() error {
 	return s.db.Close()
+}
+
+func (s *Store) DBPath() string {
+	return s.dbPath
 }
 
 func (s *Store) DB() *sql.DB {
@@ -100,14 +149,40 @@ func (s *Store) initKernel(ctx context.Context) error {
 		}
 	}
 
-	reg, tot, trg, err := s.schemaCountsUnlocked(ctx)
-	if err != nil {
+	if _, _, _, _, err := s.verifyKernelIntegrityUnlocked(ctx); err != nil {
 		return err
 	}
-	if reg != 51 || tot != 61 || trg != 48 {
-		return fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (51, 61, 48)", reg, tot, trg)
-	}
 	return nil
+}
+
+// VerifyKernelIntegrity checks canonical table/trigger counts (51, 61, 48) AND the exact
+// SHA-256 digest of all 48 trigger definitions against embedded db/schema.sql (#16).
+func (s *Store) VerifyKernelIntegrity(ctx context.Context) (regularTables, totalTables, triggers int, triggerDigest string, err error) {
+	s.writeM.Lock()
+	defer s.writeM.Unlock()
+	return s.verifyKernelIntegrityUnlocked(ctx)
+}
+
+func (s *Store) verifyKernelIntegrityUnlocked(ctx context.Context) (int, int, int, string, error) {
+	reg, tot, trg, err := s.schemaCountsUnlocked(ctx)
+	if err != nil {
+		return 0, 0, 0, "", err
+	}
+	if reg != 51 || tot != 61 || trg != 48 {
+		return reg, tot, trg, "", fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (51, 61, 48)", reg, tot, trg)
+	}
+	wantDigest, err := referenceTriggerDigest()
+	if err != nil {
+		return reg, tot, trg, "", fmt.Errorf("compute reference trigger digest: %w", err)
+	}
+	gotDigest, err := computeTriggerDigestFromDB(ctx, s.db)
+	if err != nil {
+		return reg, tot, trg, "", fmt.Errorf("compute live trigger digest: %w", err)
+	}
+	if gotDigest != wantDigest {
+		return reg, tot, trg, gotDigest, fmt.Errorf("kernel trigger definition tampered: digest=%s want=%s", gotDigest[:12], wantDigest[:12])
+	}
+	return reg, tot, trg, gotDigest, nil
 }
 
 func (s *Store) SchemaCounts(ctx context.Context) (regularTables, totalTables, triggers int, err error) {

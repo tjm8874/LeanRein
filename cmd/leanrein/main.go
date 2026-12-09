@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "1.0.1"
+const Version = "1.0.2"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -175,10 +175,12 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 			return fmt.Errorf("usage: leanrein sandbox-exec <cmd> [args...]")
 		}
 		cwd, _ := os.Getwd()
+		dbPath := resolveStateDBPath("default")
 		res, err := tools.RunSandboxed(ctx, tools.SandboxSpec{
-			WorktreeDir: cwd,
-			Command:     args,
-			Timeout:     30 * time.Second,
+			WorktreeDir:        cwd,
+			Command:            args,
+			Timeout:            30 * time.Second,
+			ProtectedStateDirs: []string{filepath.Dir(dbPath), dbPath, filepath.Join(cwd, ".leanrein")},
 		})
 		if err != nil {
 			return err
@@ -364,6 +366,23 @@ type runtimeEnv struct {
 	Peers         run.PeerRegistry
 }
 
+func resolveStateDBPath(projectID string) string {
+	if envPath := strings.TrimSpace(os.Getenv("LEANREIN_DB_PATH")); envPath != "" {
+		return envPath
+	}
+	safeProj := filepath.Base(strings.TrimSpace(projectID))
+	if safeProj == "" || safeProj == "." || safeProj == "/" {
+		safeProj = "default"
+	}
+	if xdg := strings.TrimSpace(os.Getenv("XDG_STATE_HOME")); xdg != "" {
+		return filepath.Join(xdg, "leanrein", safeProj, "state.db")
+	}
+	if cfgDir, err := os.UserConfigDir(); err == nil && cfgDir != "" {
+		return filepath.Join(cfgDir, "leanrein", safeProj, "state.db")
+	}
+	return filepath.Join(os.TempDir(), "leanrein-state", safeProj, "state.db")
+}
+
 func openRuntime(ctx context.Context, projectID, egressOverride string) (*runtimeEnv, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -373,10 +392,7 @@ func openRuntime(ctx context.Context, projectID, egressOverride string) (*runtim
 	if err != nil {
 		return nil, err
 	}
-	dbPath := os.Getenv("LEANREIN_DB_PATH")
-	if dbPath == "" {
-		dbPath = filepath.Join(cwd, ".leanrein", "state.db")
-	}
+	dbPath := resolveStateDBPath(projectID)
 	st, err := store.Open(dbPath)
 	if err != nil {
 		return nil, err

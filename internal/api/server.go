@@ -21,7 +21,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.0.1"
+const ReleaseVersion = "1.0.2"
 
 type Server struct {
 	ProjectID     string
@@ -149,15 +149,11 @@ func (s *Server) handleIssueSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	reg, tot, trg, err := s.Store.SchemaCounts(r.Context())
-	if err != nil || reg != 51 || tot != 61 || trg != 48 {
-		errMsg := "kernel schema integrity drift detected"
-		if err != nil {
-			errMsg = err.Error()
-		}
+	reg, tot, trg, digest, err := s.Store.VerifyKernelIntegrity(r.Context())
+	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"status":         "error",
-			"error":          errMsg,
+			"error":          err.Error(),
 			"regular_tables": reg,
 			"total_tables":   tot,
 			"triggers":       trg,
@@ -165,13 +161,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":         "ok",
-		"product":        "LeanRein",
-		"version":        ReleaseVersion,
-		"schema_version": "0.9.5",
-		"regular_tables": reg,
-		"total_tables":   tot,
-		"triggers":       trg,
+		"status":                "ok",
+		"product":               "LeanRein",
+		"version":               ReleaseVersion,
+		"schema_version":        "0.9.5",
+		"regular_tables":        reg,
+		"total_tables":          tot,
+		"triggers":              trg,
+		"trigger_digest_sha256": digest,
 	})
 }
 
