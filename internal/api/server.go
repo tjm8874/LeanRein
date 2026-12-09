@@ -21,7 +21,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.2.0"
+const ReleaseVersion = "1.2.1"
 
 type Server struct {
 	ProjectID     string
@@ -109,6 +109,9 @@ func (s *Server) Handler() http.Handler {
 	s.registerPhase3ContainmentAndPWARoutes(mux)
 	s.registerV120Routes(mux)
 
+	if s.Store != nil {
+		_, _, _ = s.Store.RecoverStaleRunsAndLeases(context.Background(), 300)
+	}
 	if s.Broker != nil {
 		mux.Handle("/api/v1/mcp", s.Broker.StreamableHTTPHandler())
 	}

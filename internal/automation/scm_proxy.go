@@ -260,7 +260,6 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		if !hasGit {
 			return "", fmt.Errorf("%w: trusted git repository required to verify base_ref/head_ref", ErrTrustCoreProtected)
 		}
-		// Authoritative headRef & baseRef derived from branch_ref/target_ref, never defaulting to HEAD..HEAD (#42)
 		hRef := strings.TrimSpace(req.HeadRef)
 		if req.TargetKind == "scm_push" || req.TargetKind == "scm_pr" {
 			shortBr, err := validateAgentLeanreinBranch(req.BranchRef)
@@ -271,7 +270,6 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 			if hRef == "" {
 				hRef = branchRefFull
 			} else {
-				// Reject caller-supplied head_ref that disagrees with branch_ref commit (#42)
 				brSHAOut, err1 := tools.SafeGitCommand(ctx, req.RepoDir, nil, "rev-parse", "--verify", branchRefFull+"^{commit}").Output()
 				hSHAOut, err2 := tools.SafeGitCommand(ctx, req.RepoDir, nil, "rev-parse", "--verify", hRef+"^{commit}").Output()
 				if err1 != nil || err2 != nil || strings.TrimSpace(string(brSHAOut)) != strings.TrimSpace(string(hSHAOut)) {
@@ -281,15 +279,20 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		} else if hRef == "" {
 			hRef = "HEAD"
 		}
+		// (#56) Derive authoritative merge-base from protected target branch (ignore caller base_ref).
 		bRef := strings.TrimSpace(req.BaseRef)
-		if bRef == "" {
+		if req.TargetKind == "scm_push" || req.TargetKind == "scm_pr" {
+			targetBr := "main"
 			if req.TargetKind == "scm_pr" && strings.TrimSpace(req.TargetRef) != "" {
-				bRef = strings.TrimSpace(req.TargetRef)
-			} else {
-				bRef = "main"
+				targetBr = strings.TrimSpace(req.TargetRef)
 			}
-		} else if (req.TargetKind == "scm_push" || req.TargetKind == "scm_pr") && bRef == hRef {
-			return "", fmt.Errorf("%w: base_ref cannot equal head_ref (%q)", ErrTrustCoreProtected, bRef)
+			mbOut, mbErr := tools.SafeGitCommand(ctx, req.RepoDir, nil, "merge-base", targetBr, hRef).Output()
+			if mbErr != nil {
+				return "", fmt.Errorf("%w: merge-base(%s, %s) failed: %v", ErrTrustCoreProtected, targetBr, hRef, mbErr)
+			}
+			bRef = strings.TrimSpace(string(mbOut))
+		} else if bRef == "" {
+			bRef = "main"
 		}
 		gBase, gHead, gFiles, gDiff, gErr := InspectGitDiff(ctx, req.RepoDir, bRef, hRef)
 		if gErr != nil {
@@ -299,7 +302,6 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		for _, gf := range gFiles {
 			allFilesMap[gf] = true
 		}
-		// Also include any dirty uncommitted working-tree changes against HEAD if headRef == "HEAD"
 		if hRef == "HEAD" {
 			if dirtyOut, dErr := tools.SafeGitCommand(ctx, req.RepoDir, nil, "diff", "--name-only", "-z", "HEAD").Output(); dErr == nil {
 				for _, entry := range bytes.Split(dirtyOut, []byte{0}) {

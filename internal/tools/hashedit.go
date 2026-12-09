@@ -343,6 +343,9 @@ func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, er
 		return nil, err
 	}
 	defer f.Close()
+	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) {
+		return nil, fmt.Errorf("%w: file changed between lstat and open (TOCTOU)", ErrForbiddenTarget)
+	}
 	return io.ReadAll(io.LimitReader(f, maxBytes))
 }
 
@@ -395,11 +398,16 @@ func (r *EgressAuditRing) Recent() []DeniedDomainEvent {
 	return out
 }
 
-// ReadHashRangeConfined reads a bounded line range with `LINE#HASH|text` tags using ReadFileConfined (#31).
-func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int) (string, string, int, error) {
-	raw, err := ReadFileConfined(workspaceRoot, relPath, 512<<10)
+// ReadHashRangeConfined reads a bounded line range with `LINE#HASH|text` tags using ReadFileConfined (#31, #66).
+func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int) (string, string, int, bool, error) {
+	const maxRead = 512 << 10
+	raw, err := ReadFileConfined(workspaceRoot, relPath, maxRead+1)
 	if err != nil {
-		return "", "", 0, err
+		return "", "", 0, false, err
+	}
+	truncated := len(raw) > maxRead
+	if truncated {
+		raw = raw[:maxRead]
 	}
 	sum := sha256.Sum256(raw)
 	lines := strings.Split(string(raw), "\n")
@@ -411,9 +419,10 @@ func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int
 	}
 	if endLine-startLine+1 > 200 {
 		endLine = startLine + 199
+		truncated = true
 	}
 	if startLine > len(lines) {
-		return "", hex.EncodeToString(sum[:]), len(lines), nil
+		return "", hex.EncodeToString(sum[:]), len(lines), truncated, nil
 	}
 	var b strings.Builder
 	for i := startLine; i <= endLine; i++ {
@@ -422,7 +431,7 @@ func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int
 		}
 		fmt.Fprintf(&b, "%d#%s|%s", i, LineHash(lines[i-1]), lines[i-1])
 	}
-	return b.String(), hex.EncodeToString(sum[:]), len(lines), nil
+	return b.String(), hex.EncodeToString(sum[:]), len(lines), truncated, nil
 }
 
 type SearchHit struct {

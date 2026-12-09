@@ -54,6 +54,11 @@ func (s *Server) handleAppendEvent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	if body.Kind == "tool_result" && len(body.Text) > 8192 {
+		if digest, _, spErr := session.SpillToolOverflowArtifact(r.Context(), s.Store, s.ProjectID, body.RunID, "tool_result", body.Text, 4096); spErr == nil {
+			body.Text = digest
+		}
+	}
 	evID, err := session.AppendEvent(r.Context(), s.Store, sessID, body.RunID, body.Kind, body.Text, body.Trust, body.TurnSeq)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
@@ -250,22 +255,25 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	if body.RunID == "" {
 		body.RunID = fmt.Sprintf("run-%d", time.Now().UnixNano())
 	}
-	if body.TaintClass == "" {
-		body.TaintClass = principal.TaintNone
-	} else if _, err := principal.ParseTaintClass(string(body.TaintClass)); err != nil {
+	rawTaint := body.TaintClass
+	if rawTaint == "" {
+		rawTaint = principal.TaintNone
+	} else if _, err := principal.ParseTaintClass(string(rawTaint)); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	// (#38) Inherit max visible taint from session (including forked parent ancestry) to prevent fork taint laundering
+	// (#35, #62) Compute canonical fingerprint from caller payload BEFORE session taint escalation
+	sumV2 := sha256.Sum256([]byte("v2|" + body.Prompt + "|" + string(rawTaint)))
+	reqSHA := hex.EncodeToString(sumV2[:])
+	sumV1 := sha256.Sum256([]byte(body.Prompt))
+	reqSHAV1 := hex.EncodeToString(sumV1[:])
+	// (#38) Inherit max visible taint from session (including forked parent ancestry)
 	sessTaint := principal.TaintClass(session.MaxVisibleSessionTaint(r.Context(), s.Store, sessID))
-	body.TaintClass = principal.EscalateTaint(sessTaint, body.TaintClass)
+	body.TaintClass = principal.EscalateTaint(sessTaint, rawTaint)
 	tainted := 0
 	if body.TaintClass != principal.TaintNone {
 		tainted = 1
 	}
-	// (#35) Versioned canonical request fingerprint checked atomically inside WithWriteTx
-	sum := sha256.Sum256([]byte("v2|" + body.Prompt + "|" + string(body.TaintClass)))
-	reqSHA := hex.EncodeToString(sum[:])
 	now := time.Now().Unix()
 
 	var existingID, existingSHA string
@@ -276,7 +284,7 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 			body.RequesterID, sessID, body.IdempotencyKey,
 		).Scan(&existingID, &existingSHA)
 		if err == nil && existingID != "" {
-			if existingSHA != reqSHA {
+			if existingSHA != reqSHA && existingSHA != reqSHAV1 {
 				mismatch = true
 			}
 			return nil

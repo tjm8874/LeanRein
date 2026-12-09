@@ -70,9 +70,9 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.2.0` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.2.1` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.2.0` (All 22 Core Harness & Security Audit Issues `#28`–`#49` Resolved — 26 Lean 4 Theorems, 70 HTTP Operations, Gates 0–5B Verified)
+### Current Release Status: `v1.2.1` (Post-v1.2.0 Security & Durability Audit `#55`–`#67` Resolved — 26 Lean 4 Theorems, 70 HTTP Operations, Gates 0–5B Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |

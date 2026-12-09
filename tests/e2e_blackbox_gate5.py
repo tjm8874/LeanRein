@@ -576,7 +576,7 @@ def main() -> None:
 
             sign_counter = 0
 
-            def approve_high_risk_webauthn(appr_id: str, expect_diff_bind: bool = False) -> None:
+            def approve_high_risk_webauthn(appr_id: str, expect_diff_bind: bool = False, displayed_diff_sha: str = "") -> None:
                 nonlocal sign_counter
                 sc_c, _, r_c = http_call(
                     base_url, "POST", f"/api/v1/approvals/{appr_id}/challenge", admin_token, {"device_id": "dev-e2e-phone"}
@@ -585,7 +585,7 @@ def main() -> None:
                 ch_obj = json.loads(r_c)
                 check_keys("POST", "/api/v1/approvals/{approval_id}/challenge", ch_obj)
                 sign_counter += 1
-                diff_sha = ch_obj["challenge"]["summary_sha256"] if expect_diff_bind else ""
+                diff_sha = displayed_diff_sha or (ch_obj["challenge"]["summary_sha256"] if expect_diff_bind else "")
                 wa = build_webauthn_assertion(ed_priv, "127.0.0.1", base_url, sign_counter, ch_obj["signing_message"], diff_sha)
                 sc_d, _, r_d = http_call(
                     base_url, "POST", f"/api/v1/approvals/{appr_id}", admin_token,
@@ -836,7 +836,7 @@ def main() -> None:
             assert sc == 200 and len(json.loads(r_ap_list)["approvals"]) >= 1
             check_keys("GET", "/api/v1/approvals", json.loads(r_ap_list))
 
-            approve_high_risk_webauthn("ap-e2e-tc", expect_diff_bind=True)
+            approve_high_risk_webauthn("ap-e2e-tc", expect_diff_bind=True, displayed_diff_sha=override_args_hash.split(":")[-1])
 
             sc_scm_ok, _, r_scm = http_call(
                 base_url, "POST", "/api/v1/scm/validate", admin_token,

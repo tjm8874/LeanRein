@@ -65,12 +65,13 @@ func verifyWebAuthnUVAssertion(pubKey any, expectedChallengeMsg []byte, scope, e
 	if rpID == "" {
 		rpID = "localhost"
 	}
-	// (#43) Server-fixed ExpectedRPID & ExpectedOrigin (never trust client-picked RP ID or Origin)
-	if wa.ExpectedRPID != "" {
-		wantRP := strings.TrimSpace(wa.ExpectedRPID)
-		if rpID != wantRP && !(wantRP == "localhost" && rpID == "127.0.0.1") && !(wantRP == "127.0.0.1" && rpID == "localhost") {
-			return 0, fmt.Errorf("%w: rp_id %q does not match server RP %q", ErrWebAuthnUVRequired, rpID, wantRP)
-		}
+	// (#43, #57) Always bind RPID and Origin even on direct store-layer calls
+	wantRP := strings.TrimSpace(wa.ExpectedRPID)
+	if wantRP == "" {
+		wantRP = "localhost"
+	}
+	if rpID != wantRP && !(wantRP == "localhost" && rpID == "127.0.0.1") && !(wantRP == "127.0.0.1" && rpID == "localhost") {
+		return 0, fmt.Errorf("%w: rp_id %q does not match server RP %q", ErrWebAuthnUVRequired, rpID, wantRP)
 	}
 	expectedRPHash := sha256.Sum256([]byte(rpID))
 	if string(wa.AuthenticatorData[0:32]) != string(expectedRPHash[:]) {
@@ -98,16 +99,25 @@ func verifyWebAuthnUVAssertion(pubKey any, expectedChallengeMsg []byte, scope, e
 	if cd.Type != "webauthn.get" {
 		return 0, fmt.Errorf("%w: clientData.type=%q != webauthn.get", ErrWebAuthnUVRequired, cd.Type)
 	}
-	if wa.ExpectedOrigin != "" && cd.Origin != wa.ExpectedOrigin {
-		return 0, fmt.Errorf("%w: clientData.origin=%q != %q", ErrWebAuthnUVRequired, cd.Origin, wa.ExpectedOrigin)
+	if wa.ExpectedOrigin != "" {
+		if cd.Origin != wa.ExpectedOrigin {
+			return 0, fmt.Errorf("%w: clientData.origin=%q != %q", ErrWebAuthnUVRequired, cd.Origin, wa.ExpectedOrigin)
+		}
+	} else if !strings.HasPrefix(cd.Origin, "http://"+rpID) && !strings.HasPrefix(cd.Origin, "https://"+rpID) &&
+		!strings.HasPrefix(cd.Origin, "http://127.0.0.1") && !strings.HasPrefix(cd.Origin, "http://localhost") {
+		return 0, fmt.Errorf("%w: untrusted clientData.origin %q for rp_id %q", ErrWebAuthnUVRequired, cd.Origin, rpID)
 	}
 	wantChal := base64.RawURLEncoding.EncodeToString(expectedChallengeMsg)
 	if cd.Challenge != wantChal {
 		return 0, fmt.Errorf("%w: clientData.challenge mismatch", ErrWebAuthnUVRequired)
 	}
 	if scope == string(principal.ScopeTrustCoreOverride) {
-		// (#43) Bind displayed_diff_sha256 to actual diff SHA when canonical_args_hash is `base..head:<diff_sha>`
-		if wa.DisplayedDiffSHA == "" || (wa.DisplayedDiffSHA != expectedSummarySHA && (wa.ExpectedDiffSHA == "" || wa.DisplayedDiffSHA != wa.ExpectedDiffSHA)) {
+		// (#57) Exact diff SHA match when bound; no OR-fallback to agent summary_sha256
+		wantDiff := expectedSummarySHA
+		if wa.ExpectedDiffSHA != "" {
+			wantDiff = wa.ExpectedDiffSHA
+		}
+		if wa.DisplayedDiffSHA == "" || wa.DisplayedDiffSHA != wantDiff {
 			return 0, fmt.Errorf("%w: displayed_diff_sha256 mismatch", ErrWebAuthnUVRequired)
 		}
 	}

@@ -367,13 +367,17 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			if ledgerState == "settled_uncancelable_unknown" || (ledgerState == "settled" && finalSettled < 0) {
 				finalSettled = reserved
 			}
-			if _, err := tx.ExecContext(ctx,
+			res, err := tx.ExecContext(ctx,
 				`UPDATE usage_ledger
 				    SET state = ?, settled_micro_usd = ?, input_units = ?, output_units = ?
 				  WHERE reservation_id = ? AND state = 'reserved'`,
 				ledgerState, finalSettled, inTok, outTok, resID,
-			); err != nil {
+			)
+			if err != nil {
 				return err
+			}
+			if n, _ := res.RowsAffected(); n != 1 {
+				return fmt.Errorf("usage_ledger reservation %s already finalized or missing (rows=%d)", resID, n)
 			}
 		}
 		return nil

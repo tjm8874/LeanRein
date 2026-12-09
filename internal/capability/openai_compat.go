@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -103,6 +105,12 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 	t0 := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
+		// (#67-5) Classify dial/DNS failures as ErrPreSend so pre-connect errors refund instead of billing
+		var opErr *net.OpError
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) || (errors.As(err, &opErr) && opErr.Op == "dial") {
+			return ChatResponse{}, fmt.Errorf("%w: openai_compat %s dial failed: %v", ErrPreSend, ep.ID, err)
+		}
 		return ChatResponse{}, fmt.Errorf("openai_compat request to %s failed: %w", ep.ID, err)
 	}
 	defer resp.Body.Close()

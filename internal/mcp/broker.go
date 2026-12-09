@@ -35,6 +35,7 @@ type Broker struct {
 
 type ConsultPeerArgs struct {
 	Peer         string   `json:"peer" jsonschema:"Target peer family: auto (Jev routed), local-qwen4, grok, gpt, claude, or gemini"`
+	RunID        string   `json:"run_id,omitempty" jsonschema:"Optional active run_id to taint as external upon peer advice ingestion"`
 	Model        string   `json:"model,omitempty" jsonschema:"Optional explicit model slug override"`
 	Prompt       string   `json:"prompt" jsonschema:"Prompt or question to dispatch"`
 	ContextFiles []string `json:"context_files,omitempty" jsonschema:"Optional workspace-relative regular file paths (no symlinks, secrets/.env automatically excluded, 128 KiB cap)"`
@@ -64,7 +65,7 @@ type RunIDArgs struct {
 func (b *Broker) NewServer() *sdkmcp.Server {
 	srv := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    "leanrein",
-		Version: "1.2.0",
+		Version: "1.2.1",
 	}, nil)
 
 	objOut := map[string]any{"type": "object"}
@@ -161,6 +162,7 @@ func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolReques
 
 	res, err := run.ConsultPeer(ctx, b.Store, b.Client, b.Peers, run.ConsultRequest{
 		ProjectID:     b.ProjectID,
+		RunID:         in.RunID,
 		WorkspaceRoot: b.WorkspaceRoot,
 		PeerKey:       peerKey,
 		ModelOverride: in.Model,

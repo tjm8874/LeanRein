@@ -107,6 +107,8 @@ func Open(dbPath string) (*Store, error) {
 	return s, nil
 }
 
+func (s *Store) Path() string { return s.dbPath }
+
 func (s *Store) Close() error {
 	return s.db.Close()
 }

@@ -372,9 +372,13 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 				return fmt.Errorf("%w: paired device %s is not enrolled as biometric_capable", ErrWebAuthnUVRequired, deviceID)
 			}
 			if apprScope == string(principal.ScopeTrustCoreOverride) {
-				diffOK := webauthn.DisplayedDiffSHA == apprSum || (webauthn.ExpectedDiffSHA != "" && webauthn.DisplayedDiffSHA == webauthn.ExpectedDiffSHA)
-				if visCap != 1 || !diffOK {
-					return fmt.Errorf("%w: trust_core_override requires visual_diff_capable=1 and matching displayed_diff_sha256", ErrWebAuthnUVRequired)
+				// (#57) Never fall back to agent-authored summary_sha256 when real diff SHA is bound
+				wantDiff := apprSum
+				if webauthn.ExpectedDiffSHA != "" {
+					wantDiff = webauthn.ExpectedDiffSHA
+				}
+				if visCap != 1 || webauthn.DisplayedDiffSHA == "" || webauthn.DisplayedDiffSHA != wantDiff {
+					return fmt.Errorf("%w: trust_core_override requires visual_diff_capable=1 and exact displayed_diff_sha256", ErrWebAuthnUVRequired)
 				}
 				derivedAssurance = "hardware_biometric_visual_diff"
 			} else {

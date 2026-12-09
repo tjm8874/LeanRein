@@ -481,7 +481,7 @@ def main() -> int:
     assertions += 7
 
     print(
-        f"[Gate 3] OK: db/schema.sql verified (51 regular tables, 61 sqlite_master tables, 48 triggers, {assertions} adversarial & lineage assertions passed)."
+        f"[Gate 3] OK: db/schema.sql verified (52 regular tables, 62 sqlite_master tables, 50 triggers, {assertions} adversarial & lineage assertions passed)."
     )
     return 0
 

@@ -26,16 +26,44 @@ func canonicalWorkspacePath(p string) string {
 }
 
 // migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.1.0 SQLite DBs
-// transactionally to the v1.2.0 schema (52/62/50) without fabricating proofs (#48).
+// transactionally to the v1.2.0 schema (52/62/50) after verifying legacy trigger integrity (#48, #55).
 func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
-	reg, _, _, err := s.schemaCountsUnlocked(ctx)
-	if err != nil || reg != 51 {
-		return fmt.Errorf("unrecognized legacy schema table count %d (expected 51)", reg)
+	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
+	if err != nil || reg != 51 || trg != 48 {
+		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected 51/48)", reg, trg)
 	}
 	var migVer string
-	if err := s.db.QueryRowContext(ctx, "SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil || migVer != "0.9.5" {
+	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil || (migVer != "95" && migVer != "0.9.5") {
 		return fmt.Errorf("unrecognized legacy schema_migrations version %q", migVer)
 	}
+	// (#55) Verify all 48 existing legacy triggers match canonical schema SQL BEFORE migrating (anti-tamper)
+	canonTrgs := map[string]string{}
+	for _, stmt := range extractCreateTriggerStatements(leanrein.SchemaSQL) {
+		if name := triggerNameFromDDL(stmt); name != "" {
+			canonTrgs[name] = normalizeSQL(stmt)
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT name, sql FROM sqlite_master WHERE type='trigger'")
+	if err != nil {
+		return err
+	}
+	var existingTrgs []string
+	for rows.Next() {
+		var name, sqlText string
+		if rows.Scan(&name, &sqlText) == nil {
+			want, ok := canonTrgs[name]
+			if !ok || normalizeSQL(sqlText) != want {
+				rows.Close()
+				return fmt.Errorf("legacy trigger %q failed integrity verification prior to migration", name)
+			}
+			existingTrgs = append(existingTrgs, name)
+		}
+	}
+	rows.Close()
+	if len(existingTrgs) != 48 {
+		return fmt.Errorf("expected 48 verified legacy triggers, got %d", len(existingTrgs))
+	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -43,16 +71,16 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	defer func() { _ = tx.Rollback() }()
 
 	colExists := func(tbl, col string) bool {
-		rows, e := tx.QueryContext(ctx, "PRAGMA table_info("+tbl+")")
+		r2, e := tx.QueryContext(ctx, "PRAGMA table_info("+tbl+")")
 		if e != nil {
 			return false
 		}
-		defer rows.Close()
-		for rows.Next() {
+		defer r2.Close()
+		for r2.Next() {
 			var cid, notnull, pk int
 			var name, ctype string
 			var dflt sql.NullString
-			if rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk) == nil && name == col {
+			if r2.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk) == nil && name == col {
 				return true
 			}
 		}
@@ -92,48 +120,50 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		return err
 	}
 
-	var existingTrgs []string
-	if rows, err := tx.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='trigger'"); err == nil {
-		for rows.Next() {
-			var n string
-			if rows.Scan(&n) == nil {
-				existingTrgs = append(existingTrgs, n)
-			}
-		}
-		rows.Close()
-	}
+	existingSet := map[string]bool{}
 	for _, n := range existingTrgs {
-		if _, err := tx.ExecContext(ctx, "DROP TRIGGER IF EXISTS "+n); err != nil {
-			return err
-		}
+		existingSet[n] = true
 	}
 	for _, stmt := range extractCreateTriggerStatements(leanrein.SchemaSQL) {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("recreate trigger: %w", err)
+		if !existingSet[triggerNameFromDDL(stmt)] {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("create new trigger: %w", err)
+			}
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES ('1.2.0', ?)", time.Now().Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (120, ?)", time.Now().Unix()); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func extractCreateTriggerStatements(schemaSQL string) []string {
+func normalizeSQL(s string) string {
+	return strings.TrimSuffix(strings.Join(strings.Fields(s), " "), ";")
+}
+
+func triggerNameFromDDL(stmt string) string {
+	fields := strings.Fields(stmt)
+	if len(fields) >= 3 && strings.EqualFold(fields[0], "CREATE") && strings.EqualFold(fields[1], "TRIGGER") {
+		return fields[2]
+	}
+	return ""
+}
+
+func extractCreateTriggerStatements(schema string) []string {
 	var out []string
-	idx := 0
-	upper := strings.ToUpper(schemaSQL)
+	rest := schema
 	for {
-		pos := strings.Index(upper[idx:], "CREATE TRIGGER ")
-		if pos < 0 {
+		idx := strings.Index(rest, "CREATE TRIGGER ")
+		if idx < 0 {
 			break
 		}
-		start := idx + pos
-		end := strings.Index(upper[start:], "\nEND;")
-		if end < 0 {
+		rest = rest[idx:]
+		endIdx := strings.Index(rest, "END;")
+		if endIdx < 0 {
 			break
 		}
-		out = append(out, schemaSQL[start:start+end+len("\nEND;")])
-		idx = start + end + len("\nEND;")
+		out = append(out, strings.TrimSpace(rest[:endIdx+4]))
+		rest = rest[endIdx+4:]
 	}
 	return out
 }

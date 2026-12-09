@@ -64,10 +64,17 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		canceledEffects, _ = res.RowsAffected()
-		_, err = tx.ExecContext(r.Context(),
-			"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
-			runID,
-		)
+		// (#63) Only refund reserved budget if there are no in-flight/dispatched effects on this run
+		var inFlight int
+		_ = tx.QueryRowContext(r.Context(),
+			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
+		).Scan(&inFlight)
+		if inFlight == 0 && canceledEffects > 0 {
+			_, err = tx.ExecContext(r.Context(),
+				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
+				runID,
+			)
+		}
 		return err
 	}); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
@@ -107,13 +114,25 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 		next.ServeHTTP(w, r)
 		return
 	}
-	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	// (#61) Enforce 4 MiB hard cap (413 on overflow, never silent truncation) + canonical JSON fingerprint
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, (4<<20)+1))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "failed reading body"})
 		return
 	}
+	if len(rawBody) > 4<<20 {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "request body exceeds 4 MiB limit"})
+		return
+	}
 	r.Body = io.NopCloser(bytes.NewReader(rawBody))
-	sum := sha256.Sum256(rawBody)
+	canonBytes := rawBody
+	var parsed any
+	if json.Unmarshal(rawBody, &parsed) == nil {
+		if cb, cErr := json.Marshal(parsed); cErr == nil {
+			canonBytes = cb
+		}
+	}
+	sum := sha256.Sum256(canonBytes)
 	fp := hex.EncodeToString(sum[:])
 	principalID, _ := authenticatedPrincipal(r.Context())
 	if principalID == "" {
@@ -165,18 +184,19 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 
 	cw := &statusCaptureWriter{ResponseWriter: w, status: http.StatusOK}
 	next.ServeHTTP(cw, r)
-	_ = s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-		if cw.status >= 500 {
-			_, err := tx.ExecContext(r.Context(),
-				"DELETE FROM api_idempotency WHERE principal_id = ? AND idem_key = ? AND method = ? AND route = ?",
-				principalID, idemKey, r.Method, r.URL.Path,
-			)
-			return err
-		}
-		_, err := tx.ExecContext(r.Context(),
+	// (#61) Detach from request cancellation so client disconnect never leaves key stuck in_progress;
+	// redact secret-bearing auth/enroll responses and never delete on 5xx after side effects.
+	respBody := cw.buf.String()
+	if strings.Contains(r.URL.Path, "/auth/session") || strings.Contains(r.URL.Path, "/devices/enroll") {
+		respBody = `{"redacted":true}`
+	}
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	_ = s.Store.WithWriteTx(persistCtx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(persistCtx,
 			`UPDATE api_idempotency SET state = 'completed', status_code = ?, response_json = ?
 			  WHERE principal_id = ? AND idem_key = ? AND method = ? AND route = ?`,
-			cw.status, cw.buf.String(), principalID, idemKey, r.Method, r.URL.Path,
+			cw.status, respBody, principalID, idemKey, r.Method, r.URL.Path,
 		)
 		return err
 	})
@@ -267,7 +287,7 @@ func (s *Server) handleHashRead(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	tagged, shaHex, total, err := tools.ReadHashRangeConfined(s.WorkspaceRoot, body.Path, body.StartLine, body.EndLine)
+	tagged, shaHex, total, truncated, err := tools.ReadHashRangeConfined(s.WorkspaceRoot, body.Path, body.StartLine, body.EndLine)
 	if err != nil {
 		code := http.StatusNotFound
 		if errors.Is(err, tools.ErrForbiddenTarget) {
@@ -280,6 +300,7 @@ func (s *Server) handleHashRead(w http.ResponseWriter, r *http.Request) {
 		"path":        body.Path,
 		"file_sha256": shaHex,
 		"total_lines": total,
+		"truncated":   truncated,
 		"content":     tagged,
 	})
 }
@@ -303,14 +324,19 @@ func (s *Server) handleWorkspaceSearch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleVerifyMCPToolPins(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ServerID string                    `json:"server_id"`
-		Tools    []profile.MCPToolPinInput `json:"tools"`
+		ServerID   string                    `json:"server_id"`
+		ApproveNew *bool                     `json:"approve_new,omitempty"`
+		Tools      []profile.MCPToolPinInput `json:"tools"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	dropped, pinned, err := profile.VerifyOrPinMCPTools(r.Context(), s.Store, body.ServerID, body.Tools)
+	approveNew := true
+	if body.ApproveNew != nil {
+		approveNew = *body.ApproveNew
+	}
+	dropped, pinned, err := profile.VerifyOrPinMCPTools(r.Context(), s.Store, body.ServerID, body.Tools, approveNew)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
@@ -318,6 +344,9 @@ func (s *Server) handleVerifyMCPToolPins(w http.ResponseWriter, r *http.Request)
 	if len(dropped) > 0 {
 		s.loopMu.Lock()
 		s.toolsDropped = append(s.toolsDropped, dropped...)
+		if len(s.toolsDropped) > 64 {
+			s.toolsDropped = s.toolsDropped[len(s.toolsDropped)-64:]
+		}
 		s.loopMu.Unlock()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

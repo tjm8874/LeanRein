@@ -184,9 +184,9 @@ type MCPToolPinInput struct {
 	SideEffectClass string `json:"side_effect_class,omitempty"`
 }
 
-// VerifyOrPinMCPTools enforces rug-pull resistance via `mcp_tool_pins` (#32).
-// First-seen tools are pinned; any tool whose descriptor SHA-256 mutates is dropped.
-func VerifyOrPinMCPTools(ctx context.Context, st *store.Store, serverID string, tools []MCPToolPinInput) ([]string, int, error) {
+// VerifyOrPinMCPTools enforces rug-pull resistance via `mcp_tool_pins` (#32, #66).
+// Canonicalizes schema JSON before SHA-256 hashing; only pins new tools when approveNew is true.
+func VerifyOrPinMCPTools(ctx context.Context, st *store.Store, serverID string, tools []MCPToolPinInput, approveNew bool) ([]string, int, error) {
 	dropped := []string{}
 	pinned := 0
 	now := time.Now().Unix()
@@ -195,7 +195,14 @@ func VerifyOrPinMCPTools(ctx context.Context, st *store.Store, serverID string, 
 			if tl.ToolName == "" {
 				continue
 			}
-			sum := sha256.Sum256([]byte(tl.Description + "\x00" + tl.SchemaJSON))
+			canonSchema := strings.TrimSpace(tl.SchemaJSON)
+			var parsed any
+			if json.Unmarshal([]byte(canonSchema), &parsed) == nil {
+				if cb, cErr := json.Marshal(parsed); cErr == nil {
+					canonSchema = string(cb)
+				}
+			}
+			sum := sha256.Sum256([]byte(strings.TrimSpace(tl.Description) + "\x00" + canonSchema))
 			digest := hex.EncodeToString(sum[:])
 			var existing string
 			qErr := tx.QueryRowContext(ctx,
@@ -206,6 +213,10 @@ func VerifyOrPinMCPTools(ctx context.Context, st *store.Store, serverID string, 
 				if existing != digest {
 					dropped = append(dropped, serverID+":"+tl.ToolName)
 				}
+				continue
+			}
+			if !approveNew {
+				dropped = append(dropped, serverID+":"+tl.ToolName)
 				continue
 			}
 			cls := tl.SideEffectClass

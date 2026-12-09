@@ -46,6 +46,7 @@ type LoopState struct {
 	TreeCycleDetected    bool
 	WarnedOnce           bool
 	HumanTakeover        bool
+	PendingApprovalID    string `json:"pending_approval_id,omitempty"`
 	Stop                 StopReason
 }
 
@@ -126,6 +127,7 @@ type DeterminismEnv struct {
 	Now               func() time.Time
 	NewID             func(prefix string) string
 	ExternalResponses []string
+	ApprovalCancelSeq int
 	cassetteIdx       int
 }
 

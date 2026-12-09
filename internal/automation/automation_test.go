@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tjm8874/LeanRein/internal/principal"
@@ -114,8 +115,12 @@ func TestGate0SCMGuardMergeQueueAndFiveAssetAutoYank(t *testing.T) {
 		signSeq++
 		ad, cd, sp := store.BuildWebAuthnAssertion("localhost", "http://localhost:8420", signSeq, true, true, cp.SigningMessage())
 		sig := ed25519.Sign(priv, sp)
+		dispSHA := cp.SummarySHA256
+		if i := strings.LastIndex(argsHash, ":"); i > 0 && i+1 < len(argsHash) {
+			dispSHA = argsHash[i+1:]
+		}
 		if _, err := st.ApproveWithDeviceProof(ctx, apprID, "human:owner", "dev-bio", cp.ChallengeID, nil, &store.WebAuthnAssertion{
-			RPID: "localhost", AuthenticatorData: ad, ClientDataJSON: cd, Signature: sig, DisplayedDiffSHA: cp.SummarySHA256,
+			RPID: "localhost", AuthenticatorData: ad, ClientDataJSON: cd, Signature: sig, DisplayedDiffSHA: dispSHA,
 		}); err != nil {
 			t.Fatal(err)
 		}

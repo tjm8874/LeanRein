@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -218,5 +219,40 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	_, stBody, _ := rig.callJSON(http.MethodGet, "/api/v1/status", nil, nil)
 	if len(mpDrop["dropped"].([]any)) != 1 || len(stBody["tools_dropped"].([]any)) != 1 {
 		t.Fatalf("#32 rug-pull drop failed: drop=%+v status=%+v", mpDrop, stBody["tools_dropped"])
+	}
+
+	// 10. v1.2.1 Audit Regressions (#56, #58, #59, #62, #64)
+	// #56: base_ref alias pointing to same commit as head_ref cannot bypass Gate-0 merge-base check
+	if _, err := automation.ValidateAndRecordSCM(ctx, rig.srv.Store, automation.SCMActionRequest{
+		ProjectID: "default", RepoDir: gitDir, BaseRef: "refs/heads/leanrein/evil", TargetKind: "scm_push", BranchRef: "leanrein/evil",
+	}); err == nil {
+		t.Fatal("#56 failed: base_ref alias spoof must not bypass merge-base trust core check")
+	}
+	// #58: delegated_policy rejects non-scm_merge scopes and non-hex head_sha
+	if cBadDel, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/delegated", map[string]any{
+		"action_scope": "tool_call", "merge_policy_id": "mp-1", "target_resource": "main@deadbeef",
+	}, nil); cBadDel != http.StatusConflict {
+		t.Fatalf("#58 failed: delegated_policy tool_call must fail 409, got %d", cBadDel)
+	}
+	// #62: retrying identical run create after session taint rises must succeed 202 (not 409)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{
+		"run_id": "r-retry", "idempotency_key": "k-retry-62", "prompt": "same prompt",
+	}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/events", map[string]any{
+		"kind": "tool_result", "text": "taint session now",
+	}, nil)
+	if cRetry, rRetry, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{
+		"run_id": "r-retry-2", "idempotency_key": "k-retry-62", "prompt": "same prompt",
+	}, nil); cRetry != http.StatusAccepted || rRetry["deduplicated"] != true {
+		t.Fatalf("#62 failed: retry after session taint rise must return 202 deduplicated, got %d %+v", cRetry, rRetry)
+	}
+	// #59: external-tainted run cannot insert webhook_send external_effect without approval_id
+	if err := rig.srv.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx,
+			`INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at)
+			 VALUES ('eff-no-appr', 'default', 'r-ifc', 'r-ifc', 'sess-default', 'webhook_send', 'https://x', 'ik-no-appr', 'sha1', 'prepared', 1)`)
+		return e
+	}); err == nil {
+		t.Fatal("#59 failed: tainted webhook_send without approval_id must be rejected by SQLite trigger")
 	}
 }

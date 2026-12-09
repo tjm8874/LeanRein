@@ -714,20 +714,28 @@ CREATE TABLE external_effects (
   updated_at              INTEGER NOT NULL
 );
 
--- (#39) 1:1 Approval <-> External Effect consumption binding in SQLite kernel
+-- (#39, #59) 1:1 Approval <-> External Effect consumption binding + tainted external send guard in SQLite kernel
 CREATE TRIGGER external_effects_consume_approval
 AFTER INSERT ON external_effects
-WHEN NEW.approval_id IS NOT NULL AND NEW.approval_id != ''
+WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')
+  OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward')
+      AND NEW.run_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = NEW.run_id AND r.taint_class = 'external'))
 BEGIN
   SELECT CASE
+    WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''
+    THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')
     WHEN NOT EXISTS (
       SELECT 1 FROM approvals a
        WHERE a.approval_id = NEW.approval_id
          AND a.project_id = NEW.project_id
          AND a.status = 'approved'
          AND a.consumed_by_effect_id IS NULL
+         AND a.hard_expires_at > unixepoch()
+         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)
+         AND (a.canonical_args_hash = '' OR a.canonical_args_hash = NEW.canonical_req_sha256)
     )
-    THEN RAISE(ABORT, 'external_effects.approval_id requires an approved unconsumed approval in same project')
+    THEN RAISE(ABORT, 'external_effects.approval_id requires valid, unexpired, matching-hash/run unconsumed approval')
   END;
   UPDATE approvals
      SET consumed_by_effect_id = NEW.effect_id

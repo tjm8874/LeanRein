@@ -388,11 +388,11 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// (#44) Block delegated_policy for scm_release & trust_core_override; enforce active merge_policy & commit binding
-	if body.ActionScope == principal.ScopeSCMRelease || body.ActionScope == principal.ScopeTrustCoreOverride {
+	// (#44, #58) Allowlist: delegated_policy may ONLY approve commit-bound scm_merge under an active merge_policy
+	if body.ActionScope != principal.ScopeSCMMerge {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"allowed": false,
-			"error":   "delegated_policy cannot approve scm_release or trust_core_override (biometric challenge required)",
+			"error":   "delegated_policy is restricted to commit-bound scm_merge (biometric challenge required for other scopes)",
 		})
 		return
 	}
@@ -405,9 +405,20 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, disabled, or expired"})
 		return
 	}
-	if body.ActionScope == principal.ScopeSCMMerge && !strings.Contains(body.TargetResource, "@") {
-		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "delegated scm_merge requires commit-bound target_ref@head_sha"})
+	atIdx := strings.LastIndex(body.TargetResource, "@")
+	headSHA := ""
+	if atIdx > 0 {
+		headSHA = strings.TrimSpace(body.TargetResource[atIdx+1:])
+	}
+	if len(headSHA) < 7 || len(headSHA) > 40 {
+		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "delegated scm_merge requires valid target_ref@<7..40-hex-sha>"})
 		return
+	}
+	for _, ch := range headSHA {
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "delegated scm_merge head_sha must be hexadecimal"})
+			return
+		}
 	}
 
 	apprID := fmt.Sprintf("appr-del-%d", time.Now().UnixNano())
@@ -427,9 +438,9 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 			   tool_name, side_effect_class, taint_source_summary, target_resource,
 			   canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at,
 			   status, auth_assurance, decided_by_principal, decided_at
-			 ) VALUES (?, ?, ?, ?, NULL, 'system:core', 'owner', ?, 'delegated_policy', ?, NULL, ?, 'write_external', NULL, ?, 'sha256:del', ?, ?, 7500, ?, ?, 'approved', 'delegated_policy', ?, ?)`,
+			 ) VALUES (?, ?, ?, ?, NULL, 'system:core', 'owner', ?, 'delegated_policy', ?, NULL, ?, 'write_external', NULL, ?, ?, ?, ?, 6500, ?, ?, 'approved', 'delegated_policy', ?, ?)`,
 			apprID, body.ProjectID, nullRun, runAudit, string(body.ActionScope), body.MergePolicyID,
-			string(body.ActionScope), body.TargetResource, body.TargetResource, sumHex, now+900, now+3600, authedPrincipal, now,
+			string(body.ActionScope), body.TargetResource, sumHex, body.TargetResource, sumHex, now+900, now+3600, authedPrincipal, now,
 		)
 		return e
 	})

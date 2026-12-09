@@ -34,8 +34,8 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 	if kind == "" {
 		kind = "user_msg"
 	}
-	// (#38) Authoritative event taint_class: tool_result / untrusted inputs cannot self-declare clean
-	if trust == "" || kind == "tool_result" {
+	// (#38, #60) Authoritative event taint_class: only owner-authored user_msg/system_notice may be clean
+	if trust == "" || (kind != "user_msg" && kind != "system_notice" && kind != "assistant_msg") {
 		trust = "untrusted"
 	}
 	evTaint := "external"
@@ -384,11 +384,24 @@ func SpillToolOverflowArtifact(ctx context.Context, st *store.Store, projectID, 
 	sum := sha256.Sum256([]byte(payload))
 	shaHex := hex.EncodeToString(sum[:])
 	artID := fmt.Sprintf("art-ovf-%s-%d", shaHex[:10], time.Now().UnixNano())
+	relPath := "overflow/" + artID + ".txt"
+	// (#64) Persist full overflow payload to out-of-workspace artifact dir BEFORE marking ready
+	baseDir := os.TempDir()
+	if p := st.Path(); p != "" && p != ":memory:" {
+		baseDir = filepath.Dir(p)
+	}
+	artDir := filepath.Join(baseDir, "overflow")
+	if err := os.MkdirAll(artDir, 0o700); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(filepath.Join(artDir, artID+".txt"), []byte(payload), 0o600); err != nil {
+		return "", "", err
+	}
 	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(ctx,
 			`INSERT INTO artifacts(artifact_id, project_id, origin_run_id, kind, filename, mime_type, byte_size, sha256, storage_rel_path, provenance_json, upload_state, created_at)
 			 VALUES (?, ?, ?, 'tool_overflow', ?, 'text/plain', ?, ?, ?, ?, 'ready', ?)`,
-			artID, projectID, runID, toolName+".overflow.txt", len(payload), shaHex, "overflow/"+artID+".txt",
+			artID, projectID, runID, toolName+".overflow.txt", len(payload), shaHex, relPath,
 			fmt.Sprintf(`{"tool":%q,"bytes":%d}`, toolName, len(payload)), now,
 		)
 		return e

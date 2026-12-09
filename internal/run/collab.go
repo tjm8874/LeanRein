@@ -233,10 +233,12 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 		return ConsultResult{}, fmt.Errorf("atomic settlement/effect commit failed: %w", finErr)
 	}
 	if req.RunID != "" {
-		_ = st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		if tErr := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
 			_, e := tx.ExecContext(ctx, "UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = ?", req.RunID)
 			return e
-		})
+		}); tErr != nil {
+			return ConsultResult{}, fmt.Errorf("failed to escalate run taint after peer consult: %w", tErr)
+		}
 	}
 
 	return ConsultResult{

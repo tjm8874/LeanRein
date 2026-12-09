@@ -14,12 +14,17 @@ import (
 
 func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, req ChatRequest) (ChatResponse, error) {
 	var sysParts []string
-	var msgs []Message
+	var msgs []any
 	for _, m := range req.Messages {
 		if m.Role == "system" {
 			sysParts = append(sysParts, m.Content)
+		} else if m.Role == "tool" {
+			msgs = append(msgs, map[string]any{
+				"role":    "user",
+				"content": []map[string]any{{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Content}},
+			})
 		} else {
-			msgs = append(msgs, m)
+			msgs = append(msgs, map[string]any{"role": m.Role, "content": m.Content})
 		}
 	}
 	maxToks := req.MaxTokens
@@ -129,7 +134,8 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 
 func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string, req ChatRequest) (ChatResponse, error) {
 	type part struct {
-		Text string `json:"text"`
+		Text             string         `json:"text,omitempty"`
+		FunctionResponse map[string]any `json:"functionResponse,omitempty"`
 	}
 	type content struct {
 		Role  string `json:"role,omitempty"`
@@ -143,6 +149,12 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 			sysParts = append(sysParts, part{Text: m.Content})
 		case "assistant":
 			contents = append(contents, content{Role: "model", Parts: []part{{Text: m.Content}}})
+		case "tool":
+			fn := m.ToolName
+			if fn == "" {
+				fn = m.ToolCallID
+			}
+			contents = append(contents, content{Role: "user", Parts: []part{{FunctionResponse: map[string]any{"name": fn, "response": map[string]any{"result": m.Content}}}}})
 		default:
 			contents = append(contents, content{Role: "user", Parts: []part{{Text: m.Content}}})
 		}
