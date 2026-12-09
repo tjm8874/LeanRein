@@ -9,10 +9,11 @@ cd "$ROOT_DIR"
 
 TAG_SHA="$(git rev-parse "${TAG}^{commit}")"
 WT_DIR="$(mktemp -d /tmp/leanrein_release_XXXXXX)"
-trap 'git worktree remove --force "$WT_DIR" >/dev/null 2>&1 || true; rm -rf "$WT_DIR"' EXIT
+trap 'rm -rf "$WT_DIR"' EXIT
 
-echo "=== [Release Provenance] Clean checkout of ${TAG} (${TAG_SHA}) ==="
-git worktree add --detach "$WT_DIR" "$TAG_SHA" >/dev/null
+echo "=== [Release Provenance] Clean clone checkout of ${TAG} (${TAG_SHA}) ==="
+git clone --quiet --no-hardlinks "$ROOT_DIR" "$WT_DIR"
+git -C "$WT_DIR" checkout --quiet --detach "$TAG_SHA"
 
 OUT_DIR="$ROOT_DIR/dist/release_${TAG}"
 rm -rf "$OUT_DIR"
@@ -35,12 +36,12 @@ for entry in "${TARGETS[@]}"; do
   (
     cd "$WT_DIR"
     CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-      go build -trimpath -ldflags="-s -w" -o "$outpath" ./cmd/leanrein
+      go build -buildvcs=true -trimpath -ldflags="-s -w" -o "$outpath" ./cmd/leanrein
   )
   # Verify embedded VCS metadata: exact tag commit SHA and clean (vcs.modified != true) (#99)
   META="$(go version -m "$outpath")"
-  VCS_REV="$(echo "$META" | awk '/vcs\.revision/{print $3}')"
-  VCS_MOD="$(echo "$META" | awk '/vcs\.modified/{print $3}')"
+  VCS_REV="$(echo "$META" | sed -n 's/.*vcs\.revision=//p' | head -n 1 | tr -d '[:space:]')"
+  VCS_MOD="$(echo "$META" | sed -n 's/.*vcs\.modified=//p' | head -n 1 | tr -d '[:space:]')"
   if [[ "$VCS_REV" != "$TAG_SHA" ]]; then
     echo "ERROR: $outname vcs.revision=$VCS_REV != tag commit $TAG_SHA" >&2
     exit 1
