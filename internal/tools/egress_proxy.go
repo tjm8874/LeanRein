@@ -6,29 +6,34 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
 )
 
-// EgressPolicyFunc returns the live `(inferenceEgress, channelEgress, allowedDomainsCSV)`
-// for a given request so runtime project egress downgrades take effect immediately.
-type EgressPolicyFunc func() (inferenceEgress, channelEgress, allowedDomainsCSV string)
+// EgressPolicyFunc returns the live `(inferenceEgress, channelEgress, allowedDomainsCSV, err)`
+// for a given request. Any lookup error or unknown posture fails closed (#7).
+type EgressPolicyFunc func() (inferenceEgress, channelEgress, allowedDomainsCSV string, err error)
 
-// EgressProxy is LeanRein's loopback domain-verified HTTP & CONNECT proxy (§4.2, §5.1, §11.5).
-// Sandboxed subprocesses have direct network access blocked by the OS kernel and may only
-// reach external hosts permitted by `allowed_domains` and 2-axis Egress posture.
+// EgressProxy is LeanRein's loopback domain- and IP-verified HTTP & CONNECT proxy (§4.2, §5.1, §11.5).
 type EgressProxy struct {
 	Policy     EgressPolicyFunc
 	Audit      *EgressAuditRing
-	DialTarget func(ctx context.Context, network, addr string) (net.Conn, error)
-	AllowLocal bool // used only in unit tests with loopback upstream fixtures
+	LookupIP   func(ctx context.Context, host string) ([]netip.Addr, error)
+	DialTarget func(ctx context.Context, network, pinnedIPPort string) (net.Conn, error)
+	AllowLocal bool // used only in local loopback upstream fixtures
 
 	mu       sync.Mutex
 	ln       net.Listener
 	srv      *http.Server
 	bindAddr string
 	port     int
+	closed   bool
+
+	tunnelMu sync.Mutex
+	nextTID  uint64
+	tunnels  map[uint64][2]net.Conn
 }
 
 func StartEgressProxy(policy EgressPolicyFunc, audit *EgressAuditRing) (*EgressProxy, error) {
@@ -59,6 +64,7 @@ func (p *EgressProxy) Start() error {
 	p.ln = ln
 	p.port = tcpAddr.Port
 	p.bindAddr = fmt.Sprintf("127.0.0.1:%d", p.port)
+	p.closed = false
 	p.srv = &http.Server{
 		Handler:           http.HandlerFunc(p.ServeHTTP),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -72,79 +78,192 @@ func (p *EgressProxy) Start() error {
 func (p *EgressProxy) Addr() string { return p.bindAddr }
 func (p *EgressProxy) Port() int    { return p.port }
 
+// RevokeActiveTunnels immediately closes both ends of all in-flight hijacked CONNECT tunnels (#13).
+func (p *EgressProxy) RevokeActiveTunnels() int {
+	p.tunnelMu.Lock()
+	active := make([][2]net.Conn, 0, len(p.tunnels))
+	for id, pair := range p.tunnels {
+		active = append(active, pair)
+		delete(p.tunnels, id)
+	}
+	p.tunnelMu.Unlock()
+
+	for _, pair := range active {
+		if pair[0] != nil {
+			_ = pair[0].Close()
+		}
+		if pair[1] != nil {
+			_ = pair[1].Close()
+		}
+	}
+	return len(active)
+}
+
+func (p *EgressProxy) ActiveTunnelCount() int {
+	p.tunnelMu.Lock()
+	defer p.tunnelMu.Unlock()
+	return len(p.tunnels)
+}
+
 func (p *EgressProxy) Close() error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.srv != nil {
-		_ = p.srv.Close()
+	p.closed = true
+	srv := p.srv
+	ln := p.ln
+	p.ln = nil
+	p.mu.Unlock()
+
+	p.RevokeActiveTunnels()
+	if srv != nil {
+		_ = srv.Close()
 	}
-	if p.ln != nil {
-		err := p.ln.Close()
-		p.ln = nil
-		return err
+	if ln != nil {
+		return ln.Close()
 	}
 	return nil
 }
 
-func (p *EgressProxy) checkAndDial(ctx context.Context, hostPort, defaultPort string) (net.Conn, int, string) {
-	host := strings.TrimSpace(hostPort)
-	port := defaultPort
-	if h, pt, err := net.SplitHostPort(host); err == nil {
-		host, port = h, pt
+func isExternalEgressPermitted(infEg, chEg string) bool {
+	// External internet hosts require explicit `cloud_allowed` inference posture AND an active channel posture (#7).
+	if infEg != "cloud_allowed" {
+		return false
 	}
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return chEg == "standard" || chEg == "strict_allowlist"
+}
+
+func (p *EgressProxy) ensureAudit() *EgressAuditRing {
+	if p.Audit == nil {
+		p.Audit = NewEgressAuditRing(32)
+	}
+	return p.Audit
+}
+
+func (p *EgressProxy) checkAndDial(ctx context.Context, hostPort, defaultPort string, isConnect bool) (net.Conn, int, string) {
+	rawTarget := strings.TrimSpace(hostPort)
+	host := rawTarget
+	port := defaultPort
+	if h, pt, err := net.SplitHostPort(rawTarget); err == nil {
+		host, port = h, pt
+	} else if strings.HasPrefix(rawTarget, "[") && strings.HasSuffix(rawTarget, "]") {
+		host = strings.TrimSuffix(strings.TrimPrefix(rawTarget, "["), "]")
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	if host == "" {
 		return nil, http.StatusBadRequest, "missing target host"
 	}
 
-	infEg, chEg, allowedCSV := "cloud_allowed", "standard", ""
-	if p.Policy != nil {
-		infEg, chEg, allowedCSV = p.Policy()
+	// 1. Fail-closed 2-axis Egress posture lookup (#7)
+	if p.Policy == nil {
+		p.ensureAudit().RecordDenied(host, "missing_egress_policy_provider")
+		return nil, http.StatusForbidden, "egress policy unavailable: fail-closed"
 	}
-	// 2-axis Egress minimum check (`min(inference, channel)` for general tools, §2 Contract 4 & §4.2)
-	if infEg == "loopback_only" || chEg == "none" {
-		p.Audit.RecordDenied(host, "blocked_by_2axis_egress_posture")
+	infEg, chEg, allowedCSV, polErr := p.Policy()
+	if polErr != nil {
+		p.ensureAudit().RecordDenied(host, "egress_policy_lookup_error")
+		return nil, http.StatusForbidden, "egress policy lookup error: fail-closed"
+	}
+	if !isExternalEgressPermitted(infEg, chEg) {
+		p.ensureAudit().RecordDenied(host, "blocked_by_2axis_egress_posture")
 		return nil, http.StatusForbidden, "outbound egress blocked by project 2-axis egress posture"
 	}
-	if !IsDomainAllowed(host, allowedCSV) {
-		p.Audit.RecordDenied(host, "domain_not_in_allowed_domains")
+
+	// 2. Domain allowlist & destination port check (#19)
+	domainOK, portOK := IsDomainAndPortAllowed(host, port, isConnect, allowedCSV)
+	if !domainOK {
+		p.ensureAudit().RecordDenied(host, "domain_not_in_allowed_domains")
 		return nil, http.StatusForbidden, fmt.Sprintf("domain %q denied by LeanRein Egress Proxy", host)
 	}
+	if !portOK {
+		p.ensureAudit().RecordDenied(host, "destination_port_not_allowed")
+		return nil, http.StatusForbidden, fmt.Sprintf("destination port %s on %q denied by LeanRein Egress Proxy", port, host)
+	}
 
-	if ip := net.ParseIP(host); ip != nil {
-		if !p.AllowLocal && IsBlockedSSRFIP(ip) {
-			p.Audit.RecordDenied(host, "ssrf_private_or_metadata_ip")
-			return nil, http.StatusForbidden, "private/loopback/metadata IP literal blocked"
+	// 3. Single-shot address resolution & RFC 6890 SSRF verification (#6, #19)
+	var addrs []netip.Addr
+	if litAddr, err := netip.ParseAddr(host); err == nil {
+		addrs = []netip.Addr{litAddr}
+	} else {
+		lookup := p.LookupIP
+		if lookup == nil {
+			lookup = func(c context.Context, h string) ([]netip.Addr, error) {
+				return net.DefaultResolver.LookupNetIP(c, "ip", h)
+			}
 		}
-	} else if !p.AllowLocal && p.DialTarget == nil {
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-		if err != nil || len(ips) == 0 {
-			p.Audit.RecordDenied(host, "dns_resolution_failed")
+		resolved, err := lookup(ctx, host)
+		if err != nil || len(resolved) == 0 {
+			p.ensureAudit().RecordDenied(host, "dns_resolution_failed")
 			return nil, http.StatusBadGateway, "DNS resolution failed"
 		}
-		for _, ipAddr := range ips {
-			if IsBlockedSSRFIP(ipAddr.IP) {
-				p.Audit.RecordDenied(host, "ssrf_dns_rebinding_blocked")
-				return nil, http.StatusForbidden, "resolved private/loopback/metadata IP blocked"
+		addrs = resolved
+	}
+
+	if !p.AllowLocal {
+		for _, addr := range addrs {
+			if IsBlockedSSRFAddr(addr) {
+				p.ensureAudit().RecordDenied(host, "ssrf_special_use_ip_blocked")
+				return nil, http.StatusForbidden, "resolved special-use/private/metadata IP blocked"
 			}
 		}
 	}
 
+	// 4. Dial ONLY verified IP literals — never pass the unpinned hostname to dial (#6)
 	dial := p.DialTarget
 	if dial == nil {
 		d := &net.Dialer{Timeout: 10 * time.Second}
 		dial = d.DialContext
 	}
-	conn, err := dial(ctx, "tcp", net.JoinHostPort(host, port))
-	if err != nil {
-		return nil, http.StatusBadGateway, err.Error()
+	var lastErr error
+	for _, verifiedAddr := range addrs {
+		pinnedTarget := net.JoinHostPort(verifiedAddr.Unmap().String(), port)
+		conn, err := dial(ctx, "tcp", pinnedTarget)
+		if err == nil {
+			return conn, http.StatusOK, ""
+		}
+		lastErr = err
 	}
-	return conn, http.StatusOK, ""
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no dialable verified address")
+	}
+	return nil, http.StatusBadGateway, lastErr.Error()
+}
+
+func (p *EgressProxy) registerTunnel(upConn, cliConn net.Conn) (uint64, bool) {
+	p.mu.Lock()
+	closed := p.closed
+	p.mu.Unlock()
+	if closed {
+		return 0, false
+	}
+	if p.Policy == nil {
+		return 0, false
+	}
+	infEg, chEg, _, err := p.Policy()
+	if err != nil || !isExternalEgressPermitted(infEg, chEg) {
+		return 0, false
+	}
+
+	p.tunnelMu.Lock()
+	defer p.tunnelMu.Unlock()
+	if p.tunnels == nil {
+		p.tunnels = make(map[uint64][2]net.Conn)
+	}
+	p.nextTID++
+	id := p.nextTID
+	p.tunnels[id] = [2]net.Conn{upConn, cliConn}
+	return id, true
+}
+
+func (p *EgressProxy) unregisterAndCloseTunnel(id uint64, upConn, cliConn net.Conn) {
+	p.tunnelMu.Lock()
+	delete(p.tunnels, id)
+	p.tunnelMu.Unlock()
+	_ = upConn.Close()
+	_ = cliConn.Close()
 }
 
 func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
-		upConn, status, msg := p.checkAndDial(r.Context(), r.Host, "443")
+		upConn, status, msg := p.checkAndDial(r.Context(), r.Host, "443", true)
 		if status != http.StatusOK {
 			http.Error(w, msg, status)
 			return
@@ -160,9 +279,24 @@ func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = upConn.Close()
 			return
 		}
-		_, _ = cliConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
-		go tunnelStream(upConn, cliConn)
-		go tunnelStream(cliConn, upConn)
+		tid, allowed := p.registerTunnel(upConn, cliConn)
+		if !allowed {
+			_ = upConn.Close()
+			_ = cliConn.Close()
+			return
+		}
+		if _, err := cliConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+			p.unregisterAndCloseTunnel(tid, upConn, cliConn)
+			return
+		}
+		go func() {
+			defer p.unregisterAndCloseTunnel(tid, upConn, cliConn)
+			_, _ = io.Copy(upConn, cliConn)
+		}()
+		go func() {
+			defer p.unregisterAndCloseTunnel(tid, upConn, cliConn)
+			_, _ = io.Copy(cliConn, upConn)
+		}()
 		return
 	}
 
@@ -170,16 +304,26 @@ func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if targetHost == "" {
 		targetHost = r.Host
 	}
-	upConn, status, msg := p.checkAndDial(r.Context(), targetHost, "80")
+	defaultPort := "80"
+	if strings.EqualFold(r.URL.Scheme, "https") {
+		defaultPort = "443"
+	}
+	upConn, status, msg := p.checkAndDial(r.Context(), targetHost, defaultPort, false)
 	if status != http.StatusOK {
 		http.Error(w, msg, status)
 		return
 	}
 	defer upConn.Close()
 
+	used := false
 	tr := &http.Transport{
-		Proxy: nil,
+		Proxy:             nil,
+		DisableKeepAlives: true,
 		DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
+			if used {
+				return nil, fmt.Errorf("pinned connection already consumed")
+			}
+			used = true
 			return upConn, nil
 		},
 	}
@@ -191,6 +335,7 @@ func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if outReq.URL.Host == "" {
 		outReq.URL.Host = targetHost
 	}
+	outReq.Host = targetHost
 	resp, err := tr.RoundTrip(outReq)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -204,21 +349,6 @@ func (p *EgressProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 16<<20))
-}
-
-func tunnelStream(dst, src net.Conn) {
-	defer dst.Close()
-	defer src.Close()
-	_, _ = io.Copy(dst, src)
-}
-
-// IsBlockedSSRFIP blocks loopback, private RFC1918/ULA, link-local (169.254.169.254), andunspecified IPs.
-func IsBlockedSSRFIP(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
 }
 
 // SuggestAllowedDomains returns deduplicated denied domains observed by the Egress Proxy (§6.1 `leanrein egress suggest`).

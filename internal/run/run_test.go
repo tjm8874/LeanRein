@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -117,5 +118,68 @@ func TestWorktreeStepSnapshotAndRewind(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("SECURITY BREACH (#17): host git executed malicious core.fsmonitor or hooksPath!")
+	}
+
+	// (#11) Linked worktree (`.git` regular file) + Japanese & embedded-newline filenames + nested untracked dir cleanup + tree verification!
+	commitCmd := exec.Command("git", "add", "hello.go")
+	commitCmd.Dir = tmpRepo
+	_, _ = commitCmd.CombinedOutput()
+	c2 := exec.Command("git", "commit", "-m", "init")
+	c2.Dir = tmpRepo
+	if out, err := c2.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v (%s)", err, out)
+	}
+
+	linkedWT := filepath.Join(t.TempDir(), "linked-wt")
+	wtAdd := exec.Command("git", "worktree", "add", "--detach", linkedWT)
+	wtAdd.Dir = tmpRepo
+	if out, err := wtAdd.CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v (%s)", err, out)
+	}
+
+	jpFile := filepath.Join(linkedWT, "設計仕様_日本語ファイル.txt")
+	if err := os.WriteFile(jpFile, []byte("日本語オリジナル内容\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var nlFile string
+	if runtime.GOOS != "windows" {
+		nlFile = filepath.Join(linkedWT, "line1\nline2_name.txt")
+		if err := os.WriteFile(nlFile, []byte("NEWLINE_FILENAME_V1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	shaLinked, err := CaptureStepSnapshot(ctx, st, linkedWT, "run-rw", 10)
+	if err != nil {
+		t.Fatalf("CaptureStepSnapshot linkedWT: %v", err)
+	}
+
+	// Mutate Japanese & newline files and create nested rogue directories
+	_ = os.WriteFile(jpFile, []byte("書き換え後\n"), 0o644)
+	if nlFile != "" {
+		_ = os.WriteFile(nlFile, []byte("CORRUPTED\n"), 0o644)
+	}
+	rogueNested := filepath.Join(linkedWT, "rogue_dir", "sub", "unwanted_追加.txt")
+	_ = os.MkdirAll(filepath.Dir(rogueNested), 0o755)
+	_ = os.WriteFile(rogueNested, []byte("trash"), 0o644)
+
+	restoredLinked, err := RewindToStep(ctx, st, linkedWT, "run-rw", 10)
+	if err != nil || restoredLinked != shaLinked {
+		t.Fatalf("RewindToStep on linked worktree with Japanese/newline filenames failed: sha=%s want=%s err=%v", restoredLinked, shaLinked, err)
+	}
+	// Verify linked worktree `.git` regular file was NOT deleted (#11)
+	if fi, err := os.Lstat(filepath.Join(linkedWT, ".git")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("linked worktree .git regular file was lost during rewind: err=%v", err)
+	}
+	if rawJP, err := os.ReadFile(jpFile); err != nil || string(rawJP) != "日本語オリジナル内容\n" {
+		t.Fatalf("Japanese filename lost or corrupted after rewind (#11): err=%v got=%q", err, string(rawJP))
+	}
+	if nlFile != "" {
+		if rawNL, err := os.ReadFile(nlFile); err != nil || string(rawNL) != "NEWLINE_FILENAME_V1\n" {
+			t.Fatalf("Newline filename lost or corrupted after rewind (#11): err=%v got=%q", err, string(rawNL))
+		}
+	}
+	if _, err := os.Stat(filepath.Join(linkedWT, "rogue_dir")); !os.IsNotExist(err) {
+		t.Fatalf("expected rogue_dir to be pruned on rewind")
 	}
 }

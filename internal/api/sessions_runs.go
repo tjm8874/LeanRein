@@ -415,7 +415,11 @@ func (s *Server) handleRewind(w http.ResponseWriter, r *http.Request) {
 	}
 	treeSHA, err := run.RewindToStep(r.Context(), s.Store, s.WorkspaceRoot, runID, body.StepNo)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeJSON(w, code, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -427,16 +431,17 @@ func (s *Server) handleRewind(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleHashEdit(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Path   string           `json:"path,omitempty"`
-		Buffer string           `json:"buffer,omitempty"`
-		Hunks  []tools.EditHunk `json:"hunks"`
+		Path               string           `json:"path,omitempty"`
+		ExpectedFileSHA256 string           `json:"expected_file_sha256,omitempty"`
+		Buffer             string           `json:"buffer,omitempty"`
+		Hunks              []tools.EditHunk `json:"hunks"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
 	if body.Path != "" {
-		out, err := tools.ApplyHashEditFile(s.WorkspaceRoot, body.Path, body.Hunks)
+		out, err := tools.ApplyHashEditFileCAS(s.WorkspaceRoot, body.Path, body.ExpectedFileSHA256, body.Hunks, nil)
 		if err != nil {
 			code := http.StatusConflict
 			if errors.Is(err, tools.ErrForbiddenTarget) {

@@ -3,10 +3,12 @@
 package tools
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,6 +23,9 @@ import (
 var (
 	ErrHashMismatch    = errors.New("LINE#HASH anchor mismatch: original buffer preserved untouched")
 	ErrForbiddenTarget = errors.New("target path blocked by LeanRein workspace secret-path exclusion")
+	ErrConcurrentEdit  = errors.New("concurrent file modification detected before commit: older edit rejected")
+
+	hashEditCommitMu sync.Mutex
 )
 
 type EditHunk struct {
@@ -28,7 +33,7 @@ type EditHunk struct {
 	EndLine      int    `json:"end_line,omitempty"` // 1-based inclusive (defaults to StartLine)
 	ExpectedHash string `json:"expected_hash"`      // 4-hex-char SHA-256 line anchor of StartLine
 	EndHash      string `json:"end_hash,omitempty"` // optional 4-hex-char SHA-256 anchor of EndLine
-	Replacement  string `json:"replacement"`        // replacement line(s); UseDelete=true to remove lines
+	Replacement  string `json:"replacement"`        // replacement line(s); DeleteLines=true to remove lines
 	DeleteLines  bool   `json:"delete_lines,omitempty"`
 }
 
@@ -123,34 +128,157 @@ func ApplyHashEdit(src string, hunks []EditHunk) (string, error) {
 	return joined, nil
 }
 
-// ApplyHashEditFile atomically edits a workspace-relative file after enforcing secret-path exclusion.
+func isProtectedEditRelPath(rel string) bool {
+	if strings.ContainsRune(rel, 0) || strings.ContainsRune(rel, '\\') {
+		return true
+	}
+	if principal.IsForbiddenSecretPath(rel) || IsSecretWorktreeFile(rel) {
+		return true
+	}
+	slashed := strings.ToLower(filepath.ToSlash(filepath.Clean(rel)))
+	if slashed == ".git" || strings.HasPrefix(slashed, ".git/") ||
+		slashed == ".leanrein" || strings.HasPrefix(slashed, ".leanrein/") {
+		return true
+	}
+	return false
+}
+
+func readAllViaRoot(root *os.Root, rel string) ([]byte, os.FileMode, error) {
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, 0, fmt.Errorf("%w: target %s is not a regular file", ErrForbiddenTarget, rel)
+	}
+	raw, err := io.ReadAll(f)
+	return raw, fi.Mode().Perm(), err
+}
+
+// ApplyHashEditFile atomically edits a workspace-confined file (#8).
 func ApplyHashEditFile(workspaceRoot, relPath string, hunks []EditHunk) (string, error) {
-	if principal.IsForbiddenSecretPath(relPath) {
+	return ApplyHashEditFileCAS(workspaceRoot, relPath, "", hunks, nil)
+}
+
+// ApplyHashEditFileCAS confines all file operations to `os.OpenRoot(workspaceRoot)`,
+// re-checks protected/secret targets AFTER symlink resolution, writes via an exclusive
+// `O_CREAT|O_EXCL` random temp file inside the root, and verifies compare-and-swap
+// content SHA-256 before rename so concurrent writers never overwrite newer revisions (#8).
+func ApplyHashEditFileCAS(
+	workspaceRoot, relPath, expectedFileSHA256 string,
+	hunks []EditHunk,
+	beforeCommitHook func(),
+) (string, error) {
+	if relPath == "" || filepath.IsAbs(relPath) || isProtectedEditRelPath(relPath) {
 		return "", fmt.Errorf("%w: %s", ErrForbiddenTarget, relPath)
 	}
 	absRoot, err := filepath.Abs(workspaceRoot)
 	if err != nil {
 		return "", err
 	}
-	target := filepath.Join(absRoot, filepath.Clean(relPath))
-	if !strings.HasPrefix(target, absRoot+string(filepath.Separator)) {
-		return "", fmt.Errorf("%w: path escapes workspace", ErrForbiddenTarget)
-	}
-	origBytes, err := os.ReadFile(target)
+	resolvedRoot, err := filepath.EvalSymlinks(absRoot)
 	if err != nil {
 		return "", err
+	}
+	cleanRel := filepath.Clean(relPath)
+	if cleanRel == "." || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%w: path escapes workspace", ErrForbiddenTarget)
+	}
+
+	root, err := os.OpenRoot(resolvedRoot)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+
+	// Kernel/stdlib root-confined Stat blocks any symlink escaping `resolvedRoot`!
+	if _, err := root.Stat(cleanRel); err != nil {
+		if os.IsNotExist(err) {
+			return "", err
+		}
+		return "", fmt.Errorf("%w: %v", ErrForbiddenTarget, err)
+	}
+
+	// Resolve intra-workspace symlinks and re-apply secret/protected path exclusions (#8)!
+	resolvedTargetAbs, err := filepath.EvalSymlinks(filepath.Join(resolvedRoot, cleanRel))
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrForbiddenTarget, err)
+	}
+	resolvedRel, err := filepath.Rel(resolvedRoot, resolvedTargetAbs)
+	if err != nil || resolvedRel == "." || resolvedRel == ".." || strings.HasPrefix(resolvedRel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%w: symlink escapes workspace root", ErrForbiddenTarget)
+	}
+	if isProtectedEditRelPath(resolvedRel) {
+		return "", fmt.Errorf("%w: resolved target %s is protected", ErrForbiddenTarget, resolvedRel)
+	}
+
+	// Phase 1: Read initial revision via os.Root and pre-validate hunks
+	origBytes, perm, err := readAllViaRoot(root, resolvedRel)
+	if err != nil {
+		return "", err
+	}
+	origSum := sha256.Sum256(origBytes)
+	origHex := hex.EncodeToString(origSum[:])
+	if expectedFileSHA256 != "" && !strings.EqualFold(strings.TrimSpace(expectedFileSHA256), origHex) {
+		return string(origBytes), fmt.Errorf("%w: expected sha256 %s, got %s", ErrConcurrentEdit, expectedFileSHA256, origHex)
 	}
 	updated, err := ApplyHashEdit(string(origBytes), hunks)
 	if err != nil {
 		return string(origBytes), err
 	}
-	tmp := target + ".leanrein.tmp"
-	if err := os.WriteFile(tmp, []byte(updated), 0o644); err != nil {
+
+	if beforeCommitHook != nil {
+		beforeCommitHook()
+	}
+
+	// Phase 2: Serialized CAS check + exclusive O_CREAT|O_EXCL temp file + root-confined atomic rename
+	hashEditCommitMu.Lock()
+	defer hashEditCommitMu.Unlock()
+
+	curBytes, curPerm, err := readAllViaRoot(root, resolvedRel)
+	if err != nil {
 		return string(origBytes), err
 	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return string(origBytes), err
+	curSum := sha256.Sum256(curBytes)
+	if curSum != origSum {
+		return string(curBytes), fmt.Errorf("%w: base revision changed concurrently", ErrConcurrentEdit)
+	}
+	if perm == 0 {
+		perm = curPerm
+	}
+	if perm == 0 {
+		perm = 0o644
+	}
+
+	var rnd [8]byte
+	_, _ = rand.Read(rnd[:])
+	tmpRel := fmt.Sprintf("%s.lr-%s.tmp", resolvedRel, hex.EncodeToString(rnd[:]))
+	tf, err := root.OpenFile(tmpRel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return string(curBytes), err
+	}
+	if _, err := tf.Write([]byte(updated)); err != nil {
+		_ = tf.Close()
+		_ = root.Remove(tmpRel)
+		return string(curBytes), err
+	}
+	if err := tf.Sync(); err != nil {
+		_ = tf.Close()
+		_ = root.Remove(tmpRel)
+		return string(curBytes), err
+	}
+	if err := tf.Close(); err != nil {
+		_ = root.Remove(tmpRel)
+		return string(curBytes), err
+	}
+	if err := root.Rename(tmpRel, resolvedRel); err != nil {
+		_ = root.Remove(tmpRel)
+		return string(curBytes), err
 	}
 	return updated, nil
 }
@@ -158,28 +286,12 @@ func ApplyHashEditFile(workspaceRoot, relPath string, hunks []EditHunk) (string,
 // IsDomainAllowed checks leading-dot suffix and exact-host matching per `egress_proxy.allowed_domains` (§5.1).
 func IsDomainAllowed(hostOrAddr, allowedCSV string) bool {
 	host := strings.TrimSpace(hostOrAddr)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
+	port := "443"
+	if h, pt, err := net.SplitHostPort(host); err == nil {
+		host, port = h, pt
 	}
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "" {
-		return false
-	}
-	for _, raw := range strings.Split(allowedCSV, ",") {
-		pat := strings.ToLower(strings.TrimSpace(raw))
-		if pat == "" {
-			continue
-		}
-		if strings.HasPrefix(pat, ".") {
-			base := strings.TrimPrefix(pat, ".")
-			if host == base || strings.HasSuffix(host, pat) {
-				return true
-			}
-		} else if host == pat {
-			return true
-		}
-	}
-	return false
+	domainOK, portOK := IsDomainAndPortAllowed(host, port, false, allowedCSV)
+	return domainOK && portOK
 }
 
 type DeniedDomainEvent struct {

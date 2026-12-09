@@ -21,7 +21,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.0.2"
+const ReleaseVersion = "1.0.3"
 
 type Server struct {
 	ProjectID     string
@@ -36,6 +36,46 @@ type Server struct {
 
 	loopMu     sync.Mutex
 	loopStates map[string]run.LoopState
+
+	proxyMu       sync.Mutex
+	activeProxies map[*tools.EgressProxy]struct{}
+}
+
+func (s *Server) RegisterEgressProxy(px *tools.EgressProxy) {
+	if px == nil {
+		return
+	}
+	s.proxyMu.Lock()
+	if s.activeProxies == nil {
+		s.activeProxies = make(map[*tools.EgressProxy]struct{})
+	}
+	s.activeProxies[px] = struct{}{}
+	s.proxyMu.Unlock()
+}
+
+func (s *Server) UnregisterEgressProxy(px *tools.EgressProxy) {
+	if px == nil {
+		return
+	}
+	s.proxyMu.Lock()
+	delete(s.activeProxies, px)
+	s.proxyMu.Unlock()
+}
+
+// RevokeAllEgressTunnels closes all in-flight CONNECT tunnels across live EgressProxy instances (#13).
+func (s *Server) RevokeAllEgressTunnels() int {
+	s.proxyMu.Lock()
+	list := make([]*tools.EgressProxy, 0, len(s.activeProxies))
+	for px := range s.activeProxies {
+		list = append(list, px)
+	}
+	s.proxyMu.Unlock()
+
+	revoked := 0
+	for _, px := range list {
+		revoked += px.RevokeActiveTunnels()
+	}
+	return revoked
 }
 
 func (s *Server) EnsureAuth() *AuthManager {

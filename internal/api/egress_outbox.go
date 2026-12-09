@@ -41,10 +41,12 @@ func (s *Server) handleUpdateProjectEgress(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
 	}
+	revokedTunnels := s.RevokeAllEgressTunnels()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"project_id":               projID,
 		"inference_egress":         body.InferenceEgress,
 		"channel_connector_egress": body.ChannelEgress,
+		"revoked_active_tunnels":   revokedTunnels,
 	})
 }
 

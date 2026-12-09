@@ -1,11 +1,13 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -13,17 +15,13 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-// CaptureStepSnapshot records the exact worktree filesystem tree (including untracked
-// and modified files) using a temporary GIT_INDEX_FILE so the user's staging area
-// is untouched, and persists `(run_id, step_no, tree_sha)` into SQLite `step_snapshots`.
-func CaptureStepSnapshot(ctx context.Context, st *store.Store, worktreeDir, runID string, stepNo int) (string, error) {
+func computeWorktreeTreeSHA(ctx context.Context, worktreeDir string) (string, error) {
 	tmpIdx, err := os.CreateTemp("", "leanrein-idx-*")
 	if err != nil {
 		return "", err
 	}
 	tmpIdxPath := tmpIdx.Name()
 	_ = tmpIdx.Close()
-	// Remove empty file so git initializes a fresh index cleanly
 	_ = os.Remove(tmpIdxPath)
 	defer os.Remove(tmpIdxPath)
 
@@ -39,8 +37,17 @@ func CaptureStepSnapshot(ctx context.Context, st *store.Store, worktreeDir, runI
 	if err != nil {
 		return "", fmt.Errorf("git write-tree: %w", err)
 	}
-	treeSHA := strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), nil
+}
 
+// CaptureStepSnapshot records the exact worktree filesystem tree (including untracked
+// and modified files) using a temporary GIT_INDEX_FILE so the user's staging area
+// is untouched, and persists `(run_id, step_no, tree_sha)` into SQLite `step_snapshots`.
+func CaptureStepSnapshot(ctx context.Context, st *store.Store, worktreeDir, runID string, stepNo int) (string, error) {
+	treeSHA, err := computeWorktreeTreeSHA(ctx, worktreeDir)
+	if err != nil {
+		return "", err
+	}
 	if st != nil && runID != "" {
 		err = st.WithWriteTx(ctx, func(tx *sql.Tx) error {
 			_, e := tx.ExecContext(ctx,
@@ -58,7 +65,10 @@ func CaptureStepSnapshot(ctx context.Context, st *store.Store, worktreeDir, runI
 }
 
 // RewindToStep deterministically restores the worktree to the exact git tree SHA
-// recorded at `(run_id, step_no)` (LeanRein.HashEdit.rewind_restores_exact_tree).
+// recorded at `(run_id, step_no)` (LeanRein.HashEdit.rewind_restores_exact_tree),
+// handling NUL-delimited UTF-8/Japanese/newline filenames via `ls-tree -z`,
+// preserving linked-worktree `.git` regular files, propagating filesystem errors,
+// and verifying the post-rewind tree SHA matches `treeSHA` (#11).
 func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID string, stepNo int) (string, error) {
 	var treeSHA string
 	if err := st.DB().QueryRowContext(ctx,
@@ -89,34 +99,78 @@ func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID strin
 		return "", fmt.Errorf("git checkout-index: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 
-	// Remove files created after the snapshot that do not exist in `treeSHA`
-	lsCmd := tools.SafeGitCommand(ctx, worktreeDir, nil, "ls-tree", "-r", "--name-only", treeSHA)
+	// NUL-delimited `git ls-tree -r -z` avoids C-escaping/quoting bugs on Japanese or newline filenames (#11)
+	lsCmd := tools.SafeGitCommand(ctx, worktreeDir, nil, "ls-tree", "-r", "-z", "--name-only", treeSHA)
 	treeOut, err := lsCmd.Output()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("git ls-tree -z %s: %w", treeSHA, err)
 	}
-	keep := make(map[string]bool)
-	for _, line := range strings.Split(strings.TrimSpace(string(treeOut)), "\n") {
-		if line != "" {
-			keep[filepath.Clean(line)] = true
+	keepFiles := make(map[string]bool)
+	keepDirs := make(map[string]bool)
+	for _, entry := range bytes.Split(treeOut, []byte{0}) {
+		if len(entry) == 0 {
+			continue
+		}
+		rel := filepath.FromSlash(string(entry))
+		keepFiles[rel] = true
+		for dir := filepath.Dir(rel); dir != "." && dir != ""; dir = filepath.Dir(dir) {
+			keepDirs[dir] = true
 		}
 	}
 
-	_ = filepath.WalkDir(worktreeDir, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return nil
+	var candidateDirs []string
+	walkErr := filepath.WalkDir(worktreeDir, func(path string, d os.DirEntry, wErr error) error {
+		if wErr != nil {
+			return wErr
 		}
 		rel, err := filepath.Rel(worktreeDir, path)
-		if err != nil || rel == "." {
+		if err != nil {
+			return err
+		}
+		if rel == "." {
 			return nil
 		}
-		if d.IsDir() && (rel == ".git" || rel == ".leanrein") {
-			return filepath.SkipDir
+		// Preserve `.git` (both standard `.git/` directory AND linked-worktree `.git` file!) and `.leanrein` (#11)
+		if rel == ".git" || rel == ".leanrein" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
-		if !d.IsDir() && !keep[filepath.Clean(rel)] {
-			_ = os.Remove(path)
+		if d.IsDir() {
+			if !keepDirs[rel] {
+				candidateDirs = append(candidateDirs, path)
+			}
+			return nil
+		}
+		if !keepFiles[rel] {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("remove untracked file %s: %w", rel, err)
+			}
 		}
 		return nil
 	})
-	return treeSHA, nil
+	if walkErr != nil {
+		return "", walkErr
+	}
+
+	// Remove empty untracked directories deepest-first
+	sort.Slice(candidateDirs, func(i, j int) bool {
+		return len(candidateDirs[i]) > len(candidateDirs[j])
+	})
+	for _, dirPath := range candidateDirs {
+		if err := os.Remove(dirPath); err != nil && !os.IsNotExist(err) {
+			return "", fmt.Errorf("remove untracked directory %s: %w", dirPath, err)
+		}
+	}
+
+	// Recompute post-rewind worktree tree SHA and verify exact match with saved `treeSHA` (#11)
+	actualSHA, err := computeWorktreeTreeSHA(ctx, worktreeDir)
+	if err != nil {
+		return "", fmt.Errorf("verify post-rewind tree: %w", err)
+	}
+	if actualSHA != treeSHA {
+		return "", fmt.Errorf("post-rewind tree mismatch: got %s, expected %s", actualSHA, treeSHA)
+	}
+	return actualSHA, nil
 }

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,8 +28,11 @@ func TestSandboxSeatbeltAndEgressProxyContainment(t *testing.T) {
 	egressMode := "cloud_allowed"
 	proxy := &EgressProxy{
 		Audit: audit,
-		Policy: func() (string, string, string) {
-			return egressMode, "standard", ".github.com,allow.example"
+		Policy: func() (string, string, string, error) {
+			return egressMode, "standard", ".github.com,allow.example", nil
+		},
+		LookupIP: func(_ context.Context, _ string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
 		},
 		DialTarget: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			var d net.Dialer

@@ -106,18 +106,22 @@ func (s *Server) handleSandboxExec(w http.ResponseWriter, r *http.Request) {
 
 	proxyPort := 0
 	if body.UseProxy {
-		px, err := tools.StartEgressProxy(func() (string, string, string) {
+		px, err := tools.StartEgressProxy(func() (string, string, string, error) {
 			var infEg, chEg string
-			_ = s.Store.DB().QueryRowContext(r.Context(),
+			qErr := s.Store.DB().QueryRowContext(r.Context(),
 				"SELECT inference_egress, channel_connector_egress FROM projects WHERE id = ?", s.ProjectID,
 			).Scan(&infEg, &chEg)
-			return infEg, chEg, s.Cfg.EgressProxy.AllowedDomains.Setting
+			return infEg, chEg, s.Cfg.EgressProxy.AllowedDomains.Setting, qErr
 		}, s.EgressAudit)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		defer px.Close()
+		s.RegisterEgressProxy(px)
+		defer func() {
+			s.UnregisterEgressProxy(px)
+			_ = px.Close()
+		}()
 		proxyPort = px.Port()
 	}
 
