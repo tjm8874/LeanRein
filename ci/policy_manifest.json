@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "go2lean_version": "v0.5.0",
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "policy_package": "internal/policy",
@@ -17,45 +17,26 @@
     "Go2Lean.Bytes"
   ],
   "functions": [
-    {
-      "go_func": "VerifyOriginExact",
-      "bridge_theorem": "LeanRein.Bridge.verifyOriginExact_refines",
-      "obligation": "LeanRein.Bridge.RefinesOrigin"
-    },
-    {
-      "go_func": "VerifyHardwareBiometricAssurance",
-      "bridge_theorem": "LeanRein.Bridge.verifyHardwareBiometric_refines",
-      "obligation": "LeanRein.Bridge.RefinesHardwareBiometric"
-    },
-    {
-      "go_func": "ClampTaintRank",
-      "bridge_theorem": "LeanRein.Policy.ClampTaintRank.correct",
-      "obligation": "LeanRein.Policy.ClampTaintRank.spec"
-    },
-    {
-      "go_func": "EscalateTaintRank",
-      "bridge_theorem": "LeanRein.Bridge.escalateTaintRank_refines",
-      "obligation": "LeanRein.Bridge.RefinesTaintEscalation"
-    },
-    {
-      "go_func": "AllowExternalEffect",
-      "bridge_theorem": "LeanRein.Bridge.allowExternalEffect_refines",
-      "obligation": "LeanRein.Bridge.RefinesApprovalGuard"
-    },
-    {
-      "go_func": "ClampPositiveCap",
-      "bridge_theorem": "LeanRein.Bridge.clampPositiveCap_refines",
-      "obligation": "LeanRein.Bridge.RefinesClampPositiveCap"
-    },
-    {
-      "go_func": "CanRefundOnCancel",
-      "bridge_theorem": "LeanRein.Bridge.canRefundOnCancel_refines",
-      "obligation": "LeanRein.Bridge.RefinesBudgetRefund"
-    },
-    {
-      "go_func": "IsSafeTargetRef",
-      "bridge_theorem": "LeanRein.Bridge.isSafeTargetRef_refines",
-      "obligation": "LeanRein.Bridge.RefinesTargetRef"
-    }
+    { "go_func": "VerifyOriginExact", "bridge_theorem": "LeanRein.Bridge.verifyOriginExact_refines", "obligation": "LeanRein.Bridge.RefinesOrigin" },
+    { "go_func": "VerifyHardwareBiometricAssurance", "bridge_theorem": "LeanRein.Bridge.verifyHardwareBiometric_refines", "obligation": "LeanRein.Bridge.RefinesHardwareBiometric" },
+    { "go_func": "ClampTaintRank", "bridge_theorem": "LeanRein.Policy.ClampTaintRank.correct", "obligation": "LeanRein.Policy.ClampTaintRank.spec" },
+    { "go_func": "EscalateTaintRank", "bridge_theorem": "LeanRein.Bridge.escalateTaintRank_refines", "obligation": "LeanRein.Bridge.RefinesTaintEscalation" },
+    { "go_func": "AllowExternalEffect", "bridge_theorem": "LeanRein.Bridge.allowExternalEffect_refines", "obligation": "LeanRein.Bridge.RefinesApprovalGuard" },
+    { "go_func": "ClampPositiveCap", "bridge_theorem": "LeanRein.Bridge.clampPositiveCap_refines", "obligation": "LeanRein.Bridge.RefinesClampPositiveCap" },
+    { "go_func": "CanRefundOnCancel", "bridge_theorem": "LeanRein.Bridge.canRefundOnCancel_refines", "obligation": "LeanRein.Bridge.RefinesBudgetRefund" },
+    { "go_func": "IsSafeTargetRef", "bridge_theorem": "LeanRein.Bridge.isSafeTargetRef_refines", "obligation": "LeanRein.Bridge.RefinesTargetRef" },
+    { "go_func": "IsTerminalRunStatus", "bridge_theorem": "LeanRein.Policy.IsTerminalRunStatus.correct", "obligation": "LeanRein.Policy.IsTerminalRunStatus.spec" },
+    { "go_func": "CanTransitionRunStatus", "bridge_theorem": "LeanRein.Bridge.fsm_run_terminal_absorbing", "obligation": "LeanRein.Policy.CanTransitionRunStatus.spec" },
+    { "go_func": "CanTransitionApprovalStatus", "bridge_theorem": "LeanRein.Bridge.fsm_approval_pending_only", "obligation": "LeanRein.Policy.CanTransitionApprovalStatus.spec" },
+    { "go_func": "CanFinalizeEffect", "bridge_theorem": "LeanRein.Bridge.fsm_effect_canceled_immutable", "obligation": "LeanRein.Policy.CanFinalizeEffect.spec" },
+    { "go_func": "StallAction", "bridge_theorem": "LeanRein.Bridge.fsm_stall_cliff_sound", "obligation": "LeanRein.Policy.StallAction.spec" },
+    { "go_func": "CanDecideApprovalRole", "bridge_theorem": "LeanRein.Bridge.identity_human_role_guard", "obligation": "LeanRein.Policy.CanDecideApprovalRole.spec" },
+    { "go_func": "CanShareAcrossProjects", "bridge_theorem": "LeanRein.Bridge.identity_same_project_share", "obligation": "LeanRein.Policy.CanShareAcrossProjects.spec" },
+    { "go_func": "IsEventVisibleInFork", "bridge_theorem": "LeanRein.Bridge.identity_fork_visibility", "obligation": "LeanRein.Policy.IsEventVisibleInFork.spec" },
+    { "go_func": "CanRestoreTombstone", "bridge_theorem": "LeanRein.Bridge.identity_tombstone_irreversible", "obligation": "LeanRein.Policy.CanRestoreTombstone.spec" },
+    { "go_func": "AllowProjectBudget", "bridge_theorem": "LeanRein.Bridge.budget_project_airgap_and_cap", "obligation": "LeanRein.Policy.AllowProjectBudget.spec" },
+    { "go_func": "BoundedSettlement", "bridge_theorem": "LeanRein.Bridge.budget_bounded_settlement_conserves", "obligation": "LeanRein.Policy.BoundedSettlement.spec" },
+    { "go_func": "NextChainReserved", "bridge_theorem": "LeanRein.Bridge.budget_chain_reserved_nonneg", "obligation": "LeanRein.Policy.NextChainReserved.spec" },
+    { "go_func": "ShouldEvacuateQuota", "bridge_theorem": "LeanRein.Bridge.budget_quota_evacuate_cliff", "obligation": "LeanRein.Policy.ShouldEvacuateQuota.spec" }
   ]
 }

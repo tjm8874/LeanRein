@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.5.0`)
+# LeanRein Core API Reference (`v1.6.0`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,12 +9,12 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.5.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.6.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**50 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **43 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **59 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1348,3 +1348,19 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 41 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.clampPositiveCap_refines` | Machine-extracted go2lean ClampPositiveCap refines downward server/DB budget cap clamping |
 | 42 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canRefundOnCancel_refines` | Machine-extracted go2lean CanRefundOnCancel permits refund strictly when inFlightEffects == 0 and activeInferenceCalls == 0 |
 | 43 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isSafeTargetRef_refines` | Machine-extracted go2lean IsSafeTargetRef refines Git target ref safety guard with zero panics |
+| 44 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.risk_cliffs_strictly_ordered` | All Lean-generated risk cliff constants satisfy 1500 < 2500 < 7500 < 9500 <= 10000 |
+| 45 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.loop_and_ttl_cliffs_sound` | All Lean-generated loop, stall, quota (95%), compaction (20), and TTL cliffs are positive and ordered |
+| 46 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete` | SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql |
+| 47 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 5 closed CHECK enums, and 6 security trigger contracts |
+| 48 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_run_terminal_absorbing` | Machine-extracted go2lean CanTransitionRunStatus enforces terminal-state absorption |
+| 49 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_approval_pending_only` | Machine-extracted go2lean CanTransitionApprovalStatus restricts transitions strictly to pending approvals |
+| 50 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_effect_canceled_immutable` | Machine-extracted go2lean CanFinalizeEffect forbids finalizing canceled_before_dispatch effects |
+| 51 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_stall_cliff_sound` | Machine-extracted go2lean StallAction enforces Lean-generated StallWarnSteps (8) and StallHaltSteps (10) |
+| 52 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_human_role_guard` | Machine-extracted go2lean CanDecideApprovalRole enforces human-only and owner-only protected scope approval |
+| 53 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_same_project_share` | Machine-extracted go2lean CanShareAcrossProjects forbids cross-project topic sharing |
+| 54 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_fork_visibility` | Machine-extracted go2lean IsEventVisibleInFork enforces point-in-time fork event visibility |
+| 55 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_tombstone_irreversible` | Machine-extracted go2lean CanRestoreTombstone enforces GDPR tombstone irreversibility |
+| 56 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_project_airgap_and_cap` | Machine-extracted go2lean AllowProjectBudget blocks airgapped 0-budget calls and overflow-free overruns |
+| 57 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_bounded_settlement_conserves` | Machine-extracted go2lean BoundedSettlement conserves 0 <= settled <= reserved and never refunds unknown |
+| 58 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_chain_reserved_nonneg` | Machine-extracted go2lean NextChainReserved guarantees non-negative clamped chain reservation updates |
+| 59 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_quota_evacuate_cliff` | Machine-extracted go2lean ShouldEvacuateQuota enforces Lean-generated QuotaEvacuatePct (95%) cliff |

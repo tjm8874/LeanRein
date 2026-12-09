@@ -48,7 +48,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRowContext(r.Context(), "SELECT status FROM runs WHERE run_id = ?", runID).Scan(&cur); err != nil {
 			return err
 		}
-		if cur == "completed" || cur == "cancelled" || cur == "failed" {
+		if policy.IsTerminalRunStatus(cur) {
 			return nil
 		}
 		if _, err := tx.ExecContext(r.Context(),

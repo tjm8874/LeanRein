@@ -9,6 +9,157 @@ set_option linter.unusedVariables false
 
 namespace LeanRein.Policy
 
+/-- `func AllowProjectBudget(dbProjCap int, used int, req int) bool` (budget.go:9) -/
+def AllowProjectBudget (dbProjCap : Int64) (used : Int64) (req : Int64) : GoM Bool := do
+  if dbProjCap = 0 then
+    return decide (req = 0)
+  if used > dbProjCap then
+    return false
+  return decide (req ≤ (dbProjCap - used))
+
+/-- The contract of `AllowProjectBudget`. -/
+abbrev AllowProjectBudget.spec : Prop :=
+  ∀ (dbProjCap : Int64) (used : Int64) (req : Int64),
+    ⦃ ((dbProjCap.toInt ≥ 0) ∧ (used.toInt ≥ 0)) ∧ (req.toInt ≥ 0) ⦄ AllowProjectBudget dbProjCap used req ⦃ fun result => (((dbProjCap.toInt = 0) ∧ (req.toInt > 0)) → (¬ (result = true))) ∧ (((dbProjCap.toInt > 0) ∧ (req.toInt > (dbProjCap.toInt - used.toInt))) → (¬ (result = true))) ⦄
+
+/-- `func BoundedSettlement(ledgerState string, reserved int, reported int) int` (budget.go:27) -/
+def BoundedSettlement (ledgerState : GoString) (reserved : Int64) (reported : Int64) : GoM Int64 := do
+  if ledgerState = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100]) then
+    return 0
+  if ledgerState = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110]) then
+    return reserved
+  if (reported < 0) ∨ (reported > reserved) then
+    return reserved
+  return reported
+
+/-- The contract of `BoundedSettlement`. -/
+abbrev BoundedSettlement.spec : Prop :=
+  ∀ (ledgerState : GoString) (reserved : Int64) (reported : Int64),
+    ⦃ reserved.toInt ≥ 0 ⦄ BoundedSettlement ledgerState reserved reported ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ reserved.toInt)) ∧ ((ledgerState = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100])) → (result.toInt = 0)) ∧ ((ledgerState = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110])) → (result.toInt = reserved.toInt)) ⦄
+
+/-- `func NextChainReserved(currentReserved int, released int) int` (budget.go:45) -/
+def NextChainReserved (currentReserved : Int64) (released : Int64) : GoM Int64 := do
+  if released ≥ currentReserved then
+    return 0
+  return currentReserved - released
+
+/-- The contract of `NextChainReserved`. -/
+abbrev NextChainReserved.spec : Prop :=
+  ∀ (currentReserved : Int64) (released : Int64),
+    ⦃ (currentReserved.toInt ≥ 0) ∧ (released.toInt ≥ 0) ⦄ NextChainReserved currentReserved released ⦃ fun result => (result.toInt ≥ 0) ∧ (result.toInt ≤ currentReserved.toInt) ⦄
+
+/-- `func ShouldEvacuateQuota(usedPct int) bool` (budget.go:57) -/
+def ShouldEvacuateQuota (usedPct : Int64) : GoM Bool := do
+  return decide (usedPct ≥ 95)
+
+/-- The contract of `ShouldEvacuateQuota`. -/
+abbrev ShouldEvacuateQuota.spec : Prop :=
+  ∀ (usedPct : Int64),
+    ⦃ usedPct.toInt ≥ 0 ⦄ ShouldEvacuateQuota usedPct ⦃ fun result => (result = true) ↔ (usedPct.toInt ≥ 95) ⦄
+
+/-- `func IsTerminalRunStatus(status string) bool` (fsm.go:6) -/
+def IsTerminalRunStatus (status : GoString) : GoM Bool := do
+  return decide (((status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100])))
+
+/-- The contract of `IsTerminalRunStatus`. -/
+abbrev IsTerminalRunStatus.spec : Prop :=
+  ∀ (status : GoString),
+    ⦃ True ⦄ IsTerminalRunStatus status ⦃ fun result => (result = true) ↔ (((status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100]))) ⦄
+
+/-- `func CanTransitionRunStatus(from string, to string) bool` (fsm.go:13) -/
+def CanTransitionRunStatus («from» : GoString) (to : GoString) : GoM Bool := do
+  if (← IsTerminalRunStatus «from») then
+    return false
+  if («from» = (default : GoString)) ∨ (to = (default : GoString)) then
+    return false
+  return decide ((((((((to = (GoString.ofList [113, 117, 101, 117, 101, 100])) ∨ (to = (GoString.ofList [114, 117, 110, 110, 105, 110, 103]))) ∨ (to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ (to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 98, 114, 111, 119, 115, 101, 114]))) ∨ (to = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∨ (to = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]))) ∨ (to = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (to = (GoString.ofList [102, 97, 105, 108, 101, 100])))
+
+/-- The contract of `CanTransitionRunStatus`. -/
+abbrev CanTransitionRunStatus.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionRunStatus «from» to ⦃ fun result => (((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ («from» = (GoString.ofList [102, 97, 105, 108, 101, 100]))) → (¬ (result = true)) ⦄
+
+/-- `func CanTransitionApprovalStatus(from string, to string) bool` (fsm.go:29) -/
+def CanTransitionApprovalStatus («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» ≠ (GoString.ofList [112, 101, 110, 100, 105, 110, 103]) then
+    return false
+  return decide (((to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∨ (to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]))) ∨ (to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100])))
+
+/-- The contract of `CanTransitionApprovalStatus`. -/
+abbrev CanTransitionApprovalStatus.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionApprovalStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [112, 101, 110, 100, 105, 110, 103])) ∧ (((to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∨ (to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]))) ∨ (to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100])))) ⦄
+
+/-- `func CanFinalizeEffect(currentStatus string, targetStatus string) bool` (fsm.go:40) -/
+def CanFinalizeEffect (currentStatus : GoString) (targetStatus : GoString) : GoM Bool := do
+  if currentStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]) then
+    return false
+  return decide (((targetStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (targetStatus = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110]))) ∨ (targetStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])))
+
+/-- The contract of `CanFinalizeEffect`. -/
+abbrev CanFinalizeEffect.spec : Prop :=
+  ∀ (currentStatus : GoString) (targetStatus : GoString),
+    ⦃ True ⦄ CanFinalizeEffect currentStatus targetStatus ⦃ fun result => (currentStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])) → (¬ (result = true)) ⦄
+
+/-- `func StallAction(stallCount int) int` (fsm.go:55) -/
+def StallAction (stallCount : Int64) : GoM Int64 := do
+  if stallCount ≥ 10 then
+    return 2
+  if stallCount ≥ 8 then
+    return 1
+  return 0
+
+/-- The contract of `StallAction`. -/
+abbrev StallAction.spec : Prop :=
+  ∀ (stallCount : Int64),
+    ⦃ stallCount.toInt ≥ 0 ⦄ StallAction stallCount ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ 2)) ∧ ((stallCount.toInt ≥ 10) → (result.toInt = 2)) ∧ (((stallCount.toInt ≥ 8) ∧ (stallCount.toInt < 10)) → (result.toInt = 1)) ∧ ((stallCount.toInt < 8) → (result.toInt = 0)) ⦄
+
+/-- `func CanDecideApprovalRole(principalKind string, memberRole string, requiredRole string, actionScope string) bool` (identity.go:8) -/
+def CanDecideApprovalRole (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString) : GoM Bool := do
+  if principalKind ≠ (GoString.ofList [104, 117, 109, 97, 110]) then
+    return false
+  if (((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])) then
+    return decide (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))
+  if requiredRole = (GoString.ofList [97, 100, 109, 105, 110]) then
+    return decide ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110])))
+  if requiredRole = (GoString.ofList [109, 101, 109, 98, 101, 114]) then
+    return decide (((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110]))) ∨ (memberRole = (GoString.ofList [109, 101, 109, 98, 101, 114])))
+  return false
+
+/-- The contract of `CanDecideApprovalRole`. -/
+abbrev CanDecideApprovalRole.spec : Prop :=
+  ∀ (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString),
+    ⦃ True ⦄ CanDecideApprovalRole principalKind memberRole requiredRole actionScope ⦃ fun result => ((principalKind ≠ (GoString.ofList [104, 117, 109, 97, 110])) → (¬ (result = true))) ∧ (((((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))) ∧ (memberRole ≠ (GoString.ofList [111, 119, 110, 101, 114]))) → (¬ (result = true))) ⦄
+
+/-- `func CanShareAcrossProjects(srcProjectID string, dstProjectID string) bool` (identity.go:27) -/
+def CanShareAcrossProjects (srcProjectID : GoString) (dstProjectID : GoString) : GoM Bool := do
+  if srcProjectID = (default : GoString) then
+    return false
+  return decide (srcProjectID = dstProjectID)
+
+/-- The contract of `CanShareAcrossProjects`. -/
+abbrev CanShareAcrossProjects.spec : Prop :=
+  ∀ (srcProjectID : GoString) (dstProjectID : GoString),
+    ⦃ True ⦄ CanShareAcrossProjects srcProjectID dstProjectID ⦃ fun result => (result = true) ↔ ((srcProjectID ≠ (default : GoString)) ∧ (srcProjectID = dstProjectID)) ⦄
+
+/-- `func IsEventVisibleInFork(eventSeq int, maxVisibleSeq int) bool` (identity.go:38) -/
+def IsEventVisibleInFork (eventSeq : Int64) (maxVisibleSeq : Int64) : GoM Bool := do
+  return decide (((eventSeq ≥ 0) ∧ (maxVisibleSeq ≥ 0)) ∧ (eventSeq ≤ maxVisibleSeq))
+
+/-- The contract of `IsEventVisibleInFork`. -/
+abbrev IsEventVisibleInFork.spec : Prop :=
+  ∀ (eventSeq : Int64) (maxVisibleSeq : Int64),
+    ⦃ True ⦄ IsEventVisibleInFork eventSeq maxVisibleSeq ⦃ fun result => (result = true) ↔ (((eventSeq.toInt ≥ 0) ∧ (maxVisibleSeq.toInt ≥ 0)) ∧ (eventSeq.toInt ≤ maxVisibleSeq.toInt)) ⦄
+
+/-- `func CanRestoreTombstone(currentlyTombstoned bool) bool` (identity.go:45) -/
+def CanRestoreTombstone (currentlyTombstoned : Bool) : GoM Bool := do
+  return !currentlyTombstoned
+
+/-- The contract of `CanRestoreTombstone`. -/
+abbrev CanRestoreTombstone.spec : Prop :=
+  ∀ (currentlyTombstoned : Bool),
+    ⦃ True ⦄ CanRestoreTombstone currentlyTombstoned ⦃ fun result => (currentlyTombstoned = true) → (¬ (result = true)) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

@@ -50,4 +50,74 @@ theorem IsSafeTargetRef.correct : IsSafeTargetRef.spec := by
   go_verify [IsSafeTargetRef]
 go_spec IsSafeTargetRef.correct
 
+theorem AllowProjectBudget.correct : AllowProjectBudget.spec := by
+  intro dbProjCap used req
+  go_verify [AllowProjectBudget]
+go_spec AllowProjectBudget.correct
+
+theorem BoundedSettlement.correct : BoundedSettlement.spec := by
+  intro ledgerState reserved reported
+  vcgen [BoundedSettlement]
+  all_goals try go_auto
+  case vc4 =>
+    rename_i h1 h2
+    rw [h1] at h2
+    exact absurd h2 (by decide)
+go_spec BoundedSettlement.correct
+
+theorem NextChainReserved.correct : NextChainReserved.spec := by
+  intro currentReserved released
+  go_verify [NextChainReserved]
+go_spec NextChainReserved.correct
+
+theorem ShouldEvacuateQuota.correct : ShouldEvacuateQuota.spec := by
+  intro usedPct
+  go_verify [ShouldEvacuateQuota]
+go_spec ShouldEvacuateQuota.correct
+
+theorem IsTerminalRunStatus.correct : IsTerminalRunStatus.spec := by
+  intro status
+  go_verify [IsTerminalRunStatus]
+go_spec IsTerminalRunStatus.correct
+
+theorem CanTransitionRunStatus.correct : CanTransitionRunStatus.spec := by
+  intro «from» to
+  go_verify [CanTransitionRunStatus]
+go_spec CanTransitionRunStatus.correct
+
+theorem CanTransitionApprovalStatus.correct : CanTransitionApprovalStatus.spec := by
+  intro «from» to
+  go_verify [CanTransitionApprovalStatus]
+go_spec CanTransitionApprovalStatus.correct
+
+theorem CanFinalizeEffect.correct : CanFinalizeEffect.spec := by
+  intro currentStatus targetStatus
+  go_verify [CanFinalizeEffect]
+go_spec CanFinalizeEffect.correct
+
+theorem StallAction.correct : StallAction.spec := by
+  intro stallCount
+  go_verify [StallAction]
+go_spec StallAction.correct
+
+theorem CanDecideApprovalRole.correct : CanDecideApprovalRole.spec := by
+  intro principalKind memberRole requiredRole actionScope
+  go_verify [CanDecideApprovalRole]
+go_spec CanDecideApprovalRole.correct
+
+theorem CanShareAcrossProjects.correct : CanShareAcrossProjects.spec := by
+  intro srcProjectID dstProjectID
+  go_verify [CanShareAcrossProjects]
+go_spec CanShareAcrossProjects.correct
+
+theorem IsEventVisibleInFork.correct : IsEventVisibleInFork.spec := by
+  intro eventSeq maxVisibleSeq
+  go_verify [IsEventVisibleInFork]
+go_spec IsEventVisibleInFork.correct
+
+theorem CanRestoreTombstone.correct : CanRestoreTombstone.spec := by
+  intro currentlyTombstoned
+  go_verify [CanRestoreTombstone]
+go_spec CanRestoreTombstone.correct
+
 end LeanRein.Policy

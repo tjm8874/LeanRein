@@ -136,4 +136,42 @@ theorem isSafeTargetRef_refines : RefinesTargetRef LeanRein.Policy.IsSafeTargetR
   intro ref
   exact LeanRein.Policy.IsSafeTargetRef.correct ref
 
+/-! ## 6. FSM, Identity/ACL & 6-Tier Budget Machine-Extracted Refinements (v1.6.0) -/
+
+theorem fsm_run_terminal_absorbing : LeanRein.Policy.CanTransitionRunStatus.spec :=
+  LeanRein.Policy.CanTransitionRunStatus.correct
+
+theorem fsm_approval_pending_only : LeanRein.Policy.CanTransitionApprovalStatus.spec :=
+  LeanRein.Policy.CanTransitionApprovalStatus.correct
+
+theorem fsm_effect_canceled_immutable : LeanRein.Policy.CanFinalizeEffect.spec :=
+  LeanRein.Policy.CanFinalizeEffect.correct
+
+theorem fsm_stall_cliff_sound : LeanRein.Policy.StallAction.spec :=
+  LeanRein.Policy.StallAction.correct
+
+theorem identity_human_role_guard : LeanRein.Policy.CanDecideApprovalRole.spec :=
+  LeanRein.Policy.CanDecideApprovalRole.correct
+
+theorem identity_same_project_share : LeanRein.Policy.CanShareAcrossProjects.spec :=
+  LeanRein.Policy.CanShareAcrossProjects.correct
+
+theorem identity_fork_visibility : LeanRein.Policy.IsEventVisibleInFork.spec :=
+  LeanRein.Policy.IsEventVisibleInFork.correct
+
+theorem identity_tombstone_irreversible : LeanRein.Policy.CanRestoreTombstone.spec :=
+  LeanRein.Policy.CanRestoreTombstone.correct
+
+theorem budget_project_airgap_and_cap : LeanRein.Policy.AllowProjectBudget.spec :=
+  LeanRein.Policy.AllowProjectBudget.correct
+
+theorem budget_bounded_settlement_conserves : LeanRein.Policy.BoundedSettlement.spec :=
+  LeanRein.Policy.BoundedSettlement.correct
+
+theorem budget_chain_reserved_nonneg : LeanRein.Policy.NextChainReserved.spec :=
+  LeanRein.Policy.NextChainReserved.correct
+
+theorem budget_quota_evacuate_cliff : LeanRein.Policy.ShouldEvacuateQuota.spec :=
+  LeanRein.Policy.ShouldEvacuateQuota.correct
+
 end LeanRein.Bridge

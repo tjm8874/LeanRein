@@ -320,7 +320,7 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 		if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curStatus); err != nil {
 			return err
 		}
-		if curStatus == "canceled_before_dispatch" {
+		if !policy.CanFinalizeEffect(curStatus, status) {
 			return errors.New("effect was canceled_before_dispatch prior to completion")
 		}
 		_, err := tx.ExecContext(ctx,
@@ -331,23 +331,13 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 	})
 }
 
-// boundedSettlementMicroUSD enforces LeanRein.BudgetLedger conservation:
-// settled_micro_usd <= reserved_micro_usd across all outcomes, while returning any provider overage (#73).
+// boundedSettlementMicroUSD enforces LeanRein.BudgetLedger & internal/policy.BoundedSettlement conservation (#73, v1.6.0).
 func boundedSettlementMicroUSD(ledgerState string, reserved, reported int64) (settled int64, overage int64) {
-	switch ledgerState {
-	case "refunded":
-		return 0, 0
-	case "settled_uncancelable_unknown":
-		return reserved, 0
-	default: // "settled"
-		if reported < 0 {
-			return reserved, 0
-		}
-		if reported > reserved {
-			return reserved, reported - reserved
-		}
-		return reported, 0
+	settled = int64(policy.BoundedSettlement(ledgerState, int(reserved), int(reported)))
+	if ledgerState != "refunded" && ledgerState != "settled_uncancelable_unknown" && reported > reserved {
+		overage = reported - reserved
 	}
+	return settled, overage
 }
 
 // FinalizePeerDispatchAtomic atomically finalizes both external_effects and usage_ledger

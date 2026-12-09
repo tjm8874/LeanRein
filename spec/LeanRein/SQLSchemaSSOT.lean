@@ -1,0 +1,154 @@
+/-
+  LeanRein v1.6.0 — SQLSchemaSSOT
+  Formal Lean 4 Single Source of Truth for SQLite kernel table/column contracts,
+  closed CHECK enum domains, and security-critical trigger invariants.
+  Emitted to `config/sql_schema_contract.leanrein.json` by `lake exe leanrein-gen`
+  and verified against live `db/schema.sql` (`PRAGMA table_info` + `sqlite_master`) in CI.
+-/
+import LeanRein.Constants
+
+namespace LeanRein.SQLSchemaSSOT
+
+structure TableContract where
+  tableName       : String
+  requiredColumns : List String
+  deriving DecidableEq, Repr
+
+structure EnumDomainContract where
+  tableName     : String
+  columnName    : String
+  allowedValues : List String
+  deriving DecidableEq, Repr
+
+structure TriggerGuardContract where
+  triggerName      : String
+  tableName        : String
+  timing           : String
+  mustContainSQL   : List String
+  deriving DecidableEq, Repr
+
+/-- Closed list of all 9 external target_kind values requiring explicit approval
+    when triggered from an external-tainted run (#78, #95). -/
+def externalApprovalTargetKinds : List String :=
+  [ "webhook_send", "connector_write", "channel_forward"
+  , "peer_dispatch", "scm_pr", "scm_push", "scm_issue"
+  , "channel_reply", "voice_send"
+  ]
+
+/-- Security-critical table & column contracts verified against `PRAGMA table_info` in CI. -/
+def criticalTableContracts : List TableContract :=
+  [ { tableName := "runs"
+      requiredColumns := ["run_id", "session_id", "requester_principal_id", "billing_project_id",
+                          "tainted", "taint_class", "human_takeover", "status",
+                          "max_budget_micro_usd", "loop_state_json", "started_at"] }
+  , { tableName := "approvals"
+      requiredColumns := ["approval_id", "project_id", "run_id", "run_id_audit",
+                          "required_role", "action_scope", "decision_mode", "merge_policy_id",
+                          "target_resource", "canonical_args_hash", "summary_sha256",
+                          "risk_score_bps", "idle_expires_at", "hard_expires_at", "status",
+                          "approved_via_device_id", "challenge_id", "auth_assurance",
+                          "decided_by_principal", "consumed_by_effect_id"] }
+  , { tableName := "external_effects"
+      requiredColumns := ["effect_id", "project_id", "run_id", "run_id_audit",
+                          "session_id_audit", "connector_id", "target_kind", "target_ref",
+                          "canonical_req_sha256", "approval_id", "status", "updated_at"] }
+  , { tableName := "automations"
+      requiredColumns := ["automation_id", "project_id", "trigger_kind",
+                          "max_budget_per_fire_micro_usd", "enabled"] }
+  , { tableName := "usage_ledger"
+      requiredColumns := ["reservation_id", "project_id", "run_id", "chain_id",
+                          "automation_id", "accounting_day_utc",
+                          "reserved_micro_usd", "settled_micro_usd", "state"] }
+  , { tableName := "collab_chains"
+      requiredColumns := ["chain_id", "project_id", "max_collab_hops", "chain_budget_micro_usd",
+                          "reserved_micro_usd", "spent_micro_usd", "stage"] }
+  , { tableName := "paired_devices"
+      requiredColumns := ["device_id", "principal_id", "device_kind", "public_key_pem",
+                          "biometric_capable", "visual_diff_capable", "last_sign_count", "status"] }
+  , { tableName := "merge_policies"
+      requiredColumns := ["policy_id", "project_id", "approved_by_principal",
+                          "allowed_actions", "revoked", "expires_at"] }
+  , { tableName := "events"
+      requiredColumns := ["event_id", "session_id", "run_id", "kind", "taint_class",
+                          "text_content", "created_at"] }
+  , { tableName := "space_members"
+      requiredColumns := ["session_id", "project_id", "principal_id", "consent_external_ai"] }
+  , { tableName := "release_ledgers"
+      requiredColumns := ["release_id", "project_id", "semver_tag", "approval_id",
+                          "release_stage", "post_release_smoke_status"] }
+  , { tableName := "release_asset_receipts"
+      requiredColumns := ["release_id", "target_platform", "asset_sha256", "upload_status"] }
+  ]
+
+/-- Closed CHECK enum domains synced across Lean, SQLite CHECK constraints, and Go. -/
+def closedEnumContracts : List EnumDomainContract :=
+  [ { tableName := "runs", columnName := "taint_class"
+      allowedValues := ["none", "repo_pinned", "external"] }
+  , { tableName := "runs", columnName := "status"
+      allowedValues := ["queued", "running", "waiting_approval", "waiting_human_browser",
+                        "reconcile_required", "completed", "cancelled", "failed"] }
+  , { tableName := "approvals", columnName := "status"
+      allowedValues := ["pending", "approved", "rejected", "expired"] }
+  , { tableName := "approvals", columnName := "action_scope"
+      allowedValues := ["tool_call", "channel_forward", "peer_egress",
+                        "scm_issue", "scm_push", "scm_pr", "scm_merge",
+                        "scm_release", "trust_core_override", "memory_quarantine"] }
+  , { tableName := "merge_policies", columnName := "allowed_actions"
+      allowedValues := ["merge_only", "merge_and_release"] }
+  ]
+
+/-- Security-critical SQLite trigger guard contracts verified against live `sqlite_master`. -/
+def criticalTriggerContracts : List TriggerGuardContract :=
+  [ { triggerName := "runs_taint_monotonic"
+      tableName := "runs"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["CASE NEW.taint_class", "CASE OLD.taint_class", "RAISE(ABORT"] }
+  , { triggerName := "external_effects_consume_approval"
+      tableName := "external_effects"
+      timing := "AFTER INSERT"
+      mustContainSQL :=
+        [ "NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit"
+        , "'webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send'"
+        , "r.run_id IN (NEW.run_id, NEW.run_id_audit)"
+        , "a.canonical_args_hash != ''"
+        , "a.canonical_args_hash = NEW.canonical_req_sha256"
+        , "RAISE(ABORT"
+        ] }
+  , { triggerName := "approvals_human_role_guard_ins"
+      tableName := "approvals"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["principal_kind", "hardware_biometric_visual_diff", "RAISE(ABORT"] }
+  , { triggerName := "approvals_human_role_guard_upd"
+      tableName := "approvals"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["principal_kind", "hardware_biometric_visual_diff", "RAISE(ABORT"] }
+  , { triggerName := "release_ledger_guard_ins"
+      tableName := "release_ledgers"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT"] }
+  , { triggerName := "release_recheck_auto_yank"
+      tableName := "release_rechecks"
+      timing := "AFTER INSERT"
+      mustContainSQL := ["release_stage = 'yanked'", "post_release_smoke_status = 'yanked'"] }
+  ]
+
+/-! ## Formal SQL Schema SSOT Theorems -/
+
+theorem sql_ssot_external_kinds_complete :
+    externalApprovalTargetKinds.length = 9 ∧
+    externalApprovalTargetKinds.contains "webhook_send" = true ∧
+    externalApprovalTargetKinds.contains "peer_dispatch" = true ∧
+    externalApprovalTargetKinds.contains "scm_pr" = true ∧
+    externalApprovalTargetKinds.contains "scm_push" = true ∧
+    externalApprovalTargetKinds.contains "voice_send" = true := by
+  decide
+
+theorem sql_ssot_critical_tables_and_triggers_nonempty :
+    criticalTableContracts.length = 12 ∧
+    closedEnumContracts.length = 5 ∧
+    criticalTriggerContracts.length = 6 ∧
+    criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
+    criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
+  decide
+
+end LeanRein.SQLSchemaSSOT

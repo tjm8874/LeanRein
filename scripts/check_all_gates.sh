@@ -90,6 +90,8 @@ echo "=== [Gate 1] Lean 4 Formal Proofs, Axiom Audit & Self-Documented JSON Drif
 python3 "$ROOT_DIR/ci/check_lean_axioms.py"
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check ../config/default.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-oracle ../config/oracle_vectors.leanrein.json)
+(cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-go-constants ../internal/policy/constants_gen.go)
+(cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-contract ../config/sql_schema_contract.leanrein.json)
 
 echo "=== [Gate 2] 6-Document Sync (README EN/JA + ARCHITECTURE JP/EN x MD/HTML), Theorem Reference & Slimness Check ==="
 python3 - <<'PY'
@@ -215,4 +217,4 @@ echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite & Guard Mutati
 python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 
-echo "=== ALL LEANREIN v1.5.0 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.6.0 GATES PASSED ==="

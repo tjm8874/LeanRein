@@ -8,6 +8,7 @@ spec/lean-toolchain
 db/schema.sql
 config/default.leanrein.json
 config/oracle_vectors.leanrein.json
+config/sql_schema_contract.leanrein.json
 api/openapi.v1.yaml
 ci/**
 .github/**

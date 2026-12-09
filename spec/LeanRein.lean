@@ -1,6 +1,8 @@
 import Lean
 import Lean.Util.CollectAxioms
 import LeanRein.ConfigSchema
+import LeanRein.Constants
+import LeanRein.SQLSchemaSSOT
 import LeanRein.AgentLoop
 import LeanRein.CapabilityRouter
 import LeanRein.BudgetLedger
@@ -153,6 +155,54 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.isSafeTargetRef_refines"
       summary := "Machine-extracted go2lean IsSafeTargetRef refines Git target ref safety guard with zero panics" }
+  , { file := "spec/LeanRein/Constants.lean"
+      declName := "LeanRein.Constants.risk_cliffs_strictly_ordered"
+      summary := "All Lean-generated risk cliff constants satisfy 1500 < 2500 < 7500 < 9500 <= 10000" }
+  , { file := "spec/LeanRein/Constants.lean"
+      declName := "LeanRein.Constants.loop_and_ttl_cliffs_sound"
+      summary := "All Lean-generated loop, stall, quota (95%), compaction (20), and TTL cliffs are positive and ordered" }
+  , { file := "spec/LeanRein/SQLSchemaSSOT.lean"
+      declName := "LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete"
+      summary := "SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql" }
+  , { file := "spec/LeanRein/SQLSchemaSSOT.lean"
+      declName := "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty"
+      summary := "SQLSchemaSSOT locks 12 critical tables, 5 closed CHECK enums, and 6 security trigger contracts" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_run_terminal_absorbing"
+      summary := "Machine-extracted go2lean CanTransitionRunStatus enforces terminal-state absorption" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_approval_pending_only"
+      summary := "Machine-extracted go2lean CanTransitionApprovalStatus restricts transitions strictly to pending approvals" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_effect_canceled_immutable"
+      summary := "Machine-extracted go2lean CanFinalizeEffect forbids finalizing canceled_before_dispatch effects" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_stall_cliff_sound"
+      summary := "Machine-extracted go2lean StallAction enforces Lean-generated StallWarnSteps (8) and StallHaltSteps (10)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.identity_human_role_guard"
+      summary := "Machine-extracted go2lean CanDecideApprovalRole enforces human-only and owner-only protected scope approval" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.identity_same_project_share"
+      summary := "Machine-extracted go2lean CanShareAcrossProjects forbids cross-project topic sharing" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.identity_fork_visibility"
+      summary := "Machine-extracted go2lean IsEventVisibleInFork enforces point-in-time fork event visibility" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.identity_tombstone_irreversible"
+      summary := "Machine-extracted go2lean CanRestoreTombstone enforces GDPR tombstone irreversibility" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.budget_project_airgap_and_cap"
+      summary := "Machine-extracted go2lean AllowProjectBudget blocks airgapped 0-budget calls and overflow-free overruns" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.budget_bounded_settlement_conserves"
+      summary := "Machine-extracted go2lean BoundedSettlement conserves 0 <= settled <= reserved and never refunds unknown" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.budget_chain_reserved_nonneg"
+      summary := "Machine-extracted go2lean NextChainReserved guarantees non-negative clamped chain reservation updates" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.budget_quota_evacuate_cliff"
+      summary := "Machine-extracted go2lean ShouldEvacuateQuota enforces Lean-generated QuotaEvacuatePct (95%) cliff" }
   ]
 
 end LeanRein

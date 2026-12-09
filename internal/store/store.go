@@ -14,6 +14,7 @@ import (
 	"time"
 
 	leanrein "github.com/tjm8874/LeanRein"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	_ "modernc.org/sqlite"
 )
 
@@ -192,8 +193,9 @@ func verifyKernelIntegrityOn(ctx context.Context, q sqlQueryer) (int, int, int, 
 	if err != nil {
 		return 0, 0, 0, "", err
 	}
-	if reg != 52 || tot != 62 || trg != 50 {
-		return reg, tot, trg, "", fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (52, 62, 50)", reg, tot, trg)
+	if reg != policy.CanonicalRegularTables || tot != policy.CanonicalTotalTables || trg != policy.CanonicalTriggers {
+		return reg, tot, trg, "", fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (%d, %d, %d)",
+			reg, tot, trg, policy.CanonicalRegularTables, policy.CanonicalTotalTables, policy.CanonicalTriggers)
 	}
 	wantDigest, err := referenceTriggerDigest()
 	if err != nil {

@@ -271,11 +271,58 @@ def check_l4_leanrein_oracle_diff() -> None:
     print("[Gate 1G L4 Oracle Diff] OK: fork depths 1..128, 9/9 external target_kinds + run_id_audit mismatch, and compaction 0/1/20/21 match leanrein-oracle.")
 
 
+def check_sql_schema_ssot_contract() -> None:
+    """Verify Lean-generated config/sql_schema_contract.leanrein.json against live db/schema.sql
+    via PRAGMA table_info & sqlite_master (zero drift between Lean SQLSchemaSSOT and SQLite DDL)."""
+    import json
+
+    contract = json.loads((ROOT / "config/sql_schema_contract.leanrein.json").read_text(encoding="utf-8"))
+    schema = (ROOT / "db/schema.sql").read_text(encoding="utf-8")
+    con = sqlite3.connect(":memory:")
+    con.executescript(schema)
+
+    reg = con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'").fetchone()[0]
+    tot = con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchone()[0]
+    trg = con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger'").fetchone()[0]
+    cc = contract["canonical_counts"]
+    assert (reg, tot, trg) == (cc["regular_tables"], cc["total_tables"], cc["triggers"]), (
+        f"SQLSchemaSSOT count mismatch: got {(reg, tot, trg)}, Lean SSOT expects {cc}"
+    )
+
+    for tc in contract["critical_tables"]:
+        tbl = tc["table"]
+        cols = {row[1] for row in con.execute(f"PRAGMA table_info({tbl})").fetchall()}
+        missing = [c for c in tc["required_columns"] if c not in cols]
+        assert not missing, f"SQLSchemaSSOT table {tbl} missing required columns: {missing}"
+
+    for ec in contract["closed_enums"]:
+        row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (ec["table"],)).fetchone()
+        assert row and row[0], f"SQLSchemaSSOT enum table {ec['table']} missing"
+        ddl = row[0]
+        for val in ec["allowed_values"]:
+            assert f"'{val}'" in ddl, f"SQLSchemaSSOT enum {ec['table']}.{ec['column']} missing '{val}' in db/schema.sql"
+
+    for trc in contract["critical_triggers"]:
+        row = con.execute("SELECT tbl_name, sql FROM sqlite_master WHERE type='trigger' AND name=?", (trc["trigger"],)).fetchone()
+        assert row and row[1], f"SQLSchemaSSOT trigger {trc['trigger']} missing from db/schema.sql"
+        assert row[0] == trc["table"], f"SQLSchemaSSOT trigger {trc['trigger']} table mismatch: {row[0]} != {trc['table']}"
+        assert trc["timing"] in row[1], f"SQLSchemaSSOT trigger {trc['trigger']} timing mismatch"
+        for snippet in trc["must_contain_sql"]:
+            assert snippet in row[1], f"SQLSchemaSSOT trigger {trc['trigger']} missing required guard snippet: {snippet!r}"
+
+    con.close()
+    print(
+        f"[Gate 3 SQL SSOT] OK: Lean SQLSchemaSSOT verified against db/schema.sql "
+        f"({len(contract['critical_tables'])} tables, {len(contract['closed_enums'])} closed enums, {len(contract['critical_triggers'])} critical triggers)."
+    )
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
     check_sql_trigger_lockstep_and_mutations()
     check_go_sql_prepare()
+    check_sql_schema_ssot_contract()
     check_l4_leanrein_oracle_diff()
     return 0
 

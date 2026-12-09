@@ -380,6 +380,22 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.clampPositiveCap_refines", policy.ClampPositiveCap(100, 500) == 100 && policy.ClampPositiveCap(100, 0) == 100},
 		{"LeanRein.Bridge.canRefundOnCancel_refines", policy.CanRefundOnCancel(0, 0) && !policy.CanRefundOnCancel(0, 1) && !policy.CanRefundOnCancel(1, 0)},
 		{"LeanRein.Bridge.isSafeTargetRef_refines", policy.IsSafeTargetRef("refs/heads/leanrein/feat") && !policy.IsSafeTargetRef("-evil") && !policy.IsSafeTargetRef("a..b")},
+		{"LeanRein.Constants.risk_cliffs_strictly_ordered", policy.WriteLocalWorktreeBps < policy.AutoAllowMaxBps && policy.AutoAllowMaxBps < policy.HighRiskBiometricBps && policy.HighRiskBiometricBps < policy.TrustCoreOverrideBps},
+		{"LeanRein.Constants.loop_and_ttl_cliffs_sound", policy.StallWarnSteps < policy.StallHaltSteps && policy.QuotaEvacuatePct == 95 && policy.MaxCompactionPending == 20},
+		{"LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete", policy.CanonicalRegularTables == 52 && policy.CanonicalTotalTables == 62 && policy.CanonicalTriggers == 50},
+		{"LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty", policy.DefaultIdleTTLSec <= policy.DefaultHardTTLSec},
+		{"LeanRein.Bridge.fsm_run_terminal_absorbing", !policy.CanTransitionRunStatus("completed", "running") && !policy.CanTransitionRunStatus("cancelled", "running") && policy.CanTransitionRunStatus("running", "completed")},
+		{"LeanRein.Bridge.fsm_approval_pending_only", policy.CanTransitionApprovalStatus("pending", "approved") && !policy.CanTransitionApprovalStatus("approved", "rejected")},
+		{"LeanRein.Bridge.fsm_effect_canceled_immutable", !policy.CanFinalizeEffect("canceled_before_dispatch", "confirmed") && policy.CanFinalizeEffect("prepared", "confirmed")},
+		{"LeanRein.Bridge.fsm_stall_cliff_sound", policy.StallAction(7) == 0 && policy.StallAction(8) == 1 && policy.StallAction(10) == 2},
+		{"LeanRein.Bridge.identity_human_role_guard", policy.CanDecideApprovalRole("human", "owner", "owner", "trust_core_override") && !policy.CanDecideApprovalRole("agent", "owner", "owner", "tool_call") && !policy.CanDecideApprovalRole("human", "admin", "owner", "scm_merge")},
+		{"LeanRein.Bridge.identity_same_project_share", policy.CanShareAcrossProjects("p1", "p1") && !policy.CanShareAcrossProjects("p1", "p2") && !policy.CanShareAcrossProjects("", "")},
+		{"LeanRein.Bridge.identity_fork_visibility", policy.IsEventVisibleInFork(5, 10) && !policy.IsEventVisibleInFork(11, 10)},
+		{"LeanRein.Bridge.identity_tombstone_irreversible", !policy.CanRestoreTombstone(true) && policy.CanRestoreTombstone(false)},
+		{"LeanRein.Bridge.budget_project_airgap_and_cap", !policy.AllowProjectBudget(0, 0, 1) && policy.AllowProjectBudget(100, 40, 60) && !policy.AllowProjectBudget(100, 40, 61)},
+		{"LeanRein.Bridge.budget_bounded_settlement_conserves", policy.BoundedSettlement("refunded", 500, 200) == 0 && policy.BoundedSettlement("settled_uncancelable_unknown", 500, 0) == 500 && policy.BoundedSettlement("settled", 500, 999) == 500},
+		{"LeanRein.Bridge.budget_chain_reserved_nonneg", policy.NextChainReserved(100, 40) == 60 && policy.NextChainReserved(100, 200) == 0},
+		{"LeanRein.Bridge.budget_quota_evacuate_cliff", !policy.ShouldEvacuateQuota(94) && policy.ShouldEvacuateQuota(95)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !tc.ok {

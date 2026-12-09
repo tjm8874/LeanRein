@@ -9,6 +9,7 @@
 /db/schema.sql                           @tjm8874
 /config/default.leanrein.json            @tjm8874
 /config/oracle_vectors.leanrein.json     @tjm8874
+/config/sql_schema_contract.leanrein.json @tjm8874
 /api/openapi.v1.yaml                     @tjm8874
 /ci/                                     @tjm8874
 /.github/                                @tjm8874

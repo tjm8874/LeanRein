@@ -1,0 +1,54 @@
+/-
+  LeanRein v1.6.0 — Constants (Cliff SSOT)
+  Single Source of Truth for all security, FSM, TTL, and budget cliff constants.
+  Emitted directly to `internal/policy/constants_gen.go` by `lake exe leanrein-gen`
+  and verified 0-byte zero-drift in Gate 1.
+-/
+
+namespace LeanRein.Constants
+
+/-! ## Risk Score Cliffs (basis points, 0..10000) -/
+def writeLocalWorktreeBps : Nat := 1500
+def autoAllowMaxBps       : Nat := 2500
+def highRiskBiometricBps  : Nat := 7500
+def trustCoreOverrideBps  : Nat := 9500
+def maxRiskBps            : Nat := 10000
+
+/-! ## Agent Loop, Quota & Compaction Cliffs -/
+def stallWarnSteps         : Nat := 8
+def stallHaltSteps         : Nat := 10
+def quotaEvacuatePct       : Nat := 95
+def maxCompactionPending   : Nat := 20
+def maxInlineOverflowBytes : Nat := 4096
+
+/-! ## Approval & Challenge TTL Cliffs (seconds) -/
+def maxChallengeTTLSec : Nat := 300
+def defaultIdleTTLSec  : Nat := 900
+def defaultHardTTLSec  : Nat := 3600
+
+/-! ## SQLite Kernel Canonical Counts -/
+def canonicalRegularTables : Nat := 52
+def canonicalTotalTables   : Nat := 62
+def canonicalTriggers      : Nat := 50
+
+/-! ## Formal Cliff Ordering & Positivity Theorems -/
+
+theorem risk_cliffs_strictly_ordered :
+    writeLocalWorktreeBps < autoAllowMaxBps ∧
+    autoAllowMaxBps < highRiskBiometricBps ∧
+    highRiskBiometricBps < trustCoreOverrideBps ∧
+    trustCoreOverrideBps ≤ maxRiskBps := by
+  decide
+
+theorem loop_and_ttl_cliffs_sound :
+    0 < stallWarnSteps ∧
+    stallWarnSteps < stallHaltSteps ∧
+    0 < quotaEvacuatePct ∧
+    quotaEvacuatePct < 100 ∧
+    0 < maxChallengeTTLSec ∧
+    maxChallengeTTLSec ≤ defaultIdleTTLSec ∧
+    defaultIdleTTLSec ≤ defaultHardTTLSec ∧
+    0 < maxCompactionPending := by
+  decide
+
+end LeanRein.Constants
