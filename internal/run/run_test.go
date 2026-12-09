@@ -121,10 +121,10 @@ func TestWorktreeStepSnapshotAndRewind(t *testing.T) {
 	}
 
 	// (#11) Linked worktree (`.git` regular file) + Japanese & embedded-newline filenames + nested untracked dir cleanup + tree verification!
-	commitCmd := exec.Command("git", "add", "hello.go")
+	commitCmd := exec.Command("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "add", "hello.go")
 	commitCmd.Dir = tmpRepo
 	_, _ = commitCmd.CombinedOutput()
-	c2 := exec.Command("git", "commit", "-m", "init")
+	c2 := exec.Command("git", "-c", "user.name=LeanRein Test", "-c", "user.email=test@leanrein.local", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "commit", "-m", "init")
 	c2.Dir = tmpRepo
 	if out, err := c2.CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v (%s)", err, out)
