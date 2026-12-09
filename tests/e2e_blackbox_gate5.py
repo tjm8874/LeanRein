@@ -382,7 +382,7 @@ def main() -> None:
             text=True,
             check=True,
         )
-        assert "tables=51/61, triggers=48" in init_proc.stdout, f"Unexpected init output: {init_proc.stdout}"
+        assert "tables=52/62, triggers=50" in init_proc.stdout, f"Unexpected init output: {init_proc.stdout}"
         expected_db = xdg_state / "leanrein/e2e/state.db"
         assert expected_db.is_file(), f"Expected out-of-workspace state.db at {expected_db}"
         assert not (ws_dir / ".leanrein").exists(), "state.db must not be created inside workspace!"
@@ -422,7 +422,7 @@ def main() -> None:
             assert st_code == 200, f"health returned {st_code}: {raw}"
             health = json.loads(raw)
             check_keys("GET", "/api/v1/health", health)
-            assert health["regular_tables"] == 51 and health["total_tables"] == 61 and health["triggers"] == 48
+            assert health["regular_tables"] == 52 and health["total_tables"] == 62 and health["triggers"] == 50
             assert health["version"] == ast_bundle["api_version"]
             assert len(health["trigger_digest_sha256"]) == 64
             assert "script-src 'self'" in hdrs.get("content-security-policy", "")

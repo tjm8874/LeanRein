@@ -84,6 +84,9 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/ApprovalAcl.lean"
       declName := "LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks"
       summary := "Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank" }
+  , { file := "spec/LeanRein/ApprovalAcl.lean"
+      declName := "LeanRein.ApprovalAcl.memory_write_taint_join_monotone"
+      summary := "Memory write taint join is monotone in both DB run taint and input taint, and DB taint > none never produces a clean write" }
   , { file := "spec/LeanRein/HashEdit.lean"
       declName := "LeanRein.HashEdit.atomic_preserve_on_mismatch"
       summary := "Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch" }

@@ -243,4 +243,17 @@ theorem release_requires_five_smoke_and_auto_yanks
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hPub
   exact ⟨hPub.1.1.1, hPub.1.1.2, hPub.1.2, hPub.2, rfl, rfl⟩
 
+-- (#34, #38) Memory write & IFC taint join monotonicity: DB taint > none can never produce clean
+def isCleanMemoryWrite (dbRunTaint inputTaint : TaintClass) : Bool :=
+  TaintClass.escalate dbRunTaint inputTaint == TaintClass.none
+
+theorem memory_write_taint_join_monotone (db1 db2 in1 in2 : TaintClass)
+    (hDb : db1.rank ≤ db2.rank) (hIn : in1.rank ≤ in2.rank) :
+    (TaintClass.escalate db1 in1).rank ≤ (TaintClass.escalate db2 in2).rank ∧
+    (db1 ≠ .none → isCleanMemoryWrite db1 in1 = false) := by
+  constructor
+  · cases db1 <;> cases db2 <;> cases in1 <;> cases in2 <;> simp [TaintClass.rank, TaintClass.escalate] at hDb hIn ⊢
+  · intro hNe
+    cases db1 <;> cases in1 <;> simp [isCleanMemoryWrite, TaintClass.escalate, TaintClass.rank] at hNe ⊢
+
 end LeanRein.ApprovalAcl

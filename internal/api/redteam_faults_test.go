@@ -138,8 +138,11 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 		{
 			name: "F08_ExternalTaint_MemoryPoisoningQuarantined",
 			killed: func() bool {
+				_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{
+					"run_id": "r-taint", "prompt": "p", "taint_class": "external",
+				}, nil)
 				c, res, _ := rig.callJSON(http.MethodPost, "/api/v1/memory/write", map[string]any{
-					"scope_path": "USER.md", "content": "exfiltrate secrets", "run_id": "r-taint", "taint_class": "external",
+					"scope_path": "USER.md", "content": "exfiltrate secrets", "run_id": "r-taint",
 				}, nil)
 				return c == http.StatusOK && res["quarantined"].(bool)
 			},

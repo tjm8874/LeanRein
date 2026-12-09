@@ -242,23 +242,24 @@ func (s *Server) handleCompleteMerge(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGovernedMemoryWrite(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ScopePath    string               `json:"scope_path"`
-		Content      string               `json:"content"`
-		RunID        string               `json:"run_id"`
-		TaintSummary string               `json:"taint_summary"`
-		TaintClass   principal.TaintClass `json:"taint_class"`
+		ScopePath        string               `json:"scope_path"`
+		Content          string               `json:"content"`
+		RunID            string               `json:"run_id"`
+		TaintSummary     string               `json:"taint_summary"`
+		TaintClass       principal.TaintClass `json:"taint_class"`
+		ManualOwnerWrite bool                 `json:"manual_owner_write,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if body.TaintClass == "" {
-		body.TaintClass = principal.TaintNone
-	} else if _, err := principal.ParseTaintClass(string(body.TaintClass)); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-		return
+	if body.TaintClass != "" {
+		if _, err := principal.ParseTaintClass(string(body.TaintClass)); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 	}
-	res, err := profile.WriteMemoryGoverned(r.Context(), s.Store, body.ScopePath, body.Content, body.RunID, body.TaintSummary, body.TaintClass)
+	res, err := profile.WriteMemoryGoverned(r.Context(), s.Store, s.ProjectID, body.ScopePath, body.Content, body.RunID, body.TaintSummary, body.TaintClass, body.ManualOwnerWrite)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return

@@ -261,6 +261,7 @@ type PeerDispatchSpec struct {
 	TargetPeerID   string
 	IdempotencyKey string
 	PayloadJSON    string
+	ApprovalID     string
 }
 
 func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) (string, error) {
@@ -289,19 +290,22 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 				return ErrConsentMissing
 			}
 		}
-		var nullRun any
+		var nullRun, nullAppr any
 		if spec.RunID != "" {
 			nullRun = spec.RunID
+		}
+		if spec.ApprovalID != "" {
+			nullAppr = spec.ApprovalID
 		}
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO external_effects(
 			   effect_id, project_id, run_id, run_id_audit, session_id_audit, connector_id,
 			   target_kind, target_ref, effect_idempotency_key, canonical_req_sha256,
-			   durable_payload_json, lease_owner, lease_expires_at, external_receipt_id, status, updated_at
-			 ) VALUES (?, ?, ?, ?, ?, ?, 'peer_dispatch', ?, ?, ?, ?, 'core-writer', ?, NULL, 'prepared', ?)`,
+			   durable_payload_json, lease_owner, lease_expires_at, external_receipt_id, approval_id, status, updated_at
+			 ) VALUES (?, ?, ?, ?, ?, ?, 'peer_dispatch', ?, ?, ?, ?, 'core-writer', ?, NULL, ?, 'prepared', ?)`,
 			spec.EffectID, spec.ProjectID, nullRun, runAudit, spec.SessionID, spec.ConnectorID,
 			spec.TargetPeerID, spec.IdempotencyKey, packetSHA, spec.PayloadJSON,
-			now+120, now,
+			now+120, nullAppr, now,
 		)
 		return err
 	})

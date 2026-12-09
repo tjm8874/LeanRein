@@ -21,7 +21,9 @@ import (
 // WebAuthnAssertion holds a W3C WebAuthn Level 3 assertion (`authenticatorData` + `clientDataJSON` + signature) (#1).
 type WebAuthnAssertion struct {
 	RPID              string `json:"rp_id"`
+	ExpectedRPID      string `json:"expected_rp_id,omitempty"`
 	ExpectedOrigin    string `json:"expected_origin,omitempty"`
+	ExpectedDiffSHA   string `json:"expected_diff_sha256,omitempty"`
 	AuthenticatorData []byte `json:"authenticator_data"`
 	ClientDataJSON    []byte `json:"client_data_json"`
 	Signature         []byte `json:"signature"`
@@ -63,6 +65,13 @@ func verifyWebAuthnUVAssertion(pubKey any, expectedChallengeMsg []byte, scope, e
 	if rpID == "" {
 		rpID = "localhost"
 	}
+	// (#43) Server-fixed ExpectedRPID & ExpectedOrigin (never trust client-picked RP ID or Origin)
+	if wa.ExpectedRPID != "" {
+		wantRP := strings.TrimSpace(wa.ExpectedRPID)
+		if rpID != wantRP && !(wantRP == "localhost" && rpID == "127.0.0.1") && !(wantRP == "127.0.0.1" && rpID == "localhost") {
+			return 0, fmt.Errorf("%w: rp_id %q does not match server RP %q", ErrWebAuthnUVRequired, rpID, wantRP)
+		}
+	}
 	expectedRPHash := sha256.Sum256([]byte(rpID))
 	if string(wa.AuthenticatorData[0:32]) != string(expectedRPHash[:]) {
 		return 0, fmt.Errorf("%w: authenticatorData rpIdHash mismatch for %q", ErrWebAuthnUVRequired, rpID)
@@ -96,8 +105,11 @@ func verifyWebAuthnUVAssertion(pubKey any, expectedChallengeMsg []byte, scope, e
 	if cd.Challenge != wantChal {
 		return 0, fmt.Errorf("%w: clientData.challenge mismatch", ErrWebAuthnUVRequired)
 	}
-	if scope == string(principal.ScopeTrustCoreOverride) && wa.DisplayedDiffSHA != expectedSummarySHA {
-		return 0, fmt.Errorf("%w: displayed_diff_sha256 mismatch", ErrWebAuthnUVRequired)
+	if scope == string(principal.ScopeTrustCoreOverride) {
+		// (#43) Bind displayed_diff_sha256 to actual diff SHA when canonical_args_hash is `base..head:<diff_sha>`
+		if wa.DisplayedDiffSHA == "" || (wa.DisplayedDiffSHA != expectedSummarySHA && (wa.ExpectedDiffSHA == "" || wa.DisplayedDiffSHA != wa.ExpectedDiffSHA)) {
+			return 0, fmt.Errorf("%w: displayed_diff_sha256 mismatch", ErrWebAuthnUVRequired)
+		}
 	}
 
 	cdHash := sha256.Sum256(wa.ClientDataJSON)

@@ -183,6 +183,7 @@ func (s *Server) handlePreparePeerDispatch(w http.ResponseWriter, r *http.Reques
 		ConnectorID string `json:"connector_id"`
 		TargetPeer  string `json:"target_peer"`
 		PayloadJSON string `json:"payload_json"`
+		ApprovalID  string `json:"approval_id,omitempty"`
 		Unleased    bool   `json:"unleased"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
@@ -209,6 +210,7 @@ func (s *Server) handlePreparePeerDispatch(w http.ResponseWriter, r *http.Reques
 		TargetPeerID:   body.TargetPeer,
 		IdempotencyKey: body.EffectID,
 		PayloadJSON:    body.PayloadJSON,
+		ApprovalID:     body.ApprovalID,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})

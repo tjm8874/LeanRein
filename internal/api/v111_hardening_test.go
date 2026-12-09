@@ -138,4 +138,34 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("#47-4 failed: expected 403 for non-owner revoke, got %d", w.Code)
 	}
+
+	// 7. Batch 2 (#49, #34, #38, #39, #44) & LeanRein.ApprovalAcl.memory_write_taint_join_monotone
+	stWS, err := store.Open(filepath.Join(t.TempDir(), "ws.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stWS.Close()
+	wsA, wsB := t.TempDir(), t.TempDir()
+	if err := stWS.BootstrapProject(ctx, store.BootstrapParams{ProjectID: "p1", RootPath: wsA}); err != nil {
+		t.Fatal(err)
+	}
+	if err := stWS.BootstrapProject(ctx, store.BootstrapParams{ProjectID: "p1", RootPath: wsB}); err == nil {
+		t.Fatal("#49 failed: reopening same project_id with different workspace root must fail")
+	}
+
+	// #38: appending tool_result event auto-propagates external taint to bound run
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{"run_id": "r-ifc", "prompt": "hi"}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/events", map[string]any{"run_id": "r-ifc", "kind": "tool_result", "text": "untrusted", "trust": "owner"}, nil)
+	_, gr, _ := rig.callJSON(http.MethodGet, "/api/v1/runs/r-ifc", nil, nil)
+	if gr["taint_class"] != "external" {
+		t.Fatalf("#38 failed: expected run taint_class=external after tool_result, got %+v", gr)
+	}
+
+	// #44: delegated_policy cannot approve scm_release
+	cDel, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/delegated", map[string]any{
+		"action_scope": "scm_release", "merge_policy_id": "mp-1", "target_resource": "tag:v1.2.0",
+	}, nil)
+	if cDel != http.StatusConflict {
+		t.Fatalf("#44 failed: delegated_policy scm_release must fail 409, got %d", cDel)
+	}
 }

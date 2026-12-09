@@ -346,6 +346,7 @@ CREATE TABLE runs (
   stop_reason             TEXT,
   max_budget_micro_usd    INTEGER,
   worktree_path           TEXT,
+  loop_state_json         TEXT NOT NULL DEFAULT '{}',
   last_heartbeat_at       INTEGER,
   started_at              INTEGER NOT NULL,
   finished_at             INTEGER,
@@ -455,10 +456,25 @@ CREATE TABLE events (
   endpoint_id         TEXT,
   parts_json          TEXT NOT NULL,
   text_content        TEXT NOT NULL DEFAULT '',
+  taint_class         TEXT NOT NULL DEFAULT 'none' CHECK (taint_class IN ('none','repo_pinned','external')),
   created_at          INTEGER NOT NULL,
   UNIQUE (session_id, event_id)
 );
 CREATE INDEX idx_events_session ON events(session_id, event_id);
+
+-- (#38) Taint-IFC auto-join: untrusted/tainted events monotonically escalate bound run taint_class
+CREATE TRIGGER events_taint_propagate_run
+AFTER INSERT ON events
+WHEN NEW.run_id IS NOT NULL AND NEW.taint_class != 'none'
+BEGIN
+  UPDATE runs
+     SET tainted = 1,
+         taint_class = CASE
+           WHEN (CASE NEW.taint_class WHEN 'none' THEN 0 WHEN 'repo_pinned' THEN 1 ELSE 2 END)
+              > (CASE taint_class WHEN 'none' THEN 0 WHEN 'repo_pinned' THEN 1 ELSE 2 END)
+           THEN NEW.taint_class ELSE taint_class END
+   WHERE run_id = NEW.run_id;
+END;
 
 CREATE VIRTUAL TABLE events_fts USING fts5(
   text_content, content='events', content_rowid='event_id', tokenize='trigram'
@@ -693,9 +709,30 @@ CREATE TABLE external_effects (
   lease_owner             TEXT,
   lease_expires_at        INTEGER,
   external_receipt_id     TEXT,
+  approval_id             TEXT,
   status                  TEXT NOT NULL CHECK (status IN ('prepared','canceled_before_dispatch','dispatched_unknown','confirmed','failed','reconcile_required')),
   updated_at              INTEGER NOT NULL
 );
+
+-- (#39) 1:1 Approval <-> External Effect consumption binding in SQLite kernel
+CREATE TRIGGER external_effects_consume_approval
+AFTER INSERT ON external_effects
+WHEN NEW.approval_id IS NOT NULL AND NEW.approval_id != ''
+BEGIN
+  SELECT CASE
+    WHEN NOT EXISTS (
+      SELECT 1 FROM approvals a
+       WHERE a.approval_id = NEW.approval_id
+         AND a.project_id = NEW.project_id
+         AND a.status = 'approved'
+         AND a.consumed_by_effect_id IS NULL
+    )
+    THEN RAISE(ABORT, 'external_effects.approval_id requires an approved unconsumed approval in same project')
+  END;
+  UPDATE approvals
+     SET consumed_by_effect_id = NEW.effect_id
+   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
+END;
 
 CREATE TRIGGER peer_dispatch_egress_guard_ins
 BEFORE INSERT ON external_effects
@@ -1392,4 +1429,19 @@ CREATE TABLE snapshot_locks (lock_id TEXT PRIMARY KEY, created_at INTEGER NOT NU
 CREATE TABLE push_subscriptions (
   id TEXT PRIMARY KEY, principal_id TEXT NOT NULL REFERENCES principals(principal_id), endpoint TEXT NOT NULL UNIQUE,
   p256dh_key TEXT NOT NULL, auth_key TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+
+-- (#40) Persistent HTTP Idempotency-Key (IETF draft-09) ledger for mutating /api/v1/* endpoints
+CREATE TABLE api_idempotency (
+  principal_id       TEXT NOT NULL,
+  idem_key           TEXT NOT NULL,
+  method             TEXT NOT NULL,
+  route              TEXT NOT NULL,
+  fingerprint_sha256 TEXT NOT NULL,
+  state              TEXT NOT NULL CHECK (state IN ('in_progress','completed')),
+  status_code        INTEGER NOT NULL DEFAULT 0,
+  response_json      TEXT NOT NULL DEFAULT '',
+  created_at         INTEGER NOT NULL,
+  expires_at         INTEGER NOT NULL,
+  PRIMARY KEY (principal_id, idem_key, method, route)
 );

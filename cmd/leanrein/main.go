@@ -34,7 +34,7 @@ func main() {
 	args := os.Args[2:]
 
 	if cmd == "version" || cmd == "--version" || cmd == "-v" {
-		fmt.Printf("leanrein v%s (pure-go sqlite kernel: 51+2 tables / 48 triggers)\n", Version)
+		fmt.Printf("leanrein v%s (pure-go sqlite kernel: 52+2 tables / 50 triggers)\n", Version)
 		return
 	}
 
@@ -305,17 +305,13 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		proj := fs.String("project", "default", "project ID scope for MCP broker")
 		ws := fs.String("workspace", "", "optional workspace root override (defaults to CWD)")
 		_ = fs.Parse(args)
-		rt, err := openRuntime(ctx, *proj, "")
+		rt, err := openRuntimeAt(ctx, *proj, "", *ws)
 		if err != nil {
 			return err
 		}
 		defer rt.Store.Close()
-		wsRoot := rt.WorkspaceRoot
-		if *ws != "" {
-			wsRoot = *ws
-		}
 		broker := &mcp.Broker{
-			ProjectID: *proj, WorkspaceRoot: wsRoot, Cfg: rt.Cfg,
+			ProjectID: *proj, WorkspaceRoot: rt.WorkspaceRoot, Cfg: rt.Cfg,
 			Store: rt.Store, Client: rt.Client, Peers: rt.Peers,
 		}
 		return broker.ServeStdio(ctx)
@@ -384,9 +380,20 @@ func resolveStateDBPath(projectID string) string {
 }
 
 func openRuntime(ctx context.Context, projectID, egressOverride string) (*runtimeEnv, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, err
+	return openRuntimeAt(ctx, projectID, egressOverride, "")
+}
+
+func openRuntimeAt(ctx context.Context, projectID, egressOverride, wsOverride string) (*runtimeEnv, error) {
+	cwd := strings.TrimSpace(wsOverride)
+	if cwd == "" {
+		var err error
+		cwd, err = os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if abs, err := filepath.Abs(cwd); err == nil {
+		cwd = abs
 	}
 	cfg, err := config.LoadDefault()
 	if err != nil {

@@ -31,11 +31,22 @@ type EventRecord struct {
 }
 
 func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, text, trust string, turnSeq int) (int64, error) {
-	if trust == "" {
-		trust = "untrusted"
-	}
 	if kind == "" {
 		kind = "user_msg"
+	}
+	// (#38) Authoritative event taint_class: tool_result / untrusted inputs cannot self-declare clean
+	if trust == "" || kind == "tool_result" {
+		trust = "untrusted"
+	}
+	evTaint := "external"
+	switch trust {
+	case "owner":
+		evTaint = "none"
+	case "principal":
+		evTaint = "repo_pinned"
+	default:
+		trust = "untrusted"
+		evTaint = "external"
 	}
 	parts, _ := json.Marshal([]map[string]string{
 		{"kind": "text", "fallback_text": text, "trust": trust},
@@ -47,9 +58,9 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 			nullRun = runID
 		}
 		res, e := tx.ExecContext(ctx,
-			`INSERT INTO events(session_id, run_id, origin_event_id, turn_seq, kind, endpoint_id, parts_json, text_content, created_at)
-			 VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?)`,
-			sessionID, nullRun, turnSeq, kind, string(parts), text, time.Now().Unix(),
+			`INSERT INTO events(session_id, run_id, origin_event_id, turn_seq, kind, endpoint_id, parts_json, text_content, taint_class, created_at)
+			 VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+			sessionID, nullRun, turnSeq, kind, string(parts), text, evTaint, time.Now().Unix(),
 		)
 		if e != nil {
 			return e
@@ -58,6 +69,36 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 		return e
 	})
 	return evID, err
+}
+
+// MaxVisibleSessionTaint returns the maximum taint_class across all visible events in a session
+// (including forked parent ancestry <= forked_at_event_id) to prevent fork taint laundering (#38).
+func MaxVisibleSessionTaint(ctx context.Context, st *store.Store, sessionID string) string {
+	var parentID sql.NullString
+	var forkMax sql.NullInt64
+	if err := st.DB().QueryRowContext(ctx, "SELECT parent_session_id, forked_at_event_id FROM sessions WHERE id = ?", sessionID).Scan(&parentID, &forkMax); err != nil {
+		return "none"
+	}
+	var maxRank int
+	if parentID.Valid && forkMax.Valid {
+		_ = st.DB().QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(CASE taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)
+			   FROM events WHERE (session_id = ? AND event_id <= ?) OR session_id = ?`,
+			parentID.String, forkMax.Int64, sessionID,
+		).Scan(&maxRank)
+	} else {
+		_ = st.DB().QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(CASE taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)
+			   FROM events WHERE session_id = ?`, sessionID,
+		).Scan(&maxRank)
+	}
+	if maxRank >= 2 {
+		return "external"
+	}
+	if maxRank == 1 {
+		return "repo_pinned"
+	}
+	return "none"
 }
 
 // ForkSession creates a child session pinned at `forkedAtEventID`.

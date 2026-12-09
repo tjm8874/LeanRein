@@ -56,8 +56,8 @@ def main() -> int:
     triggers = con.execute(
         "SELECT count(*) FROM sqlite_master WHERE type='trigger'"
     ).fetchone()[0]
-    assert (reg_tables, tot_tables, triggers) == (51, 61, 48), (
-        f"Schema count mismatch: got {(reg_tables, tot_tables, triggers)}, expected (51, 61, 48)"
+    assert (reg_tables, tot_tables, triggers) == (52, 62, 50), (
+        f"Schema count mismatch: got {(reg_tables, tot_tables, triggers)}, expected (52, 62, 50)"
     )
     assertions = 1
 
@@ -205,10 +205,10 @@ def main() -> int:
     # 4. Runs Monotonic Taint, Events Japanese Trigram FTS5, Topic Shares, Detach & Tombstone Scrubbing
     with con:
         con.execute(
-            "INSERT INTO runs VALUES ('run1','sess1',NULL,'ch1','main','human:owner',NULL,NULL,'proj1',NULL,'idem1','req1','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/1',1000,1000,NULL)"
+            "INSERT INTO runs VALUES ('run1','sess1',NULL,'ch1','main','human:owner',NULL,NULL,'proj1',NULL,'idem1','req1','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/1','{}',1000,1000,NULL)"
         )
         con.execute(
-            "INSERT INTO runs VALUES ('run_alice','sess1',NULL,NULL,'main','human:alice',NULL,NULL,'proj1',NULL,'idem2','req2','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/2',1000,1000,NULL)"
+            "INSERT INTO runs VALUES ('run_alice','sess1',NULL,NULL,'main','human:alice',NULL,NULL,'proj1',NULL,'idem2','req2','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/2','{}',1000,1000,NULL)"
         )
         con.execute("UPDATE runs SET tainted = 1, taint_class = 'repo_pinned' WHERE run_id = 'run1'")
         con.execute("UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = 'run1'")
@@ -227,10 +227,10 @@ def main() -> int:
 
     with con:
         con.execute(
-            "INSERT INTO events VALUES (1,'sess1','run1',NULL,1,'user_msg',NULL,'[]','日本語の設計書とLean4形式証明を同期する',1000)"
+            "INSERT INTO events VALUES (1,'sess1','run1',NULL,1,'user_msg',NULL,'[]','日本語の設計書とLean4形式証明を同期する','none',1000)"
         )
         con.execute(
-            "INSERT INTO events VALUES (2,'sess1','run1',NULL,2,'assistant_msg',NULL,'[]','完了しました',1010)"
+            "INSERT INTO events VALUES (2,'sess1','run1',NULL,2,'assistant_msg',NULL,'[]','完了しました','none',1010)"
         )
         con.execute(
             "INSERT INTO artifacts VALUES ('art1','proj1','run1','file','spec.md','text/markdown',120,'sha_art1',NULL,'a/spec.md','{}','ready',NULL,1005)"
@@ -273,16 +273,16 @@ def main() -> int:
     expect_abort(
         con,
         "official_harness_acp peer_dispatch from another user's run (pooling) rejected",
-        "INSERT INTO external_effects VALUES ('eff_acp_pool','proj1','run_alice','run_alice','sess1','c_claude','peer_dispatch','agent:claude','ik_acp1','sha_req','{\"p\":1}',NULL,NULL,NULL,'prepared',1030)",
+        "INSERT INTO external_effects VALUES ('eff_acp_pool','proj1','run_alice','run_alice','sess1','c_claude','peer_dispatch','agent:claude','ik_acp1','sha_req','{\"p\":1}',NULL,NULL,NULL,NULL,'prepared',1030)",
     )
     expect_abort(
         con,
         "official_harness_acp peer_dispatch with NULL run_id rejected",
-        "INSERT INTO external_effects VALUES ('eff_acp_null','proj1',NULL,'run_none','sess1','c_claude','peer_dispatch','agent:claude','ik_acp2','sha_req','{\"p\":1}',NULL,NULL,NULL,'prepared',1030)",
+        "INSERT INTO external_effects VALUES ('eff_acp_null','proj1',NULL,'run_none','sess1','c_claude','peer_dispatch','agent:claude','ik_acp2','sha_req','{\"p\":1}',NULL,NULL,NULL,NULL,'prepared',1030)",
     )
     with con:
         con.execute(
-            "INSERT INTO external_effects VALUES ('eff_acp_ok','proj1','run1','run1','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3','sha_req','{\"secret\":\"payload\"}',NULL,NULL,NULL,'prepared',1030)"
+            "INSERT INTO external_effects VALUES ('eff_acp_ok','proj1','run1','run1','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3','sha_req','{\"secret\":\"payload\"}',NULL,NULL,NULL,NULL,'prepared',1030)"
         )
         # Alice revokes consent_external_ai -> prepared peer_dispatch immediately canceled & payload wiped!
         con.execute("UPDATE space_members SET consent_external_ai = 0 WHERE session_id = 'sess1' AND principal_id = 'human:alice'")

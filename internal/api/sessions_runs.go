@@ -264,6 +264,9 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	// (#38) Inherit max visible taint from session (including forked parent ancestry) to prevent fork taint laundering
+	sessTaint := principal.TaintClass(session.MaxVisibleSessionTaint(r.Context(), s.Store, sessID))
+	body.TaintClass = principal.EscalateTaint(sessTaint, body.TaintClass)
 	tainted := 0
 	if body.TaintClass != principal.TaintNone {
 		tainted = 1

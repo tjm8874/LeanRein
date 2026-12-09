@@ -156,6 +156,10 @@ func (s *Store) initKernel(ctx context.Context) error {
 		); err != nil {
 			return fmt.Errorf("record migration: %w", err)
 		}
+	} else if _, _, _, _, vErr := s.verifyKernelIntegrityUnlocked(ctx); vErr != nil {
+		if mErr := s.migrateLegacyIfKnownUnlocked(ctx); mErr != nil {
+			return fmt.Errorf("%v (migration attempt: %w)", vErr, mErr)
+		}
 	}
 
 	if _, _, _, _, err := s.verifyKernelIntegrityUnlocked(ctx); err != nil {
@@ -177,8 +181,8 @@ func (s *Store) verifyKernelIntegrityUnlocked(ctx context.Context) (int, int, in
 	if err != nil {
 		return 0, 0, 0, "", err
 	}
-	if reg != 51 || tot != 61 || trg != 48 {
-		return reg, tot, trg, "", fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (51, 61, 48)", reg, tot, trg)
+	if reg != 52 || tot != 62 || trg != 50 {
+		return reg, tot, trg, "", fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (52, 62, 50)", reg, tot, trg)
 	}
 	wantDigest, err := referenceTriggerDigest()
 	if err != nil {
@@ -324,12 +328,20 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 			}
 		}
 
+		// (#49) Enforce canonical workspace root identity for existing project_id in same Tx
+		canonRoot := canonicalWorkspacePath(p.RootPath)
+		var existingRoot string
+		if err := tx.QueryRowContext(ctx, "SELECT root_path FROM projects WHERE id = ?", p.ProjectID).Scan(&existingRoot); err == nil {
+			if existingRoot != "" && canonRoot != "" && canonicalWorkspacePath(existingRoot) != canonRoot {
+				return fmt.Errorf("project %q is already bound to workspace %q (cannot reopen with %q)", p.ProjectID, existingRoot, canonRoot)
+			}
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT OR IGNORE INTO projects(
 			   id, name, root_path, inference_egress, channel_connector_egress,
 			   project_daily_budget_micro_usd, max_open_agent_prs, max_agent_prs_per_day, config_sha256, created_at
 			 ) VALUES (?, ?, ?, ?, ?, ?, 3, 5, ?, ?)`,
-			p.ProjectID, p.ProjectName, p.RootPath, p.InferenceEgress, p.ChannelEgress, p.ProjectDailyMicroUSD, cfgHex, now,
+			p.ProjectID, p.ProjectName, canonRoot, p.InferenceEgress, p.ChannelEgress, p.ProjectDailyMicroUSD, cfgHex, now,
 		); err != nil {
 			return fmt.Errorf("insert project: %w", err)
 		}

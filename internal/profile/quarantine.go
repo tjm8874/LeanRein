@@ -22,32 +22,69 @@ import (
 var ErrMCPBinaryHashDrift = errors.New("MIOU quarantine: stdio MCP binary SHA-256 drifted from pinned artifact_sha256")
 
 type MemoryWriteResult struct {
-	Quarantined  bool   `json:"quarantined"`
-	QuarantineID string `json:"quarantine_id,omitempty"`
+	Quarantined    bool                 `json:"quarantined"`
+	QuarantineID   string               `json:"quarantine_id,omitempty"`
+	EffectiveTaint principal.TaintClass `json:"effective_taint"`
 }
 
-// WriteMemoryGoverned intercepts persistent memory mutations during tainted runs
-// (`taint_class != 'none'`) and diverts them into `memory_quarantine` (§11.4).
-func WriteMemoryGoverned(ctx context.Context, st *store.Store, scopePath, content, runID, taintSummary string, taint principal.TaintClass) (MemoryWriteResult, error) {
-	if taint == "" || taint == principal.TaintNone {
-		return MemoryWriteResult{Quarantined: false}, nil
+// WriteMemoryGoverned resolves authoritative run taint inside the target project in the
+// same write Tx, computes `effective = max(dbRunTaint, inputTaint)` (#34), and quarantines
+// any write where `effective != 'none'` (LeanRein.ApprovalAcl.memory_write_taint_join_monotone).
+func WriteMemoryGoverned(ctx context.Context, st *store.Store, projectID, scopePath, content, runID, taintSummary string, inputTaint principal.TaintClass, manualOwnerWrite bool) (MemoryWriteResult, error) {
+	if inputTaint == "" {
+		inputTaint = principal.TaintNone
+	} else if _, err := principal.ParseTaintClass(string(inputTaint)); err != nil {
+		return MemoryWriteResult{}, err
 	}
-	qid := fmt.Sprintf("memq-%d", time.Now().UnixNano())
-	if runID == "" {
-		runID = "tainted-run"
+	if strings.TrimSpace(runID) == "" && !manualOwnerWrite {
+		return MemoryWriteResult{}, errors.New("run_id required for governed memory write (or set manual_owner_write=true)")
 	}
-	if taintSummary == "" {
-		taintSummary = string(taint)
-	}
+
+	var res MemoryWriteResult
 	err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		dbTaint := principal.TaintNone
+		if strings.TrimSpace(runID) != "" {
+			var rawDBTaint string
+			if err := tx.QueryRowContext(ctx,
+				"SELECT taint_class FROM runs WHERE run_id = ? AND billing_project_id = ?",
+				runID, projectID,
+			).Scan(&rawDBTaint); err != nil {
+				return fmt.Errorf("run %q not found in project %q (fail-closed)", runID, projectID)
+			}
+			parsed, err := principal.ParseTaintClass(rawDBTaint)
+			if err != nil {
+				dbTaint = principal.TaintExternal
+			} else {
+				dbTaint = parsed
+			}
+		}
+		eff := principal.EscalateTaint(dbTaint, inputTaint)
+		res.EffectiveTaint = eff
+		if eff == principal.TaintNone {
+			res.Quarantined = false
+			return nil
+		}
+		qid := fmt.Sprintf("memq-%d", time.Now().UnixNano())
+		auditRun := runID
+		if auditRun == "" {
+			auditRun = "manual-tainted"
+		}
+		if taintSummary == "" {
+			taintSummary = string(eff)
+		}
 		_, e := tx.ExecContext(ctx,
 			`INSERT INTO memory_quarantine(id, scope_path, content, source_run_id_audit, source_event_id, taint_source_summary, created_at, status)
 			 VALUES (?, ?, ?, ?, NULL, ?, ?, 'pending')`,
-			qid, scopePath, content, runID, taintSummary, time.Now().Unix(),
+			qid, scopePath, content, auditRun, taintSummary, time.Now().Unix(),
 		)
-		return e
+		if e != nil {
+			return e
+		}
+		res.Quarantined = true
+		res.QuarantineID = qid
+		return nil
 	})
-	return MemoryWriteResult{Quarantined: true, QuarantineID: qid}, err
+	return res, err
 }
 
 var suspiciousSkillPatterns = []struct {

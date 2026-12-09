@@ -37,7 +37,7 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	defer st.Close()
 
 	reg, tot, trg, err := st.SchemaCounts(ctx)
-	if err != nil || reg != 51 || tot != 61 || trg != 48 {
+	if err != nil || reg != 52 || tot != 62 || trg != 50 {
 		t.Fatalf("unexpected counts (%d, %d, %d), err=%v", reg, tot, trg, err)
 	}
 

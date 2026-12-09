@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/principal"
@@ -358,6 +359,11 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 
 		var proofInput []byte
 		if webauthn != nil {
+			if apprScope == string(principal.ScopeTrustCoreOverride) && webauthn.ExpectedDiffSHA == "" {
+				if idx := strings.LastIndex(apprArgs, ":"); idx > 0 && idx+1 < len(apprArgs) {
+					webauthn.ExpectedDiffSHA = apprArgs[idx+1:]
+				}
+			}
 			newCount, verifyErr := verifyWebAuthnUVAssertion(pubKey, cp.SigningMessage(), apprScope, apprSum, lastSignCount, webauthn)
 			if verifyErr != nil {
 				return verifyErr
@@ -366,7 +372,8 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 				return fmt.Errorf("%w: paired device %s is not enrolled as biometric_capable", ErrWebAuthnUVRequired, deviceID)
 			}
 			if apprScope == string(principal.ScopeTrustCoreOverride) {
-				if visCap != 1 || webauthn.DisplayedDiffSHA != apprSum {
+				diffOK := webauthn.DisplayedDiffSHA == apprSum || (webauthn.ExpectedDiffSHA != "" && webauthn.DisplayedDiffSHA == webauthn.ExpectedDiffSHA)
+				if visCap != 1 || !diffOK {
 					return fmt.Errorf("%w: trust_core_override requires visual_diff_capable=1 and matching displayed_diff_sha256", ErrWebAuthnUVRequired)
 				}
 				derivedAssurance = "hardware_biometric_visual_diff"

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -225,6 +226,24 @@ func (s *Server) handleIssueChallenge(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func extractHostname(hostPort string) string {
+	h := strings.TrimSpace(hostPort)
+	if hp, _, err := net.SplitHostPort(h); err == nil {
+		h = hp
+	}
+	return strings.ToLower(strings.Trim(h, "[]"))
+}
+
+func expectedWebAuthnOrigin(r *http.Request) string {
+	if orig := strings.TrimSpace(r.Header.Get("Origin")); orig != "" {
+		return orig
+	}
+	if strings.TrimSpace(r.Host) != "" {
+		return "http://" + strings.TrimSpace(r.Host)
+	}
+	return ""
+}
+
 func decodeHexOrB64(hexStr, b64Str string) ([]byte, error) {
 	if h := strings.TrimSpace(hexStr); h != "" {
 		return hex.DecodeString(h)
@@ -292,6 +311,8 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 		}
 		wa = &store.WebAuthnAssertion{
 			RPID:              body.WebAuthn.RPID,
+			ExpectedRPID:      extractHostname(r.Host),
+			ExpectedOrigin:    expectedWebAuthnOrigin(r),
 			AuthenticatorData: ad,
 			ClientDataJSON:    cd,
 			Signature:         sig,
@@ -364,6 +385,28 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"allowed": true, "taint_class": runTaint})
+		return
+	}
+
+	// (#44) Block delegated_policy for scm_release & trust_core_override; enforce active merge_policy & commit binding
+	if body.ActionScope == principal.ScopeSCMRelease || body.ActionScope == principal.ScopeTrustCoreOverride {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"allowed": false,
+			"error":   "delegated_policy cannot approve scm_release or trust_core_override (biometric challenge required)",
+		})
+		return
+	}
+	var mpEnabled int
+	var mpExpires int64
+	if err := s.Store.DB().QueryRowContext(r.Context(),
+		`SELECT enabled, COALESCE(expires_at, 0) FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
+		body.MergePolicyID, body.ProjectID,
+	).Scan(&mpEnabled, &mpExpires); err != nil || mpEnabled != 1 || (mpExpires > 0 && time.Now().Unix() > mpExpires) {
+		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, disabled, or expired"})
+		return
+	}
+	if body.ActionScope == principal.ScopeSCMMerge && !strings.Contains(body.TargetResource, "@") {
+		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "delegated scm_merge requires commit-bound target_ref@head_sha"})
 		return
 	}
 
