@@ -182,7 +182,7 @@ def build_webauthn_assertion(
     displayed_diff_sha: str = "",
 ) -> dict[str, str]:
     rp_hash = hashlib.sha256(rp_id.encode("utf-8")).digest()
-    flags = bytes([0x01 | 0x04])  # UP=1, UV=1
+    flags = bytes([0x01 | 0x04 | (0x40 if displayed_diff_sha else 0x00)])  # UP=1, UV=1 (+ AT=1 for hardware visual diff)
     auth_data = rp_hash + flags + struct.pack(">I", sign_count)
     chal_b64url = base64.urlsafe_b64encode(signing_message.encode("utf-8")).rstrip(b"=").decode("ascii")
     client_data = json.dumps(

@@ -291,67 +291,6 @@ func ApplyHashEditFileCAS(
 	return updated, nil
 }
 
-// ReadFileConfined reads a workspace-relative regular file strictly inside `os.OpenRoot`,
-// rejecting any symlink component (including internal symlinks to `.env`), forbidden secret
-// paths, and non-regular files (FIFOs/devices), bounded to `maxBytes` (#41, #31).
-func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, error) {
-	if maxBytes <= 0 {
-		maxBytes = 128 << 10
-	}
-	clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath)))
-	if clean == "" || clean == "." || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "../") || strings.Contains(clean, "\x00") {
-		return nil, fmt.Errorf("%w: invalid workspace-relative path %q", ErrForbiddenTarget, relPath)
-	}
-	if principal.IsForbiddenSecretPath(clean) {
-		return nil, fmt.Errorf("%w: forbidden secret path %q", ErrForbiddenTarget, relPath)
-	}
-	root, err := os.OpenRoot(workspaceRoot)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-
-	// Walk every path component with Lstat inside os.Root; reject ANY symlink (#41)
-	segs := strings.Split(clean, "/")
-	cur := ""
-	for _, seg := range segs {
-		if cur == "" {
-			cur = seg
-		} else {
-			cur = cur + "/" + seg
-		}
-		if principal.IsForbiddenSecretPath(cur) {
-			return nil, fmt.Errorf("%w: forbidden secret component %q", ErrForbiddenTarget, cur)
-		}
-		fi, lErr := root.Lstat(cur)
-		if lErr != nil {
-			return nil, lErr
-		}
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("%w: symlink disallowed in confined read (%s)", ErrForbiddenTarget, cur)
-		}
-	}
-	fi, err := root.Lstat(clean)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: non-regular file %q rejected", ErrForbiddenTarget, clean)
-	}
-	if fileLinkCount(fi) > 1 {
-		return nil, fmt.Errorf("%w: hardlinked file %q (nlink>1) rejected", ErrForbiddenTarget, clean)
-	}
-	f, err := root.Open(clean)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) || fileLinkCount(fStat) > 1 {
-		return nil, fmt.Errorf("%w: file changed or hardlinked between lstat and open", ErrForbiddenTarget)
-	}
-	return io.ReadAll(io.LimitReader(f, maxBytes))
-}
-
 // IsDomainAllowed checks leading-dot suffix and exact-host matching per `egress_proxy.allowed_domains` (§5.1).
 func IsDomainAllowed(hostOrAddr, allowedCSV string) bool {
 	host := strings.TrimSpace(hostOrAddr)

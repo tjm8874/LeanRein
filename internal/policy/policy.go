@@ -1,0 +1,177 @@
+// Package policy contains pure, side-effect-free security decision functions
+// extracted directly into Lean 4 by `go2lean` (Gate 1G / #91).
+//
+// Invariants enforced by CI:
+//   - Zero trusted-axiom or may-panic directives are permitted in this package.
+//   - Every exported policy function has a locked `Refines*` proof in
+//     `spec/LeanRein/Bridge/Policy.lean` and is verified by `go2lean run-diff`.
+package policy
+
+import "strings"
+
+// VerifyOriginExact enforces strict WebAuthn origin equality (#77, #93).
+// Empty expectedOrigin or clientOrigin is always rejected (fail-closed),
+// eliminating prefix spoofing (http://localhost.attacker.example) and
+// cross-port confusion (http://localhost:31337).
+//
+//lean:ensures result == (expectedOrigin != "" && clientOrigin != "" && clientOrigin == expectedOrigin)
+func VerifyOriginExact(clientOrigin, expectedOrigin string) bool {
+	if expectedOrigin == "" || clientOrigin == "" {
+		return false
+	}
+	return clientOrigin == expectedOrigin
+}
+
+// VerifyHardwareBiometricAssurance determines whether a WebAuthn assertion
+// qualifies for `hardware_biometric_visual_diff` (#93). Both verified hardware
+// attestation and the authenticator UV flag are required.
+//
+//lean:ensures result == (hardwareAttested && uvFlag)
+func VerifyHardwareBiometricAssurance(hardwareAttested, uvFlag bool) bool {
+	return hardwareAttested && uvFlag
+}
+
+// ClampTaintRank maps raw taint ranks to {0 (none), 1 (repo_pinned), 2 (external)}.
+// Unknown ranks (< 0 or > 2) fail closed to 2 (external).
+//
+//lean:ensures 0 <= result && result <= 2
+//lean:ensures (rank < 0 || rank > 2) ==> result == 2
+//lean:ensures (0 <= rank && rank <= 2) ==> result == rank
+func ClampTaintRank(rank int) int {
+	if rank < 0 || rank > 2 {
+		return 2
+	}
+	return rank
+}
+
+// EscalateTaintRank enforces monotonic taint escalation (none < repo_pinned < external)
+// with fail-closed handling for out-of-range inputs (#38, #53, #91).
+//
+//lean:ensures 0 <= result && result <= 2
+//lean:ensures (0 <= currentRank && currentRank <= 2) ==> result >= currentRank
+//lean:ensures (0 <= incomingRank && incomingRank <= 2) ==> result >= incomingRank
+//lean:ensures (currentRank < 0 || currentRank > 2 || incomingRank < 0 || incomingRank > 2) ==> result == 2
+func EscalateTaintRank(currentRank, incomingRank int) int {
+	c := ClampTaintRank(currentRank)
+	i := ClampTaintRank(incomingRank)
+	if i > c {
+		return i
+	}
+	return c
+}
+
+// AllowExternalEffect enforces the approval transition guard for external side
+// effects (#78, #91, #95). Whenever a run is externally tainted and targets an
+// external sink, a valid approved record with matching non-empty canonical hash
+// and matching run_id/run_id_audit is mandatory.
+//
+//lean:ensures result == (!(isExternalTaint && isExternalTarget) || (hasApproval && statusApproved && hashNonEmpty && hashMatches && runIDMatches))
+func AllowExternalEffect(isExternalTaint, isExternalTarget, hasApproval, statusApproved, hashNonEmpty, hashMatches, runIDMatches bool) bool {
+	if isExternalTaint && isExternalTarget {
+		return hasApproval && statusApproved && hashNonEmpty && hashMatches && runIDMatches
+	}
+	return true
+}
+
+// ClampPositiveCap clamps a caller-supplied budget cap strictly downward against
+// an authoritative server/DB cap (#14, #89).
+//
+//lean:requires serverCap >= 0 && callerCap >= 0
+//lean:ensures result >= 0
+//lean:ensures (serverCap > 0 && callerCap > 0) ==> (result <= serverCap && result <= callerCap)
+//lean:ensures (serverCap > 0 && callerCap == 0) ==> result == serverCap
+//lean:ensures (serverCap == 0) ==> result == callerCap
+func ClampPositiveCap(serverCap, callerCap int) int {
+	if serverCap > 0 && callerCap > 0 {
+		if callerCap < serverCap {
+			return callerCap
+		}
+		return serverCap
+	}
+	if serverCap > 0 {
+		return serverCap
+	}
+	return callerCap
+}
+
+// CanRefundOnCancel decides whether a run cancellation may immediately refund
+// reserved budget (#82, #91, #97). Refund is permitted only when zero external
+// effects are in-flight AND zero inference HTTP calls are active.
+//
+//lean:requires inFlightEffects >= 0 && activeInferenceCalls >= 0
+//lean:ensures result == (inFlightEffects == 0 && activeInferenceCalls == 0)
+func CanRefundOnCancel(inFlightEffects, activeInferenceCalls int) bool {
+	return inFlightEffects == 0 && activeInferenceCalls == 0
+}
+
+// IsSafeTargetRef validates a Git branch/ref name before SCM operations (#80, #88, #91).
+// Rejects empty refs, leading '-' option injection, whitespace, '..', '@{',
+// refspec metacharacters, and trailing '/' or '.' or '.lock'.
+//
+//lean:ensures result ==> ref != ""
+func IsSafeTargetRef(ref string) bool {
+	if ref == "" {
+		return false
+	}
+	if strings.HasPrefix(ref, "-") {
+		return false
+	}
+	if strings.HasPrefix(ref, "/") {
+		return false
+	}
+	if strings.HasPrefix(ref, ".") {
+		return false
+	}
+	if strings.HasSuffix(ref, "/") {
+		return false
+	}
+	if strings.HasSuffix(ref, ".") {
+		return false
+	}
+	if strings.HasSuffix(ref, ".lock") {
+		return false
+	}
+	if strings.Contains(ref, "..") {
+		return false
+	}
+	if strings.Contains(ref, "@{") {
+		return false
+	}
+	if strings.Contains(ref, "//") {
+		return false
+	}
+	if strings.Contains(ref, " ") {
+		return false
+	}
+	if strings.Contains(ref, "\t") {
+		return false
+	}
+	if strings.Contains(ref, "\n") {
+		return false
+	}
+	if strings.Contains(ref, "\r") {
+		return false
+	}
+	if strings.Contains(ref, "~") {
+		return false
+	}
+	if strings.Contains(ref, "^") {
+		return false
+	}
+	if strings.Contains(ref, ":") {
+		return false
+	}
+	if strings.Contains(ref, "?") {
+		return false
+	}
+	if strings.Contains(ref, "*") {
+		return false
+	}
+	if strings.Contains(ref, "[") {
+		return false
+	}
+	if strings.Contains(ref, "\\") {
+		return false
+	}
+	return true
+}

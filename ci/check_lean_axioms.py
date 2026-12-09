@@ -25,6 +25,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPEC_DIR = ROOT / "spec"
 LOCKS_PATH = ROOT / "ci/theorem_locks.json"
 RECEIPT_PATH = ROOT / "ci/verification_receipt.json"
+POLICY_MANIFEST_PATH = ROOT / "ci/policy_manifest.json"
+POLICY_DIR = ROOT / "internal/policy"
 
 FORBIDDEN_DECL_RE = re.compile(r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe|opaque|partial)\b")
 
@@ -78,8 +80,71 @@ def strip_lean_comments_and_strings(src: str) -> str:
     return "".join(out)
 
 
+def check_go2lean_policy_gate() -> dict:
+    """Gate 1G L1+L2: verify internal/policy has no forbidden directives, 1:1 manifest coverage,
+    0-byte go2lean gen drift against spec/LeanRein/Gen/Policy.lean, and 0 run-diff mismatches."""
+    import shutil, tempfile
+
+    manifest = json.loads(POLICY_MANIFEST_PATH.read_text(encoding="utf-8"))
+    forbidden = manifest.get("forbidden_directives", ["//lean:trusted", "//lean:may_panic"])
+    exported_re = re.compile(r"^func\s+([A-Z][A-Za-z0-9_]*)\s*\(", re.MULTILINE)
+    go_funcs: set[str] = set()
+    for p in sorted(POLICY_DIR.glob("*.go")):
+        if p.name.endswith("_test.go"):
+            continue
+        txt = p.read_text(encoding="utf-8")
+        for bad in forbidden:
+            assert bad not in txt, f"GATE1G VIOLATION: {p.relative_to(ROOT)} contains forbidden directive `{bad}`"
+        for m in exported_re.finditer(txt):
+            go_funcs.add(m.group(1))
+    manifest_funcs = {f["go_func"]: f["bridge_theorem"] for f in manifest["functions"]}
+    missing = sorted(go_funcs - set(manifest_funcs.keys()))
+    extra = sorted(set(manifest_funcs.keys()) - go_funcs)
+    assert not missing, f"GATE1G VIOLATION: internal/policy exported funcs missing from ci/policy_manifest.json: {missing}"
+    assert not extra, f"GATE1G VIOLATION: ci/policy_manifest.json lists unknown funcs: {extra}"
+
+    gen_path = ROOT / manifest["generated_lean"]
+    committed_gen = gen_path.read_text(encoding="utf-8")
+    g2l_bin = shutil.which("go2lean")
+    assert g2l_bin, "GATE1G VIOLATION: go2lean binary not found on PATH"
+
+    # Zero-byte drift check: regenerate into a temporary spec copy and diff byte-for-byte
+    with tempfile.TemporaryDirectory(prefix="leanrein_g2l_") as td:
+        tmp_spec = pathlib.Path(td) / "spec"
+        tmp_spec.mkdir()
+        shutil.copy2(SPEC_DIR / "lakefile.toml", tmp_spec / "lakefile.toml")
+        shutil.copy2(SPEC_DIR / "lean-toolchain", tmp_spec / "lean-toolchain")
+        (tmp_spec / "LeanRein.lean").write_text("", encoding="utf-8")
+        r = subprocess.run(
+            [g2l_bin, "gen", "-lean", str(tmp_spec), "-root", "LeanRein", "./internal/policy"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+        )
+        assert r.returncode == 0, f"GATE1G go2lean gen failed:\n{r.stdout}\n{r.stderr}"
+        regen = (tmp_spec / "LeanRein/Gen/Policy.lean").read_text(encoding="utf-8")
+        assert regen == committed_gen, (
+            "GATE1G DRIFT: spec/LeanRein/Gen/Policy.lean differs from `go2lean gen ./internal/policy`! "
+            "Never hand-edit Gen/; regenerate with go2lean gen."
+        )
+
+    # Translator fidelity check: go2lean run-diff (real Go binary vs Lean Gen model)
+    rd = subprocess.run(
+        [g2l_bin, "run-diff", "-lean", "spec", "-cases", "40", "./internal/policy"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert rd.returncode == 0 and "0 with different results" in rd.stdout, (
+        f"GATE1G go2lean run-diff failed:\n{rd.stdout}\n{rd.stderr}"
+    )
+    print(f"[Gate 1G] OK: {len(go_funcs)} internal/policy funcs 0-byte gen-locked, 0 forbidden directives, {rd.stdout.strip()}")
+    return manifest
+
+
 def main() -> int:
     update_locks = "--update-locks" in sys.argv[1:]
+    policy_manifest = check_go2lean_policy_gate()
     lean_files = [p for p in sorted(SPEC_DIR.rglob("*.lean")) if ".lake" not in p.parts]
     if not lean_files:
         print("ERROR: no .lean files found under spec/", file=sys.stderr)
@@ -170,15 +235,19 @@ def main() -> int:
             return 1
 
     receipt = {
-        "schema_version": "1.4.2",
+        "schema_version": "1.5.0",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
         "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],
         "lean_files_scanned": len(lean_files),
         "total_leanrein_theorems_audited": total_thms,
         "cataloged_theorems_proven": len(locks),
+        "go2lean_policy_functions_bridged": len(policy_manifest["functions"]),
+        "go2lean_rev": policy_manifest["go2lean_rev"],
         "tcb_components": [
             "Lean 4 Kernel (spec/lean-toolchain)",
+            f"kitproj/go2lean {policy_manifest['go2lean_version']} ({policy_manifest['go2lean_rev']})",
+            "Go2Lean Lean runtime allowlist (" + ", ".join(policy_manifest["tcb_allowlist"]) + ")",
             "ci/check_lean_axioms.py",
             "ci/check_guard_mutation.py",
             "db/schema.sql (52 tables / 50 triggers)",

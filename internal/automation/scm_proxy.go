@@ -16,6 +16,7 @@ import (
 	"time"
 
 	leanrein "github.com/tjm8874/LeanRein"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/store"
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
@@ -162,11 +163,8 @@ func InspectGitDiff(ctx context.Context, repoDir, baseRef, headRef string) (base
 
 func validateAgentLeanreinBranch(ref string) (string, error) {
 	trimmed := strings.TrimSpace(ref)
-	if trimmed == "" || strings.ContainsAny(trimmed, "\x00 \t\r\n") || strings.Contains(trimmed, "..") {
+	if !policy.IsSafeTargetRef(trimmed) || strings.ContainsRune(trimmed, 0) || strings.HasPrefix(trimmed, "refs/tags/") || strings.HasPrefix(trimmed, "refs/remotes/") {
 		return "", fmt.Errorf("%w: invalid branch ref %q", ErrProtectedBranch, ref)
-	}
-	if strings.HasPrefix(trimmed, "refs/tags/") || strings.HasPrefix(trimmed, "refs/remotes/") {
-		return "", fmt.Errorf("%w: non-branch ref %q", ErrProtectedBranch, ref)
 	}
 	short := strings.TrimPrefix(trimmed, "refs/heads/")
 	if !strings.HasPrefix(short, "leanrein/") || strings.TrimPrefix(short, "leanrein/") == "" {

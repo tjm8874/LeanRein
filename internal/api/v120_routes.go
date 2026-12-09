@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/profile"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/run"
 	"github.com/tjm8874/LeanRein/internal/session"
 	"github.com/tjm8874/LeanRein/internal/tools"
@@ -64,12 +65,31 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		canceledEffects, _ = res.RowsAffected()
-		// (#63, #82) Refund reserved budget when no in-flight/dispatched effects exist on this run
+		// (#63, #82, #91, #97) Refund reserved budget strictly via machine-verified policy.CanRefundOnCancel
+		// and release collab_chains.reserved_micro_usd for any refunded chain reservations.
 		var inFlight int
 		_ = tx.QueryRowContext(r.Context(),
 			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
 		).Scan(&inFlight)
-		if inFlight == 0 {
+		var activeInf int
+		_ = tx.QueryRowContext(r.Context(),
+			"SELECT COUNT(*) FROM collab_hops WHERE run_id = ? AND status = 'dispatched'", runID,
+		).Scan(&activeInf)
+		if policy.CanRefundOnCancel(inFlight, activeInf) {
+			// Release chain-level reserved_micro_usd before marking usage_ledger rows refunded (#97)
+			if _, err = tx.ExecContext(r.Context(),
+				`UPDATE collab_chains
+				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
+				      SELECT SUM(reserved_micro_usd) FROM usage_ledger
+				       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
+				    ), 0))
+				  WHERE chain_id IN (
+				    SELECT DISTINCT chain_id FROM usage_ledger
+				     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
+				  )`, runID, runID,
+			); err != nil {
+				return err
+			}
 			_, err = tx.ExecContext(r.Context(),
 				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
 				runID,
@@ -195,8 +215,8 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
 	_ = s.Store.WithWriteTx(persistCtx, func(tx *sql.Tx) error {
-		if cw.status >= 500 {
-			// (#84-2) Allow retry on transient 5xx rather than pinning 5xx for 24h
+		if cw.status == http.StatusServiceUnavailable {
+			// (#84-2, #98-5) Only clear idempotency key on pre-execution 503; post-side-effect 500 stays completed
 			_, err := tx.ExecContext(persistCtx,
 				"DELETE FROM api_idempotency WHERE principal_id = ? AND idem_key = ? AND method = ? AND route = ?",
 				principalID, idemKey, r.Method, r.URL.Path,

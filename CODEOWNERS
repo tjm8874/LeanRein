@@ -18,6 +18,7 @@
 /assets.go                               @tjm8874
 /internal/store/                         @tjm8874
 /internal/principal/                     @tjm8874
+/internal/policy/                        @tjm8874
 /internal/automation/                    @tjm8874
 /internal/tools/                         @tjm8874
 /tests/sqlite_adversarial_test.py        @tjm8874

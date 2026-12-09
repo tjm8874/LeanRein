@@ -120,7 +120,7 @@ func TestGate0SCMGuardMergeQueueAndFiveAssetAutoYank(t *testing.T) {
 			dispSHA = argsHash[i+1:]
 		}
 		if _, err := st.ApproveWithDeviceProof(ctx, apprID, "human:owner", "dev-bio", cp.ChallengeID, nil, &store.WebAuthnAssertion{
-			RPID: "localhost", AuthenticatorData: ad, ClientDataJSON: cd, Signature: sig, DisplayedDiffSHA: dispSHA,
+			RPID: "localhost", ExpectedOrigin: "http://localhost:8420", HardwareAttested: true, AuthenticatorData: ad, ClientDataJSON: cd, Signature: sig, DisplayedDiffSHA: dispSHA,
 		}); err != nil {
 			t.Fatal(err)
 		}

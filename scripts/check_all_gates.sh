@@ -215,4 +215,4 @@ echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite & Guard Mutati
 python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 
-echo "=== ALL LEANREIN v0.9.5 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.5.0 GATES PASSED ==="

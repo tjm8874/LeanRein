@@ -280,9 +280,17 @@ def main() -> int:
         "official_harness_acp peer_dispatch with NULL run_id rejected",
         "INSERT INTO external_effects VALUES ('eff_acp_null','proj1',NULL,'run_none','sess1','c_claude','peer_dispatch','agent:claude','ik_acp2','sha_req','{\"p\":1}',NULL,NULL,NULL,NULL,'prepared',1030)",
     )
+    expect_abort(
+        con,
+        "external-tainted peer_dispatch without approval_id rejected (#95)",
+        "INSERT INTO external_effects VALUES ('eff_acp_tainted','proj1','run1','run1','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3t','sha_req','{\"p\":1}',NULL,NULL,NULL,NULL,'prepared',1030)",
+    )
     with con:
         con.execute(
-            "INSERT INTO external_effects VALUES ('eff_acp_ok','proj1','run1','run1','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3','sha_req','{\"secret\":\"payload\"}',NULL,NULL,NULL,NULL,'prepared',1030)"
+            "INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('run_owner_clean','sess1','human:owner','proj1','idem_oc','sha_oc','default',1,0,'none','running',1030)"
+        )
+        con.execute(
+            "INSERT INTO external_effects VALUES ('eff_acp_ok','proj1','run_owner_clean','run_owner_clean','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3','sha_req','{\"secret\":\"payload\"}',NULL,NULL,NULL,NULL,'prepared',1030)"
         )
         # Alice revokes consent_external_ai -> prepared peer_dispatch immediately canceled & payload wiped!
         con.execute("UPDATE space_members SET consent_external_ai = 0 WHERE session_id = 'sess1' AND principal_id = 'human:alice'")
@@ -290,7 +298,7 @@ def main() -> int:
         "SELECT status, durable_payload_json FROM external_effects WHERE effect_id = 'eff_acp_ok'"
     ).fetchone()
     assert eff_state == ("canceled_before_dispatch", None), f"Consent revocation did not cancel/wipe Outbox: {eff_state}"
-    assertions += 3
+    assertions += 4
 
     # 6. MIOU stdio MCP SHA-256 Pinning & Owner Playbooks Guard
     expect_abort(

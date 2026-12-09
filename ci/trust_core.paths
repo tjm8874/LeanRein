@@ -17,6 +17,7 @@ go.sum
 assets.go
 internal/store/**
 internal/principal/**
+internal/policy/**
 internal/automation/**
 internal/tools/**
 tests/sqlite_adversarial_test.py

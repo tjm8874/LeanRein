@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -65,7 +66,7 @@ type RunIDArgs struct {
 func (b *Broker) NewServer() *sdkmcp.Server {
 	srv := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    "leanrein",
-		Version: "1.4.2",
+		Version: "1.5.0",
 	}, nil)
 
 	objOut := map[string]any{"type": "object"}
@@ -160,9 +161,17 @@ func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolReques
 		}
 	}
 
+	// (#95) Always bind an external peer consultation to a persisted run_id so external taint is recorded.
+	runID := strings.TrimSpace(in.RunID)
+	if runID == "" {
+		if pt, ok := b.Peers[peerKey]; ok && pt.Endpoint.TrustZone != "loopback" {
+			return errorResult("consult_peer to external peer requires explicit run_id so external taint is persisted (#95)"), nil, nil
+		}
+	}
+
 	res, err := run.ConsultPeer(ctx, b.Store, b.Client, b.Peers, run.ConsultRequest{
 		ProjectID:     b.ProjectID,
-		RunID:         in.RunID,
+		RunID:         runID,
 		WorkspaceRoot: b.WorkspaceRoot,
 		PeerKey:       peerKey,
 		ModelOverride: in.Model,

@@ -10,6 +10,9 @@ import LeanRein.HashEdit
 import LeanRein.OracleKernel
 import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
+import LeanRein.Gen.Policy
+import LeanRein.Proofs.Policy
+import LeanRein.Bridge.Policy
 import LeanRein.Emit
 
 namespace LeanRein
@@ -126,6 +129,30 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/SQLTriggerSpec.lean"
       declName := "LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval"
       summary := "SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.verifyOriginExact_refines"
+      summary := "Machine-extracted go2lean VerifyOriginExact refines strict exact non-empty WebAuthn origin equality with zero panics" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.v132_prefix_origin_not_refines"
+      summary := "Regression proof that v1.3.2 prefix-matching origin check violates RefinesOrigin" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.verifyHardwareBiometric_refines"
+      summary := "Machine-extracted go2lean VerifyHardwareBiometricAssurance requires both hardware attestation and UV flag" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.escalateTaintRank_refines"
+      summary := "Machine-extracted go2lean EscalateTaintRank refines monotonic fail-closed taint escalation" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.allowExternalEffect_refines"
+      summary := "Machine-extracted go2lean AllowExternalEffect refines approval guard for external tainted sinks" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.clampPositiveCap_refines"
+      summary := "Machine-extracted go2lean ClampPositiveCap refines downward server/DB budget cap clamping" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.canRefundOnCancel_refines"
+      summary := "Machine-extracted go2lean CanRefundOnCancel permits refund strictly when inFlightEffects == 0 and activeInferenceCalls == 0" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.isSafeTargetRef_refines"
+      summary := "Machine-extracted go2lean IsSafeTargetRef refines Git target ref safety guard with zero panics" }
   ]
 
 end LeanRein

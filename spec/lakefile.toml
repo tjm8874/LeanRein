@@ -1,6 +1,16 @@
 name = "leanrein-spec"
 version = "0.9.5"
-defaultTargets = ["LeanRein", "leanrein-gen"]
+defaultTargets = ["LeanRein", "leanrein-gen", "leanrein-oracle"]
+
+[leanOptions]
+experimental.vcgen = true
+experimental.intrinsic = true
+
+[[require]]
+name = "go2lean"
+git = "https://github.com/kitproj/go2lean"
+rev = "c9bef6220044e909f6f7777508e55ddcbb07c7ae"
+subDir = "lean"
 
 [[lean_lib]]
 name = "LeanRein"
@@ -8,3 +18,7 @@ name = "LeanRein"
 [[lean_exe]]
 name = "leanrein-gen"
 root = "LeanRein.Emit"
+
+[[lean_exe]]
+name = "leanrein-oracle"
+root = "LeanRein.OracleCli"

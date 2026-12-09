@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/principal"
 )
 
@@ -377,8 +378,9 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 				if webauthn.ExpectedDiffSHA != "" {
 					wantDiff = webauthn.ExpectedDiffSHA
 				}
-				if visCap != 1 || webauthn.DisplayedDiffSHA == "" || webauthn.DisplayedDiffSHA != wantDiff {
-					return fmt.Errorf("%w: trust_core_override requires visual_diff_capable=1 and exact displayed_diff_sha256", ErrWebAuthnUVRequired)
+				if !policy.VerifyHardwareBiometricAssurance(webauthn.HardwareAttested && visCap == 1, true) ||
+					webauthn.DisplayedDiffSHA == "" || webauthn.DisplayedDiffSHA != wantDiff {
+					return fmt.Errorf("%w: trust_core_override requires hardware attestation, visual_diff_capable=1, and exact displayed_diff_sha256", ErrWebAuthnUVRequired)
 				}
 				derivedAssurance = "hardware_biometric_visual_diff"
 			} else {

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tjm8874/LeanRein/internal/automation"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/run"
 	"github.com/tjm8874/LeanRein/internal/store"
 	"github.com/tjm8874/LeanRein/internal/tools"
@@ -364,5 +365,40 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		if cAuto != http.StatusPaymentRequired && cAuto != http.StatusConflict {
 			t.Fatalf("#89 failed for callerCap=%d: expected 402/409, got %d", callerCap, cAuto)
 		}
+	}
+
+	// #91 Gate 1G Bridge theorem coverage (all 8 LeanRein.Bridge.* theorems verified in Lean + Go runtime)
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{
+		{"LeanRein.Bridge.verifyOriginExact_refines", policy.VerifyOriginExact("http://localhost:8080", "http://localhost:8080") && !policy.VerifyOriginExact("http://localhost.attacker.example", "http://localhost")},
+		{"LeanRein.Bridge.v132_prefix_origin_not_refines", !policy.VerifyOriginExact("http://localhost:31337", "") && !policy.VerifyOriginExact("http://localhost:31337", "http://localhost:8080")},
+		{"LeanRein.Bridge.verifyHardwareBiometric_refines", policy.VerifyHardwareBiometricAssurance(true, true) && !policy.VerifyHardwareBiometricAssurance(false, true)},
+		{"LeanRein.Bridge.escalateTaintRank_refines", policy.EscalateTaintRank(0, 2) == 2 && policy.EscalateTaintRank(2, 0) == 2 && policy.EscalateTaintRank(99, 0) == 2},
+		{"LeanRein.Bridge.allowExternalEffect_refines", !policy.AllowExternalEffect(true, true, false, false, false, false, true) && policy.AllowExternalEffect(true, true, true, true, true, true, true)},
+		{"LeanRein.Bridge.clampPositiveCap_refines", policy.ClampPositiveCap(100, 500) == 100 && policy.ClampPositiveCap(100, 0) == 100},
+		{"LeanRein.Bridge.canRefundOnCancel_refines", policy.CanRefundOnCancel(0, 0) && !policy.CanRefundOnCancel(0, 1) && !policy.CanRefundOnCancel(1, 0)},
+		{"LeanRein.Bridge.isSafeTargetRef_refines", policy.IsSafeTargetRef("refs/heads/leanrein/feat") && !policy.IsSafeTargetRef("-evil") && !policy.IsSafeTargetRef("a..b")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !tc.ok {
+				t.Fatalf("Gate 1G Bridge runtime parity failed for %s", tc.name)
+			}
+		})
+	}
+
+	// #90: compaction returns pending approvals ordered by idle_expires_at (capped at 20)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{"run_id": "r-cmp90", "prompt": "compact"}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
+		"approval_id": "appr-cmp90", "run_id": "r-cmp90", "action_scope": "tool_call",
+		"side_effect_class": "write_external", "target_resource": "https://example.com", "tool_name": "webhook",
+	}, nil)
+	cCmp, cmpResp, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/compact", nil, nil)
+	if cCmp != http.StatusOK {
+		t.Fatalf("#90 compact failed: %d %+v", cCmp, cmpResp)
+	}
+	if pList, ok := cmpResp["pending_approvals"].([]any); !ok || len(pList) == 0 {
+		t.Fatalf("#90 compact returned empty pending_approvals despite pending approval in DB: %+v", cmpResp)
 	}
 }

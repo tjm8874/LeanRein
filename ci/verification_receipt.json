@@ -4,7 +4,7 @@
     "Quot.sound",
     "Classical.choice"
   ],
-  "cataloged_theorems_proven": 35,
+  "cataloged_theorems_proven": 43,
   "forbidden_attributes": [
     "implemented_by",
     "extern",
@@ -13,14 +13,18 @@
     "opaque",
     "partial"
   ],
+  "go2lean_policy_functions_bridged": 8,
+  "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "kernel_verdict": "PROVEN",
-  "lean_files_scanned": 12,
-  "schema_version": "1.4.2",
+  "lean_files_scanned": 16,
+  "schema_version": "1.5.0",
   "tcb_components": [
     "Lean 4 Kernel (spec/lean-toolchain)",
+    "kitproj/go2lean v0.5.0 (c9bef6220044e909f6f7777508e55ddcbb07c7ae)",
+    "Go2Lean Lean runtime allowlist (Go2Lean.Map, Go2Lean.Str, Go2Lean.Strings, Go2Lean.StringsMore, Go2Lean.Bytes)",
     "ci/check_lean_axioms.py",
     "ci/check_guard_mutation.py",
     "db/schema.sql (52 tables / 50 triggers)"
   ],
-  "total_leanrein_theorems_audited": 363
+  "total_leanrein_theorems_audited": 544
 }

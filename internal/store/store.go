@@ -1,5 +1,5 @@
 // Package store manages the serialized pure-Go SQLite 3 kernel ledger
-// enforcing all 51 regular tables, 2 trigram FTS5 tables, and 48 triggers.
+// enforcing all 52 regular tables, 2 trigram FTS5 tables, and 50 triggers.
 package store
 
 import (
@@ -49,7 +49,12 @@ func referenceTriggerDigest() (string, error) {
 	return canonicalTriggerDigest, canonicalDigestErr
 }
 
-func computeTriggerDigestFromDB(ctx context.Context, db *sql.DB) (string, error) {
+type sqlQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func computeTriggerDigestFromDB(ctx context.Context, db sqlQueryer) (string, error) {
 	// Include triggers, tables, and unique/custom indexes in kernel integrity digest (#47-3),
 	// excluding SQLite auto/internal tables and FTS5 shadow tables.
 	rows, err := db.QueryContext(ctx,
@@ -170,8 +175,8 @@ func (s *Store) initKernel(ctx context.Context) error {
 	return nil
 }
 
-// VerifyKernelIntegrity checks canonical table/trigger counts (51, 61, 48) AND the exact
-// SHA-256 digest of all 48 trigger definitions against embedded db/schema.sql (#16).
+// VerifyKernelIntegrity checks canonical table/trigger counts (52, 62, 50) AND the exact
+// SHA-256 digest of all 50 trigger, table, and index definitions against embedded db/schema.sql (#16, #92).
 func (s *Store) VerifyKernelIntegrity(ctx context.Context) (regularTables, totalTables, triggers int, triggerDigest string, err error) {
 	s.writeM.Lock()
 	defer s.writeM.Unlock()
@@ -179,7 +184,11 @@ func (s *Store) VerifyKernelIntegrity(ctx context.Context) (regularTables, total
 }
 
 func (s *Store) verifyKernelIntegrityUnlocked(ctx context.Context) (int, int, int, string, error) {
-	reg, tot, trg, err := s.schemaCountsUnlocked(ctx)
+	return verifyKernelIntegrityOn(ctx, s.db)
+}
+
+func verifyKernelIntegrityOn(ctx context.Context, q sqlQueryer) (int, int, int, string, error) {
+	reg, tot, trg, err := schemaCountsOn(ctx, q)
 	if err != nil {
 		return 0, 0, 0, "", err
 	}
@@ -190,7 +199,7 @@ func (s *Store) verifyKernelIntegrityUnlocked(ctx context.Context) (int, int, in
 	if err != nil {
 		return reg, tot, trg, "", fmt.Errorf("compute reference trigger digest: %w", err)
 	}
-	gotDigest, err := computeTriggerDigestFromDB(ctx, s.db)
+	gotDigest, err := computeTriggerDigestFromDB(ctx, q)
 	if err != nil {
 		return reg, tot, trg, "", fmt.Errorf("compute live trigger digest: %w", err)
 	}
@@ -207,18 +216,22 @@ func (s *Store) SchemaCounts(ctx context.Context) (regularTables, totalTables, t
 }
 
 func (s *Store) schemaCountsUnlocked(ctx context.Context) (int, int, int, error) {
+	return schemaCountsOn(ctx, s.db)
+}
+
+func schemaCountsOn(ctx context.Context, q sqlQueryer) (int, int, int, error) {
 	var reg, tot, trg int
-	if err := s.db.QueryRowContext(ctx,
+	if err := q.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'",
 	).Scan(&reg); err != nil {
 		return 0, 0, 0, err
 	}
-	if err := s.db.QueryRowContext(ctx,
+	if err := q.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
 	).Scan(&tot); err != nil {
 		return 0, 0, 0, err
 	}
-	if err := s.db.QueryRowContext(ctx,
+	if err := q.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM sqlite_master WHERE type='trigger'",
 	).Scan(&trg); err != nil {
 		return 0, 0, 0, err

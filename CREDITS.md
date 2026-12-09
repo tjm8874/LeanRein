@@ -31,3 +31,6 @@ We acknowledge the following public standards, papers, and permissively licensed
   - License: Apache-2.0
 - **Deterministic Replay Injection (`DeterminismEnv`)**
   - Architectural inspiration from public deterministic workflow replay principles (e.g., `temporalio` MIT documentation), implemented independently without external workflow server dependencies.
+- **`kitproj/go2lean`** (`v0.5.0`, commit `c9bef6220044e909f6f7777508e55ddcbb07c7ae`) — CI-only Go-to-Lean 4 formal verification translator & `Go2Lean` Lean library (not linked into the runtime Go binary)
+  - URL: https://github.com/kitproj/go2lean
+  - License: MIT License

@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.5.0",
+  "go2lean_version": "v0.5.0",
+  "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
+  "policy_package": "internal/policy",
+  "generated_lean": "spec/LeanRein/Gen/Policy.lean",
+  "bridge_lean": "spec/LeanRein/Bridge/Policy.lean",
+  "forbidden_directives": [
+    "//lean:trusted",
+    "//lean:may_panic"
+  ],
+  "tcb_allowlist": [
+    "Go2Lean.Map",
+    "Go2Lean.Str",
+    "Go2Lean.Strings",
+    "Go2Lean.StringsMore",
+    "Go2Lean.Bytes"
+  ],
+  "functions": [
+    {
+      "go_func": "VerifyOriginExact",
+      "bridge_theorem": "LeanRein.Bridge.verifyOriginExact_refines",
+      "obligation": "LeanRein.Bridge.RefinesOrigin"
+    },
+    {
+      "go_func": "VerifyHardwareBiometricAssurance",
+      "bridge_theorem": "LeanRein.Bridge.verifyHardwareBiometric_refines",
+      "obligation": "LeanRein.Bridge.RefinesHardwareBiometric"
+    },
+    {
+      "go_func": "ClampTaintRank",
+      "bridge_theorem": "LeanRein.Policy.ClampTaintRank.correct",
+      "obligation": "LeanRein.Policy.ClampTaintRank.spec"
+    },
+    {
+      "go_func": "EscalateTaintRank",
+      "bridge_theorem": "LeanRein.Bridge.escalateTaintRank_refines",
+      "obligation": "LeanRein.Bridge.RefinesTaintEscalation"
+    },
+    {
+      "go_func": "AllowExternalEffect",
+      "bridge_theorem": "LeanRein.Bridge.allowExternalEffect_refines",
+      "obligation": "LeanRein.Bridge.RefinesApprovalGuard"
+    },
+    {
+      "go_func": "ClampPositiveCap",
+      "bridge_theorem": "LeanRein.Bridge.clampPositiveCap_refines",
+      "obligation": "LeanRein.Bridge.RefinesClampPositiveCap"
+    },
+    {
+      "go_func": "CanRefundOnCancel",
+      "bridge_theorem": "LeanRein.Bridge.canRefundOnCancel_refines",
+      "obligation": "LeanRein.Bridge.RefinesBudgetRefund"
+    },
+    {
+      "go_func": "IsSafeTargetRef",
+      "bridge_theorem": "LeanRein.Bridge.isSafeTargetRef_refines",
+      "obligation": "LeanRein.Bridge.RefinesTargetRef"
+    }
+  ]
+}

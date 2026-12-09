@@ -11,7 +11,7 @@ python3 - <<'PY'
 import pathlib, subprocess
 
 root = pathlib.Path(".")
-go_files = [p for p in sorted(root.rglob("*.go")) if ".git" not in p.parts and "dist" not in p.parts]
+go_files = [p for p in sorted(root.rglob("*.go")) if ".git" not in p.parts and "dist" not in p.parts and ".lake" not in p.parts]
 assert go_files, "No .go files found"
 prod_loc = 0
 test_loc = 0

@@ -91,11 +91,22 @@ func TestOfficialMCPSDKStreamableHTTPAndGovernanceGuards(t *testing.T) {
 		t.Fatalf("expected secret-path exclusion error, got err=%v text=%s", err, extractText(t, resSecret))
 	}
 
-	// 2. External cloud peer `grok` blocked by SQLite 2-axis Egress trigger in `loopback_only` project
+	// 2. (#95) External cloud peer `grok` without run_id rejected, and with run_id blocked by SQLite 2-axis Egress trigger
+	resNoRun, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "consult_peer",
+		Arguments: map[string]any{
+			"peer":   "grok",
+			"prompt": "leak without run_id",
+		},
+	})
+	if err != nil || !resNoRun.IsError || !strings.Contains(extractText(t, resNoRun), "run_id") {
+		t.Fatalf("expected #95 run_id requirement error, got err=%v text=%s", err, extractText(t, resNoRun))
+	}
 	resEgress, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
 		Name: "consult_peer",
 		Arguments: map[string]any{
 			"peer":   "grok",
+			"run_id": "run-egress-1",
 			"prompt": "leak to cloud",
 		},
 	})

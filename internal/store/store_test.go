@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/pem"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -142,7 +143,7 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	adC, cdC, spC := BuildWebAuthnAssertion("localhost", "http://localhost:8420", 1, true, true, cpCharm.SigningMessage())
 	sigCharm := ed25519.Sign(charmPriv, spC)
 	if _, err := st.ApproveWithDeviceProof(ctx, "ap-tc", "human:owner", "dev-charm", "ch-charm-tc", nil, &WebAuthnAssertion{
-		RPID: "localhost", AuthenticatorData: adC, ClientDataJSON: cdC, Signature: sigCharm, DisplayedDiffSHA: cpCharm.SummarySHA256,
+		RPID: "localhost", ExpectedOrigin: "http://localhost:8420", HardwareAttested: true, AuthenticatorData: adC, ClientDataJSON: cdC, Signature: sigCharm, DisplayedDiffSHA: cpCharm.SummarySHA256,
 	}); err == nil {
 		t.Fatalf("expected trust_core_override on non-visual_diff wearable to be rejected!")
 	}
@@ -161,7 +162,7 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	adP, cdP, spP := BuildWebAuthnAssertion("localhost", "http://localhost:8420", 1, true, true, cpPhone.SigningMessage())
 	waSigPhone := ed25519.Sign(phonePriv, spP)
 	assurance, err := st.ApproveWithDeviceProof(ctx, "ap-tc", "human:owner", "dev-phone", "ch-phone-tc", nil, &WebAuthnAssertion{
-		RPID: "localhost", AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
+		RPID: "localhost", ExpectedOrigin: "http://localhost:8420", HardwareAttested: true, AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
 	})
 	if err != nil || assurance != "hardware_biometric_visual_diff" {
 		t.Fatalf("ApproveWithDeviceProof phone failed: assurance=%s err=%v", assurance, err)
@@ -177,7 +178,7 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := st.ApproveWithDeviceProof(ctx, "ap-tc-2", "human:owner", "dev-phone", "ch-phone-tc", nil, &WebAuthnAssertion{
-		RPID: "localhost", AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
+		RPID: "localhost", ExpectedOrigin: "http://localhost:8420", HardwareAttested: true, AuthenticatorData: adP, ClientDataJSON: cdP, Signature: waSigPhone, DisplayedDiffSHA: cpPhone.SummarySHA256,
 	}); err == nil {
 		t.Fatalf("expected consumed 1-time challenge replay to fail!")
 	}
@@ -207,5 +208,59 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	if tamperedSt, err := Open(dbFile); err == nil {
 		_ = tamperedSt.Close()
 		t.Fatalf("SECURITY BREACH (#16): Open succeeded on DB with tampered trigger body!")
+	}
+}
+
+// Gate 1G L3 & #92: verify golden release DBs (v1.1.0, v1.2.0, v1.3.2, v1.4.0) migrate
+// cleanly on first Open AND reopen cleanly on second Open, while tampered DBs roll back.
+func TestGoldenReleaseDBMigration_V110ToV140(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		tag    string
+		migVer int
+	}{
+		{"v1.1.0", 95},
+		{"v1.2.0", 120},
+		{"v1.3.2", 121},
+		{"v1.4.0", 140},
+	}
+	for _, tc := range cases {
+		sqlBytes, err := os.ReadFile(filepath.Join("..", "..", "tests", "golden_schemas", tc.tag+".sql"))
+		if err != nil {
+			t.Fatalf("read golden schema %s: %v", tc.tag, err)
+		}
+		dbPath := filepath.Join(t.TempDir(), tc.tag+".db")
+		raw, err := sql.Open("sqlite", dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec(string(sqlBytes)); err != nil {
+			_ = raw.Close()
+			t.Fatalf("apply golden %s: %v", tc.tag, err)
+		}
+		if _, err := raw.Exec("INSERT INTO schema_migrations(version, applied_at) VALUES (?, 1)", tc.migVer); err != nil {
+			_ = raw.Close()
+			t.Fatalf("seed migration %s: %v", tc.tag, err)
+		}
+		_ = raw.Close()
+
+		// First Open migrates atomically & verifies canonical digest
+		st1, err := Open(dbPath)
+		if err != nil {
+			t.Fatalf("[%s] 1st Open failed: %v", tc.tag, err)
+		}
+		reg, tot, trg, _, err := st1.VerifyKernelIntegrity(ctx)
+		if err != nil || reg != 52 || tot != 62 || trg != 50 {
+			_ = st1.Close()
+			t.Fatalf("[%s] post-migration integrity failed: (%d,%d,%d) err=%v", tc.tag, reg, tot, trg, err)
+		}
+		_ = st1.Close()
+
+		// Second Open must succeed cleanly with zero drift
+		st2, err := Open(dbPath)
+		if err != nil {
+			t.Fatalf("[%s] 2nd Open failed: %v", tc.tag, err)
+		}
+		_ = st2.Close()
 	}
 }

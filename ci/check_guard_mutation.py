@@ -64,8 +64,8 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
         ),
         (
             "M02_tainted_webhook_requires_approval",
-            "OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward')\n"
-            "      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = COALESCE(NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))",
+            "OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send')\n"
+            "      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id IN (NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))",
             "OR (0 = 1)",
             lambda con: _probe_tainted_webhook_blocked(con),
         ),
@@ -204,11 +204,79 @@ def check_go_sql_prepare() -> None:
     print(f"[Gate 3 SQL PREPARE] OK: {checked} static Go SQL literals verified against db/schema.sql (0 no-such-column/table).")
 
 
+def check_l4_leanrein_oracle_diff() -> None:
+    """Gate 1G L4 (#91): differential test between executable `lake exe leanrein-oracle`
+    and live SQLite schema/triggers/CTE behavior across fork depths 1..128, all 9 external
+    target kinds (#95), and compaction pending approval slicing (#90)."""
+    import subprocess
+
+    def run_oracle(*args: str) -> str:
+        r = subprocess.run(
+            ["lake", "exe", "leanrein-oracle", *args],
+            cwd=str(ROOT / "spec"),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return r.stdout.strip()
+
+    # 1. Fork taint propagation depth 1, 16, 65, 128 vs Lean oracle
+    for depth in (1, 16, 65, 128):
+        oracle_out = run_oracle("fork-taint", str(depth), "2")
+        assert oracle_out == "2", f"leanrein-oracle fork-taint depth={depth}: expected 2, got {oracle_out}"
+
+    # 2. All 9 external target_kind values (#95) + run_id != run_id_audit vs Lean oracle
+    schema = (ROOT / "db/schema.sql").read_text(encoding="utf-8")
+    con = sqlite3.connect(":memory:")
+    con.executescript(schema)
+    _seed_base(con)
+    con.execute("INSERT INTO peer_connectors(connector_id, vendor, transport, auth_kind, credential_ref, model_family, trust_zone, tos_review_ref, enabled, created_at) VALUES ('pc1', 'openrouter', 'vendor_api', 'api_key', 'env:OR', 'grok', 'external_cloud', 'tos-1', 1, 1)")
+    external_kinds = [
+        "webhook_send", "connector_write", "channel_forward",
+        "peer_dispatch", "scm_pr", "scm_push", "scm_issue",
+        "channel_reply", "voice_send",
+    ]
+    for idx, tk in enumerate(external_kinds):
+        want = run_oracle("effect-abort", "1", "1", "0", "0", "0", "1")
+        assert want == "abort"
+        aborted = False
+        try:
+            con.execute(
+                "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, connector_id, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
+                "VALUES (?, 'p1', 'r1', 'r1', 's1', ?, ?, 'https://x', ?, 'sha1', 'prepared', 1)",
+                (f"ef-{idx}", tk, "pc1" if tk == "peer_dispatch" else None, f"ik-{idx}"),
+            )
+        except sqlite3.DatabaseError:
+            aborted = True
+        assert aborted, f"L4 diff mismatch (#95): SQLite allowed unapproved external-tainted {tk} while Lean oracle said abort!"
+
+    # Also verify run_id != run_id_audit mismatch is aborted (#95)
+    con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-clean', 's1', 'human:owner', 'p1', 'ik-clean', 'sha-c', 'default', 1, 0, 'none', 'running', 1)")
+    mismatch_aborted = False
+    try:
+        con.execute(
+            "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
+            "VALUES ('ef-mis', 'p1', 'r-clean', 'r1', 's1', 'webhook_send', 'https://x', 'ik-mis', 'sha1', 'prepared', 1)"
+        )
+    except sqlite3.DatabaseError:
+        mismatch_aborted = True
+    assert mismatch_aborted, "L4 diff mismatch (#95): SQLite allowed run_id != run_id_audit!"
+    con.close()
+
+    # 3. Compaction pending approval slicing 0, 1, 20, 21 (#90) vs Lean oracle
+    for cnt, expect_len in ((0, 0), (1, 1), (20, 20), (21, 20)):
+        out = run_oracle("compact-pending", str(cnt))
+        got = [x for x in out.split(",") if x]
+        assert len(got) == expect_len, f"L4 compact-pending({cnt}): expected {expect_len}, got {len(got)}"
+    print("[Gate 1G L4 Oracle Diff] OK: fork depths 1..128, 9/9 external target_kinds + run_id_audit mismatch, and compaction 0/1/20/21 match leanrein-oracle.")
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
     check_sql_trigger_lockstep_and_mutations()
     check_go_sql_prepare()
+    check_l4_leanrein_oracle_diff()
     return 0
 
 

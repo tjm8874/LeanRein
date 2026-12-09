@@ -718,10 +718,13 @@ CREATE TABLE external_effects (
 CREATE TRIGGER external_effects_consume_approval
 AFTER INSERT ON external_effects
 WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')
-  OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward')
-      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = COALESCE(NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))
+  OR (NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit)
+  OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send')
+      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id IN (NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))
 BEGIN
   SELECT CASE
+    WHEN NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit
+    THEN RAISE(ABORT, 'external_effects.run_id must match run_id_audit')
     WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''
     THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')
     WHEN NOT EXISTS (

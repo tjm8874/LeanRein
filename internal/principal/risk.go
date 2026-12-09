@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 var (
@@ -47,18 +49,24 @@ func (t TaintClass) Rank() int {
 	}
 }
 
-// EscalateTaint enforces monotonic taint progression (LeanRein.ApprovalAcl.taint_monotonic).
+// EscalateTaint enforces monotonic taint progression via machine-verified internal/policy.EscalateTaintRank (#91).
 func EscalateTaint(cur, incoming TaintClass) TaintClass {
-	if _, err := ParseTaintClass(string(cur)); err != nil {
+	cRank := -1
+	if _, err := ParseTaintClass(string(cur)); err == nil {
+		cRank = cur.Rank()
+	}
+	iRank := -1
+	if _, err := ParseTaintClass(string(incoming)); err == nil {
+		iRank = incoming.Rank()
+	}
+	switch policy.EscalateTaintRank(cRank, iRank) {
+	case 0:
+		return TaintNone
+	case 1:
+		return TaintRepoPinned
+	default:
 		return TaintExternal
 	}
-	if _, err := ParseTaintClass(string(incoming)); err != nil {
-		return TaintExternal
-	}
-	if incoming.Rank() > cur.Rank() {
-		return incoming
-	}
-	return cur
 }
 
 type ActionScope string

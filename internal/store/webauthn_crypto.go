@@ -13,9 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"net/url"
 	"strings"
 
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/principal"
 )
 
@@ -25,6 +25,7 @@ type WebAuthnAssertion struct {
 	ExpectedRPID      string `json:"expected_rp_id,omitempty"`
 	ExpectedOrigin    string `json:"expected_origin,omitempty"`
 	ExpectedDiffSHA   string `json:"expected_diff_sha256,omitempty"`
+	HardwareAttested  bool   `json:"hardware_attested,omitempty"`
 	AuthenticatorData []byte `json:"authenticator_data"`
 	ClientDataJSON    []byte `json:"client_data_json"`
 	Signature         []byte `json:"signature"`
@@ -100,22 +101,9 @@ func verifyWebAuthnUVAssertion(pubKey any, expectedChallengeMsg []byte, scope, e
 	if cd.Type != "webauthn.get" {
 		return 0, fmt.Errorf("%w: clientData.type=%q != webauthn.get", ErrWebAuthnUVRequired, cd.Type)
 	}
-	if wa.ExpectedOrigin != "" {
-		if cd.Origin != wa.ExpectedOrigin {
-			return 0, fmt.Errorf("%w: clientData.origin=%q != %q", ErrWebAuthnUVRequired, cd.Origin, wa.ExpectedOrigin)
-		}
-	} else {
-		// (#77) Strict URL hostname equality prevents prefix spoofing like http://localhost.attacker.example
-		u, uErr := url.Parse(cd.Origin)
-		host := ""
-		if uErr == nil {
-			host = strings.ToLower(u.Hostname())
-		}
-		hostOK := uErr == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Path == "" && u.User == nil &&
-			(host == strings.ToLower(rpID) || (rpID == "localhost" && host == "127.0.0.1") || (rpID == "127.0.0.1" && host == "localhost"))
-		if !hostOK {
-			return 0, fmt.Errorf("%w: untrusted clientData.origin %q for rp_id %q", ErrWebAuthnUVRequired, cd.Origin, rpID)
-		}
+	// (#77, #91, #93) Machine-verified strict exact non-empty origin equality via internal/policy.
+	if !policy.VerifyOriginExact(cd.Origin, wa.ExpectedOrigin) {
+		return 0, fmt.Errorf("%w: clientData.origin=%q != expected %q (empty/prefix/port mismatch rejected)", ErrWebAuthnUVRequired, cd.Origin, wa.ExpectedOrigin)
 	}
 	wantChal := base64.RawURLEncoding.EncodeToString(expectedChallengeMsg)
 	if cd.Challenge != wantChal {

@@ -160,6 +160,7 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string, req ChatRequest) (ChatResponse, error) {
 	type part struct {
 		Text             string         `json:"text,omitempty"`
+		ThoughtSignature string         `json:"thoughtSignature,omitempty"`
 		FunctionCall     map[string]any `json:"functionCall,omitempty"`
 		FunctionResponse map[string]any `json:"functionResponse,omitempty"`
 	}
@@ -194,7 +195,14 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 			if fn == "" {
 				fn = m.ToolCallID
 			}
-			contents = append(contents, content{Role: "user", Parts: []part{{FunctionResponse: map[string]any{"name": fn, "response": map[string]any{"result": m.Content}}}}})
+			fp := part{FunctionResponse: map[string]any{"name": fn, "response": map[string]any{"result": m.Content}}}
+			// (#98-1) Coalesce consecutive tool responses into a single user content turn for parallel functionCalls
+			if len(contents) > 0 && contents[len(contents)-1].Role == "user" &&
+				len(contents[len(contents)-1].Parts) > 0 && contents[len(contents)-1].Parts[0].FunctionResponse != nil {
+				contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, fp)
+			} else {
+				contents = append(contents, content{Role: "user", Parts: []part{fp}})
+			}
 		default:
 			contents = append(contents, content{Role: "user", Parts: []part{{Text: m.Content}}})
 		}

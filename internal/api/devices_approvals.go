@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/principal"
 	"github.com/tjm8874/LeanRein/internal/store"
 )
@@ -235,13 +236,14 @@ func extractHostname(hostPort string) string {
 }
 
 func expectedWebAuthnOrigin(r *http.Request) string {
-	if orig := strings.TrimSpace(r.Header.Get("Origin")); orig != "" {
-		return orig
+	// (#93) Never trust arbitrary attacker-controlled Origin/Host headers;
+	// only permit canonical loopback origin bound to the local server host.
+	host := strings.TrimSpace(r.Host)
+	hn := extractHostname(host)
+	if hn != "localhost" && hn != "127.0.0.1" && hn != "::1" {
+		return ""
 	}
-	if strings.TrimSpace(r.Host) != "" {
-		return "http://" + strings.TrimSpace(r.Host)
-	}
-	return ""
+	return "http://" + host
 }
 
 func decodeHexOrB64(hexStr, b64Str string) ([]byte, error) {
@@ -269,12 +271,13 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 		SignatureHex string `json:"signature_hex,omitempty"`
 		SignatureB64 string `json:"signature_b64,omitempty"`
 		WebAuthn     *struct {
-			RPID              string `json:"rp_id"`
-			AuthenticatorB64  string `json:"authenticator_data_b64"`
-			ClientDataJSONB64 string `json:"client_data_json_b64"`
-			SignatureHex      string `json:"signature_hex,omitempty"`
-			SignatureB64      string `json:"signature_b64,omitempty"`
-			DisplayedDiffSHA  string `json:"displayed_diff_sha256,omitempty"`
+			RPID               string `json:"rp_id"`
+			AuthenticatorB64   string `json:"authenticator_data_b64"`
+			ClientDataJSONB64  string `json:"client_data_json_b64"`
+			AttestationObjB64  string `json:"attestation_object_b64,omitempty"`
+			SignatureHex       string `json:"signature_hex,omitempty"`
+			SignatureB64       string `json:"signature_b64,omitempty"`
+			DisplayedDiffSHA   string `json:"displayed_diff_sha256,omitempty"`
 		} `json:"webauthn_assertion,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
@@ -309,10 +312,14 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed webauthn_assertion fields"})
 			return
 		}
+		// (#93) Hardware attestation requires explicit attestation object or AT flag (0x40);
+		// bare software P-256 keys cannot claim hardware_biometric_visual_diff.
+		hwAttested := strings.TrimSpace(body.WebAuthn.AttestationObjB64) != "" || (len(ad) >= 37 && (ad[32]&0x40) != 0)
 		wa = &store.WebAuthnAssertion{
 			RPID:              body.WebAuthn.RPID,
 			ExpectedRPID:      extractHostname(r.Host),
 			ExpectedOrigin:    expectedWebAuthnOrigin(r),
+			HardwareAttested:  hwAttested,
 			AuthenticatorData: ad,
 			ClientDataJSON:    cd,
 			Signature:         sig,
@@ -352,6 +359,7 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		ProjectID      string                `json:"project_id"`
 		RunID          string                `json:"run_id"`
 		MergePolicyID  string                `json:"merge_policy_id"`
+		PRRef          string                `json:"pr_ref,omitempty"`
 		TargetResource string                `json:"target_resource"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
@@ -398,19 +406,23 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 	}
 	var mpRevoked int
 	var mpExpires int64
+	var mpActions string
 	if err := s.Store.DB().QueryRowContext(r.Context(),
-		`SELECT revoked, COALESCE(expires_at, 0) FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
+		`SELECT revoked, COALESCE(expires_at, 0), COALESCE(allowed_actions, '') FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
 		body.MergePolicyID, body.ProjectID,
-	).Scan(&mpRevoked, &mpExpires); err != nil || mpRevoked != 0 || (mpExpires > 0 && time.Now().Unix() > mpExpires) {
-		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, revoked, or expired"})
+	).Scan(&mpRevoked, &mpExpires, &mpActions); err != nil || mpRevoked != 0 || (mpExpires > 0 && time.Now().Unix() > mpExpires) ||
+		(mpActions != "merge_only" && mpActions != "merge_and_release") {
+		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, revoked, expired, or disallows merge"})
 		return
 	}
 	atIdx := strings.LastIndex(body.TargetResource, "@")
+	targetRef := ""
 	headSHA := ""
 	if atIdx > 0 {
+		targetRef = strings.TrimSpace(body.TargetResource[:atIdx])
 		headSHA = strings.TrimSpace(body.TargetResource[atIdx+1:])
 	}
-	if len(headSHA) < 7 || len(headSHA) > 40 {
+	if !policy.IsSafeTargetRef(targetRef) || len(headSHA) < 7 || len(headSHA) > 40 {
 		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "delegated scm_merge requires valid target_ref@<7..40-hex-sha>"})
 		return
 	}
@@ -429,9 +441,14 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		nullRun = body.RunID
 		runAudit = body.RunID
 	}
-	sumHex := store.SummaryDigestHex(body.TargetResource)
-	// (#72, #76) Create a commit-bound interactive pending approval at 7500 bps so the owner
-	// can complete or reject it via the standard WebAuthn biometric challenge flow.
+	// (#94) Align target_resource (pr_ref) and canonical_args_hash (target_ref@head_sha) with merge_queue_requires_approval trigger,
+	// and persist merge_policy_id on the approval row.
+	mergeTarget := strings.TrimSpace(body.PRRef)
+	if mergeTarget == "" {
+		mergeTarget = body.TargetResource
+	}
+	canonicalArgs := targetRef + "@" + headSHA
+	sumHex := store.SummaryDigestHex(mergeTarget + "|" + canonicalArgs)
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO approvals(
@@ -440,9 +457,9 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 			   tool_name, side_effect_class, taint_source_summary, target_resource,
 			   canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at,
 			   status, auth_assurance, decided_by_principal, decided_at
-			 ) VALUES (?, ?, ?, ?, NULL, ?, 'owner', ?, 'interactive', NULL, NULL, ?, 'write_external', ?, ?, ?, ?, ?, 7500, ?, ?, 'pending', NULL, NULL, NULL)`,
+			 ) VALUES (?, ?, ?, ?, NULL, ?, 'owner', ?, 'interactive', ?, NULL, ?, 'write_external', ?, ?, ?, ?, ?, 7500, ?, ?, 'pending', NULL, NULL, NULL)`,
 			apprID, body.ProjectID, nullRun, runAudit, authedPrincipal, string(body.ActionScope),
-			string(body.ActionScope), "merge_policy:"+body.MergePolicyID, body.TargetResource, sumHex, body.TargetResource, sumHex, now+900, now+3600,
+			body.MergePolicyID, string(body.ActionScope), "merge_policy:"+body.MergePolicyID, mergeTarget, canonicalArgs, body.TargetResource, sumHex, now+900, now+3600,
 		)
 		return e
 	})

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 var ErrBudgetExceeded = errors.New("6-tier budget ceiling exceeded (spent + unsettled reserved)")
@@ -39,16 +41,7 @@ type ReserveRequest struct {
 }
 
 func clampPositiveCap(serverCap, callerCap int64) int64 {
-	if serverCap > 0 && callerCap > 0 {
-		if callerCap < serverCap {
-			return callerCap
-		}
-		return serverCap
-	}
-	if serverCap > 0 {
-		return serverCap
-	}
-	return callerCap
+	return int64(policy.ClampPositiveCap(int(serverCap), int(callerCap)))
 }
 
 // Reserve6Tier enforces `spent + unsettled reserved + req <= cap` across all 6 tiers
