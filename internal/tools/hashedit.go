@@ -338,13 +338,16 @@ func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, er
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: non-regular file %q rejected", ErrForbiddenTarget, clean)
 	}
+	if fileLinkCount(fi) > 1 {
+		return nil, fmt.Errorf("%w: hardlinked file %q (nlink>1) rejected", ErrForbiddenTarget, clean)
+	}
 	f, err := root.Open(clean)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) {
-		return nil, fmt.Errorf("%w: file changed between lstat and open (TOCTOU)", ErrForbiddenTarget)
+	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) || fileLinkCount(fStat) > 1 {
+		return nil, fmt.Errorf("%w: file changed or hardlinked between lstat and open", ErrForbiddenTarget)
 	}
 	return io.ReadAll(io.LimitReader(f, maxBytes))
 }

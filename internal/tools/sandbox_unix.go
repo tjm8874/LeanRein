@@ -27,3 +27,10 @@ func lockFileExclusive(f *os.File) func() {
 	}
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
 }
+
+func fileLinkCount(fi os.FileInfo) uint64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Nlink)
+	}
+	return 1
+}

@@ -315,4 +315,15 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 			t.Fatalf("#73 failed for %s: reported=%d got=%d want=%d", tc.id, tc.reported, got, tc.want)
 		}
 	}
+	// #80: scm_pr target_ref must be protected branch; #81: hardlink to .env rejected
+	if _, err := automation.ValidateAndRecordSCM(ctx, rig.srv.Store, automation.SCMActionRequest{
+		ProjectID: "default", RepoDir: gitDir, TargetKind: "scm_pr", BranchRef: "leanrein/evil", TargetRef: "leanrein/evil",
+	}); err == nil {
+		t.Fatal("#80 failed: scm_pr target_ref=leanrein/evil must be rejected")
+	}
+	if err := os.Link(filepath.Join(ws, ".env"), filepath.Join(ws, "hardlink-env.txt")); err == nil {
+		if _, rErr := tools.ReadFileConfined(ws, "hardlink-env.txt", 128<<10); rErr == nil {
+			t.Fatal("#81 failed: hardlink to .env must be rejected")
+		}
+	}
 }

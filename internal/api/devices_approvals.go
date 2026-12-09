@@ -396,13 +396,13 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	var mpEnabled int
+	var mpRevoked int
 	var mpExpires int64
 	if err := s.Store.DB().QueryRowContext(r.Context(),
-		`SELECT enabled, COALESCE(expires_at, 0) FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
+		`SELECT revoked, COALESCE(expires_at, 0) FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
 		body.MergePolicyID, body.ProjectID,
-	).Scan(&mpEnabled, &mpExpires); err != nil || mpEnabled != 1 || (mpExpires > 0 && time.Now().Unix() > mpExpires) {
-		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, disabled, or expired"})
+	).Scan(&mpRevoked, &mpExpires); err != nil || mpRevoked != 0 || (mpExpires > 0 && time.Now().Unix() > mpExpires) {
+		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, revoked, or expired"})
 		return
 	}
 	atIdx := strings.LastIndex(body.TargetResource, "@")
@@ -430,8 +430,8 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		runAudit = body.RunID
 	}
 	sumHex := store.SummaryDigestHex(body.TargetResource)
-	// (#72) Preserve Lean/SQLite 7500 bps biometric floor for scm_merge: create a commit-bound
-	// pending approval linked to merge_policy_id so the owner completes it via WebAuthn biometric challenge.
+	// (#72, #76) Create a commit-bound interactive pending approval at 7500 bps so the owner
+	// can complete or reject it via the standard WebAuthn biometric challenge flow.
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO approvals(
@@ -440,9 +440,9 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 			   tool_name, side_effect_class, taint_source_summary, target_resource,
 			   canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at,
 			   status, auth_assurance, decided_by_principal, decided_at
-			 ) VALUES (?, ?, ?, ?, NULL, ?, 'owner', ?, 'delegated_policy', ?, NULL, ?, 'write_external', NULL, ?, ?, ?, ?, 7500, ?, ?, 'pending', NULL, NULL, NULL)`,
-			apprID, body.ProjectID, nullRun, runAudit, authedPrincipal, string(body.ActionScope), body.MergePolicyID,
-			string(body.ActionScope), body.TargetResource, sumHex, body.TargetResource, sumHex, now+900, now+3600,
+			 ) VALUES (?, ?, ?, ?, NULL, ?, 'owner', ?, 'interactive', NULL, NULL, ?, 'write_external', ?, ?, ?, ?, ?, 7500, ?, ?, 'pending', NULL, NULL, NULL)`,
+			apprID, body.ProjectID, nullRun, runAudit, authedPrincipal, string(body.ActionScope),
+			string(body.ActionScope), "merge_policy:"+body.MergePolicyID, body.TargetResource, sumHex, body.TargetResource, sumHex, now+900, now+3600,
 		)
 		return e
 	})

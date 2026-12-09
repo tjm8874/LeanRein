@@ -1,6 +1,3 @@
-// Package automation implements LeanRein's Zero-Credential Gate-0 Protected SCM Guard,
-// PR/Issue flood circuit breakers, serialized merge_queue, and 5-target Tier-1 release
-// smoke verification with post-publish Auto-Yank (§8.2, §11.6, §12.5, §12.6).
 package automation
 
 import (
@@ -279,12 +276,16 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		} else if hRef == "" {
 			hRef = "HEAD"
 		}
-		// (#56) Derive authoritative merge-base from protected target branch (ignore caller base_ref).
+		// (#56, #80) Derive merge-base strictly from protected refs/heads/<target> (reject untrusted/head-alias target_ref).
 		bRef := strings.TrimSpace(req.BaseRef)
 		if req.TargetKind == "scm_push" || req.TargetKind == "scm_pr" {
-			targetBr := "main"
+			targetBr := "refs/heads/main"
 			if req.TargetKind == "scm_pr" && strings.TrimSpace(req.TargetRef) != "" {
-				targetBr = strings.TrimSpace(req.TargetRef)
+				tr := strings.TrimPrefix(strings.TrimSpace(req.TargetRef), "refs/heads/")
+				if tr != "main" && tr != "master" && !strings.HasPrefix(tr, "release/") {
+					return "", fmt.Errorf("%w: scm_pr target_ref %q must be a protected branch (main|master|release/*)", ErrTrustCoreProtected, req.TargetRef)
+				}
+				targetBr = "refs/heads/" + tr
 			}
 			mbOut, mbErr := tools.SafeGitCommand(ctx, req.RepoDir, nil, "merge-base", targetBr, hRef).Output()
 			if mbErr != nil {
@@ -292,7 +293,7 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 			}
 			bRef = strings.TrimSpace(string(mbOut))
 		} else if bRef == "" {
-			bRef = "main"
+			bRef = "refs/heads/main"
 		}
 		gBase, gHead, gFiles, gDiff, gErr := InspectGitDiff(ctx, req.RepoDir, bRef, hRef)
 		if gErr != nil {

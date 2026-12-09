@@ -64,12 +64,12 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		canceledEffects, _ = res.RowsAffected()
-		// (#63) Only refund reserved budget if there are no in-flight/dispatched effects on this run
+		// (#63, #82) Refund reserved budget when no in-flight/dispatched effects exist on this run
 		var inFlight int
 		_ = tx.QueryRowContext(r.Context(),
 			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
 		).Scan(&inFlight)
-		if inFlight == 0 && canceledEffects > 0 {
+		if inFlight == 0 {
 			_, err = tx.ExecContext(r.Context(),
 				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
 				runID,
@@ -127,7 +127,9 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 	r.Body = io.NopCloser(bytes.NewReader(rawBody))
 	canonBytes := rawBody
 	var parsed any
-	if json.Unmarshal(rawBody, &parsed) == nil {
+	dec := json.NewDecoder(bytes.NewReader(rawBody))
+	dec.UseNumber() // (#84-1) Preserve >2^53 integers without float64 rounding
+	if dec.Decode(&parsed) == nil {
 		if cb, cErr := json.Marshal(parsed); cErr == nil {
 			canonBytes = cb
 		}
@@ -193,6 +195,14 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
 	_ = s.Store.WithWriteTx(persistCtx, func(tx *sql.Tx) error {
+		if cw.status >= 500 {
+			// (#84-2) Allow retry on transient 5xx rather than pinning 5xx for 24h
+			_, err := tx.ExecContext(persistCtx,
+				"DELETE FROM api_idempotency WHERE principal_id = ? AND idem_key = ? AND method = ? AND route = ?",
+				principalID, idemKey, r.Method, r.URL.Path,
+			)
+			return err
+		}
 		_, err := tx.ExecContext(persistCtx,
 			`UPDATE api_idempotency SET state = 'completed', status_code = ?, response_json = ?
 			  WHERE principal_id = ? AND idem_key = ? AND method = ? AND route = ?`,

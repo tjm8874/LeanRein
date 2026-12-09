@@ -65,8 +65,7 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
         (
             "M02_tainted_webhook_requires_approval",
             "OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward')\n"
-            "      AND NEW.run_id IS NOT NULL\n"
-            "      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = NEW.run_id AND r.taint_class = 'external'))",
+            "      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = COALESCE(NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))",
             "OR (0 = 1)",
             lambda con: _probe_tainted_webhook_blocked(con),
         ),

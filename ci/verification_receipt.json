@@ -9,11 +9,13 @@
     "implemented_by",
     "extern",
     "unsafe",
-    "native_decide"
+    "native_decide",
+    "opaque",
+    "partial"
   ],
   "kernel_verdict": "PROVEN",
   "lean_files_scanned": 12,
-  "schema_version": "1.3.0",
+  "schema_version": "1.4.0",
   "tcb_components": [
     "Lean 4 Kernel (spec/lean-toolchain)",
     "ci/check_lean_axioms.py",

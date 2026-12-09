@@ -23,6 +23,17 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 				"role":    "user",
 				"content": []map[string]any{{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Content}},
 			})
+		} else if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			var blocks []map[string]any
+			if m.Content != "" {
+				blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
+			}
+			for _, tc := range m.ToolCalls {
+				var inp any = map[string]any{}
+				_ = json.Unmarshal([]byte(tc.CanonicalArgsJSON), &inp)
+				blocks = append(blocks, map[string]any{"type": "tool_use", "id": tc.ID, "name": tc.Name, "input": inp})
+			}
+			msgs = append(msgs, map[string]any{"role": "assistant", "content": blocks})
 		} else {
 			msgs = append(msgs, map[string]any{"role": m.Role, "content": m.Content})
 		}
@@ -135,6 +146,7 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string, req ChatRequest) (ChatResponse, error) {
 	type part struct {
 		Text             string         `json:"text,omitempty"`
+		FunctionCall     map[string]any `json:"functionCall,omitempty"`
 		FunctionResponse map[string]any `json:"functionResponse,omitempty"`
 	}
 	type content struct {
@@ -148,7 +160,19 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 		case "system":
 			sysParts = append(sysParts, part{Text: m.Content})
 		case "assistant":
-			contents = append(contents, content{Role: "model", Parts: []part{{Text: m.Content}}})
+			var parts []part
+			if m.Content != "" {
+				parts = append(parts, part{Text: m.Content})
+			}
+			for _, tc := range m.ToolCalls {
+				var args any = map[string]any{}
+				_ = json.Unmarshal([]byte(tc.CanonicalArgsJSON), &args)
+				parts = append(parts, part{FunctionCall: map[string]any{"name": tc.Name, "args": args}})
+			}
+			if len(parts) == 0 {
+				parts = []part{{Text: ""}}
+			}
+			contents = append(contents, content{Role: "model", Parts: parts})
 		case "tool":
 			fn := m.ToolName
 			if fn == "" {

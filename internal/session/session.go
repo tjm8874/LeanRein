@@ -71,28 +71,31 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 	return evID, err
 }
 
-const sessionAncestryCTE = `WITH RECURSIVE anc(id, project_id, max_ev, depth) AS (
-	SELECT id, project_id, 9223372036854775807, 0 FROM sessions WHERE id = ?
+const sessionAncestryCTE = `WITH RECURSIVE anc(id, project_id, max_ev, path) AS (
+	SELECT id, project_id, 9223372036854775807, ',' || id || ',' FROM sessions WHERE id = ?
 	UNION ALL
 	SELECT p.id, p.project_id,
 	       CASE WHEN anc.max_ev < s.forked_at_event_id THEN anc.max_ev ELSE s.forked_at_event_id END,
-	       anc.depth + 1
+	       anc.path || p.id || ','
 	  FROM anc
 	  JOIN sessions s ON s.id = anc.id
 	  JOIN sessions p ON p.id = s.parent_session_id AND p.project_id = anc.project_id
-	 WHERE s.parent_session_id IS NOT NULL AND s.forked_at_event_id IS NOT NULL AND anc.depth < 64
+	 WHERE s.parent_session_id IS NOT NULL AND s.forked_at_event_id IS NOT NULL
+	   AND INSTR(anc.path, ',' || p.id || ',') = 0
 )`
 
 // MaxVisibleSessionTaint returns the maximum taint_class across all visible events in a session
-// (including full multi-level forked ancestry within the same project) (#38, #69).
+// (unbounded acyclic multi-level fork ancestry within the same project; fails closed on DB error) (#38, #69, #79).
 func MaxVisibleSessionTaint(ctx context.Context, st *store.Store, sessionID string) string {
 	var maxRank int
-	_ = st.DB().QueryRowContext(ctx,
+	if err := st.DB().QueryRowContext(ctx,
 		sessionAncestryCTE+`
 		SELECT COALESCE(MAX(CASE e.taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)
 		  FROM events e JOIN anc ON e.session_id = anc.id WHERE e.event_id <= anc.max_ev`,
 		sessionID,
-	).Scan(&maxRank)
+	).Scan(&maxRank); err != nil {
+		return "external"
+	}
 	if maxRank >= 2 {
 		return "external"
 	}

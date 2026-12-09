@@ -16,3 +16,5 @@ func killProcessGroup(cmd *exec.Cmd) {
 }
 
 func lockFileExclusive(_ *os.File) func() { return func() {} }
+
+func fileLinkCount(_ os.FileInfo) uint64 { return 1 }

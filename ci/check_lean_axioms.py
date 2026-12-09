@@ -26,7 +26,7 @@ SPEC_DIR = ROOT / "spec"
 LOCKS_PATH = ROOT / "ci/theorem_locks.json"
 RECEIPT_PATH = ROOT / "ci/verification_receipt.json"
 
-FORBIDDEN_DECL_RE = re.compile(r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe)\b")
+FORBIDDEN_DECL_RE = re.compile(r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe|opaque|partial)\b")
 
 
 def strip_lean_comments_and_strings(src: str) -> str:
@@ -118,6 +118,8 @@ def main() -> int:
         "      if info.isUnsafe then\n"
         "        throwError s!\"forbidden unsafe declaration '{nm}'\"\n"
         "      match info with\n"
+        "      | .opaqueInfo _ =>\n"
+        "        throwError s!\"forbidden opaque/partial declaration '{nm}'\"\n"
         "      | .thmInfo _ =>\n"
         "        totalThms := totalThms + 1\n"
         "        let axs ← Lean.collectAxioms nm\n"
@@ -168,10 +170,10 @@ def main() -> int:
             return 1
 
     receipt = {
-        "schema_version": "1.3.0",
+        "schema_version": "1.4.0",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
-        "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide"],
+        "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],
         "lean_files_scanned": len(lean_files),
         "total_leanrein_theorems_audited": total_thms,
         "cataloged_theorems_proven": len(locks),
@@ -182,10 +184,19 @@ def main() -> int:
             "db/schema.sql (52 tables / 50 triggers)",
         ],
     }
-    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    receipt_txt = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
+    if update_locks or not RECEIPT_PATH.exists():
+        RECEIPT_PATH.write_text(receipt_txt, encoding="utf-8")
+    else:
+        existing_receipt = RECEIPT_PATH.read_text(encoding="utf-8")
+        if existing_receipt != receipt_txt:
+            print("GATE1 RECEIPT DRIFT: ci/verification_receipt.json does not match kernel audit!", file=sys.stderr)
+            print("Run `python3 ci/check_lean_axioms.py --update-locks` after owner review.", file=sys.stderr)
+            return 1
     print(
         f"[Gate 1] OK: {len(lean_files)} Lean files, {total_thms} LeanRein.* theorems audited "
-        f"(0 sorry/implemented_by/extern/unsafe/native_decide, strict 3 axioms, {len(locks)} proposition locks verified)."
+        f"(0 sorry/implemented_by/extern/unsafe/opaque/partial/native_decide, strict 3 axioms, "
+        f"{len(locks)} proposition locks & verification_receipt.json verified zero-drift)."
     )
     return 0
 

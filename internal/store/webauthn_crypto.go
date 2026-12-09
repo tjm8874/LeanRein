@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/url"
 	"strings"
 
 	"github.com/tjm8874/LeanRein/internal/principal"
@@ -103,9 +104,18 @@ func verifyWebAuthnUVAssertion(pubKey any, expectedChallengeMsg []byte, scope, e
 		if cd.Origin != wa.ExpectedOrigin {
 			return 0, fmt.Errorf("%w: clientData.origin=%q != %q", ErrWebAuthnUVRequired, cd.Origin, wa.ExpectedOrigin)
 		}
-	} else if !strings.HasPrefix(cd.Origin, "http://"+rpID) && !strings.HasPrefix(cd.Origin, "https://"+rpID) &&
-		!strings.HasPrefix(cd.Origin, "http://127.0.0.1") && !strings.HasPrefix(cd.Origin, "http://localhost") {
-		return 0, fmt.Errorf("%w: untrusted clientData.origin %q for rp_id %q", ErrWebAuthnUVRequired, cd.Origin, rpID)
+	} else {
+		// (#77) Strict URL hostname equality prevents prefix spoofing like http://localhost.attacker.example
+		u, uErr := url.Parse(cd.Origin)
+		host := ""
+		if uErr == nil {
+			host = strings.ToLower(u.Hostname())
+		}
+		hostOK := uErr == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Path == "" && u.User == nil &&
+			(host == strings.ToLower(rpID) || (rpID == "localhost" && host == "127.0.0.1") || (rpID == "127.0.0.1" && host == "localhost"))
+		if !hostOK {
+			return 0, fmt.Errorf("%w: untrusted clientData.origin %q for rp_id %q", ErrWebAuthnUVRequired, cd.Origin, rpID)
+		}
 	}
 	wantChal := base64.RawURLEncoding.EncodeToString(expectedChallengeMsg)
 	if cd.Challenge != wantChal {
