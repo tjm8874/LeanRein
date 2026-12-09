@@ -70,15 +70,15 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.1.0` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.2.0` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.1.0` (All 24 Security & Formal-Verification Audit Issues Resolved — Frozen `v0.9.5` Spec/Schema SSOT + Gates 0–5 Verified)
+### Current Release Status: `v1.2.0` (All 22 Core Harness & Security Audit Issues `#28`–`#49` Resolved — 26 Lean 4 Theorems, 70 HTTP Operations, Gates 0–5B Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |
 | **Phase 0** | Frozen architecture (`v0.9.5` SSOT), **23 machine-checked Lean 4 theorems (`0 sorry`)**, Lean-generated 22-key default config + **516-vector Lean-to-Go oracle JSON**, **standalone SQLite schema (51 + 2 FTS tables, 48 triggers) with 51 adversarial tests**, and synchronized EN/JA docs | **Done (`v0.9.5`)** |
 | **Phase 1–2** | **Pure-Go runtime core (`0` external LLM SDKs, `~13 MiB` across all 5 OS/Arch targets, `~7 ms` cold start)**: 3 native `net/http` wire dialects, `Jev` logprob router, Cross-Family Blind Review, WebAuthn/Ed25519/ECDSA P-256 1-time challenge approvals, point-in-time session forks, watermark SSE, `LINE#HASH` atomic edits, `/rewind` snapshots, MIOU/skill/memory quarantine, Antigravity Plugin, and **23-theorem Lean-driven HTTP `/api/v1/*` boundary suite** | **Done (`v1.0.0`)** |
-| **Phase 3 (`v1.1.0`)** | **Full 24-issue external security & formal audit hardening (`v1.0.1`–`v1.1.0`)**: 1-to-1 Lean 4 ↔ Go generated 480+36 oracle parity & closed enums, allowlist Seatbelt + Linux `bwrap` + netns proxy bridge, IP-pinned RFC 6890 Egress Proxy + tunnel revocation, `os.Root` CAS `HashEdit`, `ls-tree -z` `Rewind`, Git-diff-bound 1-time Gate-0 override, `target@head_sha` `merge_queue`, 40-char SHA-pinned CI, out-of-workspace DB + 48-trigger SHA-256 check, mandatory auth, and WebAuthn `UV=1` | **Released (`v1.1.0`)** |
+| **Phase 3 (`v1.2.0`)** | **22-issue core harness & audit upgrade (`#28`–`#49`)**: 26 Lean 4 theorems, 3-dialect tool-calling & SQLite-persisted resumable loop, atomic unknown-outcome ledger & persistent `Idempotency-Key`, IFC taint propagation & fork inheritance, `tool_overflow` spill & DB-fact compaction, confined `hash-read`/`search`, `mcp_tool_pins` rug-pull guard, `run_spans` `/trace`, and 70-op zero-drift Gate 5B E2E | **Released (`v1.2.0`)** |
 | **Phase 4–5** | Ultra-low-latency WebRTC voice tuning (Phase 4) and optional Cloudflare edge gateway (Phase 5) | Extension |
 
 ### Directory Map (Verified Phase 0–3 Artifacts)

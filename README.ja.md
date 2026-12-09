@@ -70,15 +70,15 @@ AI が自分で考えてツールを呼ぶ「会話ループ」自体は急速�
 
 ---
 
-## 5. リポジトリ構成と最新バージョン状況（リリース：`v1.1.0` ／ 凍結仕様 SSOT：`v0.9.5`）
+## 5. リポジトリ構成と最新バージョン状況（リリース：`v1.2.0` ／ 凍結仕様 SSOT：`v0.9.5`）
 
-### 現在のステータス：`v1.1.0` リリース（外部監査 Issue 全 24 件完全解消：凍結仕様 `v0.9.5` 準拠・Gates 0–5 全通過）
+### 現在のステータス：`v1.2.0` リリース（コア高度化＆外部監査 Issue 全 22 件 `#28`〜`#49` 完全解消：Lean 4 定理 26 本・70 HTTP 操作・Gates 0–5B 全通過）
 
 | フェーズ | 内容 | 状態 |
 | :--- | :--- | :---: |
 | **Phase 0** | アーキテクチャ設計凍結（`v0.9.5` SSOT）、**Lean 4 全 23 定理の機械証明（`0 sorry`）**、設定 JSON（22 項目）＋**Lean 生成オラクル JSON（516 ベクタ）**、**SQLite 完全スキーマ（51 表＋FTS 2 表・全 48 トリガ）と逆境テスト 51 項目**、日英 4 設計書同期 | **完了 (`v0.9.5`)** |
 | **Phase 1–2** | **純 Go コア実装（外部 LLM SDK `0` 個・全 5 OS 単一バイナリ約 `13 MiB`・起動約 `7 ms`）**：標準 `net/http` 3 プロトコル、`Jev` 自動ルーター、異種 AI 盲検査読、端末ペアリング＆1 回限り署名チャレンジ承認、時点確定セッション分岐・Watermark SSE、`LINE#HASH` 無破壊編集、`/rewind` 巻き戻し、MIOU/Skill/記憶検疫、Antigravity Plugin、および **Lean 全 23 定理直結の HTTP `/api/v1/*` 境界網羅テスト回路** | **完了 (`v1.0.0`)** |
-| **Phase 3 (`v1.1.0`)** | **外部セキュリティ＆形式検証監査 全 24 Issue 完全解消（`v1.0.1`〜`v1.1.0`）**：Lean 4 ↔ Go 全 480+36 組み合わせオラクル一致＆閉じた列挙型、ホワイトリスト Seatbelt＋Linux `bwrap`、解決済 IP 直結 RFC 6890 Egress プロキシ＋トンネル即時切断、`os.Root` CAS `HashEdit`、`ls-tree -z` `Rewind`、実 Git 差分束縛＆1 回消費 Gate-0 override、`target@head_sha` `merge_queue`、CI 40 桁 SHA ピン固定、DB 分離＆48 トリガ SHA-256 整合、必須認証＆WebAuthn `UV=1` | **公開済 (`v1.1.0`)** |
+| **Phase 3 (`v1.2.0`)** | **コアハーネス高度化＆外部監査 全 22 Issue 完全解消（`#28`〜`#49`）**：Lean 4 定理 26 本、3 系統 Tool-Calling ＆ SQLite 永続エージェントループ、未知結果非返金アトミック精算＆永続 `Idempotency-Key`、IFC Taint 伝播・Fork 継承、`tool_overflow` 退避＆DB 事実再注入 Compaction、`hash-read`/`search`、`mcp_tool_pins` 改竄検知、`run_spans` `/trace`、70 操作ゼロドリフト Gate 5B E2E | **公開済 (`v1.2.0`)** |
 | **Phase 4–5** | 超低遅延 WebRTC 音声対話チューニング（Phase 4）、Cloudflare エッジ常駐ゲートウェイ（Phase 5） | 拡張枠 |
 
 ### ディレクトリ構成（Phase 0–3 検証済みファイル）
