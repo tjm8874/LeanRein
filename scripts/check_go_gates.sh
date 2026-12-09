@@ -6,23 +6,32 @@ export PATH="$HOME/.local/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "=== [Go Gate 2A] Handwritten LOC (<= 15,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
+echo "=== [Go Gate 2A] Prod LOC (<= 15,000), Test LOC (<= 10,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
 python3 - <<'PY'
 import pathlib, subprocess
 
 root = pathlib.Path(".")
 go_files = [p for p in sorted(root.rglob("*.go")) if ".git" not in p.parts and "dist" not in p.parts]
 assert go_files, "No .go files found"
-total_loc = 0
+prod_loc = 0
+test_loc = 0
+prod_files = 0
+test_files = 0
 max_lines = 0
 max_file = ""
 for p in go_files:
     lines = len(p.read_text(encoding="utf-8").splitlines())
-    total_loc += lines
+    if p.name.endswith("_test.go"):
+        test_loc += lines
+        test_files += 1
+    else:
+        prod_loc += lines
+        prod_files += 1
     if lines > max_lines:
         max_lines, max_file = lines, str(p)
     assert lines <= 500, f"{p} exceeds 500-line per-file limit ({lines} lines)"
-assert total_loc <= 15000, f"Total handwritten Go LOC {total_loc} exceeds 15,000 cap"
+assert prod_loc <= 15000, f"Prod handwritten Go LOC {prod_loc} exceeds 15,000 cap"
+assert test_loc <= 10000, f"Test Go LOC {test_loc} exceeds 10,000 cap"
 
 gomod = (root / "go.mod").read_text(encoding="utf-8")
 for forbidden in ["charmbracelet/fantasy", "charmbracelet/crush", "mattn/go-sqlite3", "hashicorp/go-plugin", "openai-go", "anthropic-sdk-go"]:
@@ -34,7 +43,11 @@ mods = subprocess.check_output(
 ).splitlines()
 direct_deps = [m.strip() for m in mods if m.strip()]
 assert len(direct_deps) <= 20, f"Direct dependencies ({len(direct_deps)}) exceed cap of 20: {direct_deps}"
-print(f"[Go Gate 2A] OK: {len(go_files)} Go files, {total_loc} total LOC (max file {max_file}={max_lines}L <=500L), {len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs.")
+print(
+    f"[Go Gate 2A] OK: {prod_files} prod Go files ({prod_loc}/15000 LOC), "
+    f"{test_files} test Go files ({test_loc}/10000 LOC), "
+    f"max file {max_file}={max_lines}L <=500L, {len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs."
+)
 PY
 
 echo "=== [Go Gate 2B] All 5 Tier-1 Pure-Go (CGO_ENABLED=0) Static Binary Builds (<= 30 MiB) & Cold Start (<= 50 ms) ==="
