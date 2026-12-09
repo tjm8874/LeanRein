@@ -111,7 +111,7 @@ func TestGate5RedTeamMultiFeatureAndPlantedFaultKillRate(t *testing.T) {
 		{
 			name: "F06_Gate0_SCM_OpenPRFloodBreaker",
 			killed: func() bool {
-				for _, br := range []string{"leanrein/ok", "leanrein/flood-4"} {
+				for _, br := range []string{"main", "leanrein/ok", "leanrein/flood-4"} {
 					cmd := exec.Command("git", "branch", "-f", br, "HEAD")
 					cmd.Dir = rig.srv.WorkspaceRoot
 					_ = cmd.Run()
