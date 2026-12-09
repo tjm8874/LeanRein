@@ -71,27 +71,28 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 	return evID, err
 }
 
+const sessionAncestryCTE = `WITH RECURSIVE anc(id, project_id, max_ev, depth) AS (
+	SELECT id, project_id, 9223372036854775807, 0 FROM sessions WHERE id = ?
+	UNION ALL
+	SELECT p.id, p.project_id,
+	       CASE WHEN anc.max_ev < s.forked_at_event_id THEN anc.max_ev ELSE s.forked_at_event_id END,
+	       anc.depth + 1
+	  FROM anc
+	  JOIN sessions s ON s.id = anc.id
+	  JOIN sessions p ON p.id = s.parent_session_id AND p.project_id = anc.project_id
+	 WHERE s.parent_session_id IS NOT NULL AND s.forked_at_event_id IS NOT NULL AND anc.depth < 64
+)`
+
 // MaxVisibleSessionTaint returns the maximum taint_class across all visible events in a session
-// (including forked parent ancestry <= forked_at_event_id) to prevent fork taint laundering (#38).
+// (including full multi-level forked ancestry within the same project) (#38, #69).
 func MaxVisibleSessionTaint(ctx context.Context, st *store.Store, sessionID string) string {
-	var parentID sql.NullString
-	var forkMax sql.NullInt64
-	if err := st.DB().QueryRowContext(ctx, "SELECT parent_session_id, forked_at_event_id FROM sessions WHERE id = ?", sessionID).Scan(&parentID, &forkMax); err != nil {
-		return "none"
-	}
 	var maxRank int
-	if parentID.Valid && forkMax.Valid {
-		_ = st.DB().QueryRowContext(ctx,
-			`SELECT COALESCE(MAX(CASE taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)
-			   FROM events WHERE (session_id = ? AND event_id <= ?) OR session_id = ?`,
-			parentID.String, forkMax.Int64, sessionID,
-		).Scan(&maxRank)
-	} else {
-		_ = st.DB().QueryRowContext(ctx,
-			`SELECT COALESCE(MAX(CASE taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)
-			   FROM events WHERE session_id = ?`, sessionID,
-		).Scan(&maxRank)
-	}
+	_ = st.DB().QueryRowContext(ctx,
+		sessionAncestryCTE+`
+		SELECT COALESCE(MAX(CASE e.taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)
+		  FROM events e JOIN anc ON e.session_id = anc.id WHERE e.event_id <= anc.max_ev`,
+		sessionID,
+	).Scan(&maxRank)
 	if maxRank >= 2 {
 		return "external"
 	}
@@ -119,10 +120,10 @@ func ForkSession(ctx context.Context, st *store.Store, parentSessionID, childSes
 		}
 		var exists int
 		if err := tx.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM events WHERE session_id = ? AND event_id = ?",
+			sessionAncestryCTE+` SELECT COUNT(*) FROM events e JOIN anc ON e.session_id = anc.id WHERE e.event_id = ? AND e.event_id <= anc.max_ev`,
 			parentSessionID, forkedAtEventID,
 		).Scan(&exists); err != nil || exists == 0 {
-			return fmt.Errorf("fork event %d does not belong to parent session %s", forkedAtEventID, parentSessionID)
+			return fmt.Errorf("fork event %d is not visible in parent session %s", forkedAtEventID, parentSessionID)
 		}
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, parent_session_id, forked_at_event_id, title, created_at, updated_at)
@@ -133,35 +134,21 @@ func ForkSession(ctx context.Context, st *store.Store, parentSessionID, childSes
 	})
 }
 
-// VisibleEvents returns point-in-time isolated ancestry events (`parent.event_id <= forked_at_event_id`)
-// followed by the session's own events (`> afterEventID`).
+// VisibleEvents returns point-in-time isolated multi-level ancestry events (`event_id <= min(forked_at_event_id)`)
+// followed by the session's own events (`> afterEventID`) (#69).
 func VisibleEvents(ctx context.Context, st *store.Store, sessionID string, afterEventID int64) ([]EventRecord, error) {
-	var parentID sql.NullString
-	var forkMax sql.NullInt64
-	if err := st.DB().QueryRowContext(ctx,
-		"SELECT parent_session_id, forked_at_event_id FROM sessions WHERE id = ?", sessionID,
-	).Scan(&parentID, &forkMax); err != nil {
-		return nil, fmt.Errorf("session %s not found: %w", sessionID, err)
+	var exists int
+	if err := st.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions WHERE id = ?", sessionID).Scan(&exists); err != nil || exists == 0 {
+		return nil, fmt.Errorf("session %s not found", sessionID)
 	}
-
-	var query string
-	var args []any
-	if parentID.Valid && forkMax.Valid {
-		query = `SELECT event_id, session_id, COALESCE(run_id,''), turn_seq, kind, text_content, created_at
-		           FROM events
-		          WHERE ((session_id = ? AND event_id <= ?) OR session_id = ?)
-		            AND event_id > ?
-		          ORDER BY event_id ASC`
-		args = []any{parentID.String, forkMax.Int64, sessionID, afterEventID}
-	} else {
-		query = `SELECT event_id, session_id, COALESCE(run_id,''), turn_seq, kind, text_content, created_at
-		           FROM events
-		          WHERE session_id = ? AND event_id > ?
-		          ORDER BY event_id ASC`
-		args = []any{sessionID, afterEventID}
-	}
-
-	rows, err := st.DB().QueryContext(ctx, query, args...)
+	rows, err := st.DB().QueryContext(ctx,
+		sessionAncestryCTE+`
+		SELECT e.event_id, e.session_id, COALESCE(e.run_id,''), e.turn_seq, e.kind, e.text_content, e.created_at
+		  FROM events e JOIN anc ON e.session_id = anc.id
+		 WHERE e.event_id <= anc.max_ev AND e.event_id > ?
+		 ORDER BY e.event_id ASC`,
+		sessionID, afterEventID,
+	)
 	if err != nil {
 		return nil, err
 	}

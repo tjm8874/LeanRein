@@ -24,6 +24,25 @@ theorem fork_point_in_time_isolated (parentId : String) (forkMaxSeq : Nat) (ev :
   have hd : decide (ev.seq ≤ forkMaxSeq) = false := decide_eq_false hNotLe
   simp [hd]
 
+/-- Multi-level fork lineage visibility: each ancestor entry `(ancId, bound)` holds
+    the cumulative minimum `forked_at_event_id` along the path from child to `ancId` (#69). -/
+def visibleInLineage (lineage : List (String × Nat)) (ev : SessionEvent) : Bool :=
+  lineage.any fun (sid, bound) => (ev.sessionId == sid) && decide (ev.seq ≤ bound)
+
+def forkLineage (childId : String) (forkMax : Nat) (parentLineage : List (String × Nat)) : List (String × Nat) :=
+  (childId, 2 ^ 62) :: parentLineage.map fun (sid, bound) => (sid, Nat.min bound forkMax)
+
+theorem multi_level_fork_preserves_ancestry
+    (childId : String) (forkMax : Nat) (parentLineage : List (String × Nat)) (ev : SessionEvent)
+    (hVis : visibleInLineage parentLineage ev = true) (hLe : ev.seq ≤ forkMax) :
+    visibleInLineage (forkLineage childId forkMax parentLineage) ev = true := by
+  unfold visibleInLineage forkLineage at *
+  simp only [List.any_cons, List.any_map, Bool.or_eq_true, List.any_eq_true, Function.comp_apply,
+    Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at *
+  right
+  rcases hVis with ⟨⟨sid, b⟩, hMem, hSid, hSeq⟩
+  exact ⟨(sid, b), hMem, hSid, Nat.le_min.mpr ⟨hSeq, hLe⟩⟩
+
 def validSnapshotEvent (targetSpaceProject snapProject : String) (snapMaxSeq : Nat) (ev : SessionEvent) : Bool :=
   (targetSpaceProject == snapProject) && (ev.projectId == snapProject) && decide (ev.seq ≤ snapMaxSeq)
 

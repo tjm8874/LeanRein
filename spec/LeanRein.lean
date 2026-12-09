@@ -7,6 +7,9 @@ import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.ApprovalAcl
 import LeanRein.HashEdit
+import LeanRein.OracleKernel
+import LeanRein.GoRefinement
+import LeanRein.SQLTriggerSpec
 import LeanRein.Emit
 
 namespace LeanRein
@@ -58,6 +61,9 @@ def verifiedTheoremCatalog : List TheoremRef :=
       declName := "LeanRein.SessionRun.fork_point_in_time_isolated"
       summary := "Forked sessions cannot observe parent events appended after fork_max_event_seq" }
   , { file := "spec/LeanRein/SessionRun.lean"
+      declName := "LeanRein.SessionRun.multi_level_fork_preserves_ancestry"
+      summary := "Multi-level forked sessions preserve all visible ancestor events <= cumulative min(fork_max_seq)" }
+  , { file := "spec/LeanRein/SessionRun.lean"
       declName := "LeanRein.SessionRun.share_same_project_and_frozen"
       summary := "Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq" }
   , { file := "spec/LeanRein/SessionRun.lean"
@@ -96,6 +102,27 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/HashEdit.lean"
       declName := "LeanRein.HashEdit.rewind_restores_exact_tree"
       summary := "Worktree step rewind deterministically restores the exact pre-edit git tree SHA" }
+  , { file := "spec/LeanRein/OracleKernel.lean"
+      declName := "LeanRein.OracleKernel.risk_all_480_kernel_sound"
+      summary := "Kernel reduction (by decide) verifies all 480 risk combinations satisfy bounds, floors, and external-taint auto-approve bans" }
+  , { file := "spec/LeanRein/OracleKernel.lean"
+      declName := "LeanRein.OracleKernel.egress_all_36_kernel_sound"
+      summary := "Kernel reduction (by decide) verifies all 36 egress combinations enforce local_only, consent, and loopback soundness" }
+  , { file := "spec/LeanRein/GoRefinement.lean"
+      declName := "LeanRein.GoRefinement.go_compute_risk_refines_spec"
+      summary := "Go wire-string risk model refines Lean computeRiskBps identically across all 480 closed enum combinations" }
+  , { file := "spec/LeanRein/GoRefinement.lean"
+      declName := "LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed"
+      summary := "Go EscalateTaint fails closed to external for any unbounded unknown wire string" }
+  , { file := "spec/LeanRein/GoRefinement.lean"
+      declName := "LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed"
+      summary := "Go CanAutoApproveViaPlaybook fails closed to false for any unbounded unknown taint string" }
+  , { file := "spec/LeanRein/SQLTriggerSpec.lean"
+      declName := "LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade"
+      summary := "SQLite runs_taint_monotonic trigger WHEN/RAISE predicate aborts every taint downgrade" }
+  , { file := "spec/LeanRein/SQLTriggerSpec.lean"
+      declName := "LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval"
+      summary := "SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals" }
   ]
 
 end LeanRein

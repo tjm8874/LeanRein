@@ -79,18 +79,22 @@ assert p95 <= 50.0, f"Startup p95 {p95:.2f}ms exceeds 50ms budget"
 print(f"[Go Gate 2B] OK: host binary startup median={times[10]:.2f}ms, p95={p95:.2f}ms (<= 50ms).")
 PY
 
-echo "=== [Go Gate 2C] Lean 4 Catalog -> HTTP API v1 Boundary Test 100% Theorem Coverage Check ==="
+echo "=== [Go Gate 2C] Lean 4 Catalog + Verification Receipt -> HTTP API v1 Boundary Coverage (#52) ==="
 python3 - <<'PY'
-import pathlib, re
+import json, pathlib, re
 
 lean_catalog = pathlib.Path("spec/LeanRein.lean").read_text(encoding="utf-8")
 theorems = re.findall(r'declName\s*:=\s*"(LeanRein\.[A-Za-z0-9_.]+)"', lean_catalog)
-assert len(theorems) >= 23, f"Expected >=23 cataloged Lean theorems, found {len(theorems)}"
+assert len(theorems) >= 34, f"Expected >=34 cataloged Lean theorems, found {len(theorems)}"
+
+receipt = json.loads(pathlib.Path("ci/verification_receipt.json").read_text(encoding="utf-8"))
+assert receipt.get("kernel_verdict") == "PROVEN", f"Receipt verdict not PROVEN: {receipt}"
+assert receipt.get("cataloged_theorems_proven") == len(theorems), "Receipt count drift"
 
 api_tests = "\n".join(p.read_text(encoding="utf-8") for p in sorted(pathlib.Path("internal/api").glob("*_test.go")))
 missing = [thm for thm in theorems if thm not in api_tests]
 assert not missing, f"Lean theorems missing from internal/api/*_test.go HTTP boundary suite: {missing}"
-print(f"[Go Gate 2C] OK: all {len(theorems)}/{len(theorems)} Lean 4 theorems covered by internal/api HTTP boundary tests.")
+print(f"[Go Gate 2C] OK: all {len(theorems)}/{len(theorems)} Lean 4 theorems proven (receipt=PROVEN) & covered by internal/api tests.")
 PY
 
 echo "=== [Go Gate 2D] Decoupled Web/Mobile PWA Budget (<= 3,000 LOC, <= 200 KB) & DOM XSS Sink Guard ==="

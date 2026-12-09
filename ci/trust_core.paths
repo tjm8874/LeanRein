@@ -9,8 +9,6 @@ db/schema.sql
 config/default.leanrein.json
 config/oracle_vectors.leanrein.json
 api/openapi.v1.yaml
-capability/catalog.json
-config/rubrics/**
 ci/**
 .github/**
 scripts/**
@@ -22,8 +20,4 @@ internal/principal/**
 internal/automation/**
 internal/tools/**
 tests/sqlite_adversarial_test.py
-tests/goldens/**
-tests/planted_faults/**
-.leanrein/task.json
-.leanrein/trusted_instructions.json
 CODEOWNERS

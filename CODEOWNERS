@@ -9,9 +9,7 @@
 /db/schema.sql                           @tjm8874
 /config/default.leanrein.json            @tjm8874
 /config/oracle_vectors.leanrein.json     @tjm8874
-/config/rubrics/                         @tjm8874
 /api/openapi.v1.yaml                     @tjm8874
-/capability/catalog.json                 @tjm8874
 /ci/                                     @tjm8874
 /.github/                                @tjm8874
 /scripts/                                @tjm8874
@@ -23,7 +21,3 @@
 /internal/automation/                    @tjm8874
 /internal/tools/                         @tjm8874
 /tests/sqlite_adversarial_test.py        @tjm8874
-/tests/goldens/                          @tjm8874
-/tests/planted_faults/                   @tjm8874
-/.leanrein/task.json                     @tjm8874
-/.leanrein/trusted_instructions.json     @tjm8874

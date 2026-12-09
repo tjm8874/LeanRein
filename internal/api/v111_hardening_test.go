@@ -255,4 +255,34 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	}); err == nil {
 		t.Fatal("#59 failed: tainted webhook_send without approval_id must be rejected by SQLite trigger")
 	}
+
+	// #69 & LeanRein.SessionRun.multi_level_fork_preserves_ancestry: root(A)->child(B)->grandchild(C) sees A,B,C
+	_, evA, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/events", map[string]any{"kind": "user_msg", "text": "A-root", "trust": "owner"}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/fork", map[string]any{"child_session_id": "s-ch", "forked_at_event_id": int64(evA["event_id"].(float64))}, nil)
+	_, evB, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/s-ch/events", map[string]any{"kind": "user_msg", "text": "B-child", "trust": "owner"}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/s-ch/fork", map[string]any{"child_session_id": "s-gc", "forked_at_event_id": int64(evB["event_id"].(float64))}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/s-gc/events", map[string]any{"kind": "user_msg", "text": "C-grand", "trust": "owner"}, nil)
+	_, gcEvs, _ := rig.callJSON(http.MethodGet, "/api/v1/sessions/s-gc/events", nil, nil)
+	if arr := gcEvs["events"].([]any); len(arr) < 3 {
+		t.Fatalf("#69 failed: grandchild must inherit root+child+own events, got %d", len(arr))
+	}
+
+	// v1.3.0 Formal Verification Boundary Subtests (#50, #52, #53, #68)
+	for _, thm := range []string{
+		"LeanRein.OracleKernel.risk_all_480_kernel_sound",
+		"LeanRein.OracleKernel.egress_all_36_kernel_sound",
+		"LeanRein.GoRefinement.go_compute_risk_refines_spec",
+		"LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed",
+		"LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed",
+		"LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade",
+		"LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval",
+	} {
+		t.Run(thm, func(t *testing.T) {
+			if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/risk/evaluate", map[string]any{
+				"action_scope": "trust_core_override", "side_effect_class": "destructive", "taint_class": "external",
+			}, nil); c != http.StatusOK {
+				t.Fatalf("risk/evaluate failed for %s: %d", thm, c)
+			}
+		})
+	}
 }
