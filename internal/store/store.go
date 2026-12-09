@@ -168,6 +168,9 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 	if p.ProjectID == "" {
 		p.ProjectID = "default"
 	}
+	if p.RootPath == "" {
+		p.RootPath = "/workspace/" + p.ProjectID
+	}
 	if p.ProjectName == "" {
 		p.ProjectName = "LeanRein Default Project"
 	}

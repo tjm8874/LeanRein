@@ -8,15 +8,15 @@ import "time"
 type StopReason string
 
 const (
-	StopRunning          StopReason = "running"
-	StopCompleted        StopReason = "completed"
-	StopMaxTurns         StopReason = "max_turns"
-	StopMaxToolCalls     StopReason = "max_tool_calls"
-	StopBudgetExhausted  StopReason = "budget_exhausted"
-	StopMaxCollabHops    StopReason = "max_collab_hops_reached"
-	StopLoopDetected     StopReason = "loop_detected"
-	StopWaitingApproval  StopReason = "waiting_approval"
-	StopPausedTakeover   StopReason = "paused_takeover"
+	StopRunning         StopReason = "running"
+	StopCompleted       StopReason = "completed"
+	StopMaxTurns        StopReason = "max_turns"
+	StopMaxToolCalls    StopReason = "max_tool_calls"
+	StopBudgetExhausted StopReason = "budget_exhausted"
+	StopMaxCollabHops   StopReason = "max_collab_hops_reached"
+	StopLoopDetected    StopReason = "loop_detected"
+	StopWaitingApproval StopReason = "waiting_approval"
+	StopPausedTakeover  StopReason = "paused_takeover"
 )
 
 type LoopConfig struct {

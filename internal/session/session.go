@@ -1,0 +1,331 @@
+// Package session implements point-in-time session DAG forking, cross-space
+// frozen snapshot sharing, irreversible GDPR tombstone scrubbing (LeanRein.SessionRun),
+// Japanese trigram FTS5 search, owner-pinned AGENTS.md verification, and fixed
+// 7-slot Prefix-Cache assembly (§2, §6.2, §11.2).
+package session
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/tjm8874/LeanRein/internal/store"
+)
+
+type EventRecord struct {
+	EventID     int64  `json:"event_id"`
+	SessionID   string `json:"session_id"`
+	RunID       string `json:"run_id,omitempty"`
+	TurnSeq     int    `json:"turn_seq"`
+	Kind        string `json:"kind"`
+	TextContent string `json:"text_content"`
+	Trust       string `json:"trust"`
+	CreatedAt   int64  `json:"created_at"`
+}
+
+func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, text, trust string, turnSeq int) (int64, error) {
+	if trust == "" {
+		trust = "untrusted"
+	}
+	if kind == "" {
+		kind = "user_msg"
+	}
+	parts, _ := json.Marshal([]map[string]string{
+		{"kind": "text", "fallback_text": text, "trust": trust},
+	})
+	var evID int64
+	err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var nullRun any
+		if runID != "" {
+			nullRun = runID
+		}
+		res, e := tx.ExecContext(ctx,
+			`INSERT INTO events(session_id, run_id, origin_event_id, turn_seq, kind, endpoint_id, parts_json, text_content, created_at)
+			 VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?)`,
+			sessionID, nullRun, turnSeq, kind, string(parts), text, time.Now().Unix(),
+		)
+		if e != nil {
+			return e
+		}
+		evID, e = res.LastInsertId()
+		return e
+	})
+	return evID, err
+}
+
+// ForkSession creates a child session pinned at `forkedAtEventID`.
+// Parent events with `event_id > forkedAtEventID` are never visible in the child
+// (`LeanRein.SessionRun.fork_point_in_time_isolated`).
+func ForkSession(ctx context.Context, st *store.Store, parentSessionID, childSessionID, title string, forkedAtEventID int64) error {
+	now := time.Now().Unix()
+	return st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var projID, spaceKind, ownerID, profID string
+		var profVer int
+		err := tx.QueryRowContext(ctx,
+			`SELECT project_id, space_kind, owner_principal_id, profile_id, profile_version
+			   FROM sessions WHERE id = ?`,
+			parentSessionID,
+		).Scan(&projID, &spaceKind, &ownerID, &profID, &profVer)
+		if err != nil {
+			return fmt.Errorf("parent session %s not found: %w", parentSessionID, err)
+		}
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM events WHERE session_id = ? AND event_id = ?",
+			parentSessionID, forkedAtEventID,
+		).Scan(&exists); err != nil || exists == 0 {
+			return fmt.Errorf("fork event %d does not belong to parent session %s", forkedAtEventID, parentSessionID)
+		}
+		_, err = tx.ExecContext(ctx,
+			`INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, parent_session_id, forked_at_event_id, title, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			childSessionID, projID, spaceKind, ownerID, profID, profVer, parentSessionID, forkedAtEventID, title, now, now,
+		)
+		return err
+	})
+}
+
+// VisibleEvents returns point-in-time isolated ancestry events (`parent.event_id <= forked_at_event_id`)
+// followed by the session's own events (`> afterEventID`).
+func VisibleEvents(ctx context.Context, st *store.Store, sessionID string, afterEventID int64) ([]EventRecord, error) {
+	var parentID sql.NullString
+	var forkMax sql.NullInt64
+	if err := st.DB().QueryRowContext(ctx,
+		"SELECT parent_session_id, forked_at_event_id FROM sessions WHERE id = ?", sessionID,
+	).Scan(&parentID, &forkMax); err != nil {
+		return nil, fmt.Errorf("session %s not found: %w", sessionID, err)
+	}
+
+	var query string
+	var args []any
+	if parentID.Valid && forkMax.Valid {
+		query = `SELECT event_id, session_id, COALESCE(run_id,''), turn_seq, kind, text_content, created_at
+		           FROM events
+		          WHERE ((session_id = ? AND event_id <= ?) OR session_id = ?)
+		            AND event_id > ?
+		          ORDER BY event_id ASC`
+		args = []any{parentID.String, forkMax.Int64, sessionID, afterEventID}
+	} else {
+		query = `SELECT event_id, session_id, COALESCE(run_id,''), turn_seq, kind, text_content, created_at
+		           FROM events
+		          WHERE session_id = ? AND event_id > ?
+		          ORDER BY event_id ASC`
+		args = []any{sessionID, afterEventID}
+	}
+
+	rows, err := st.DB().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []EventRecord
+	for rows.Next() {
+		var r EventRecord
+		if err := rows.Scan(&r.EventID, &r.SessionID, &r.RunID, &r.TurnSeq, &r.Kind, &r.TextContent, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+type ShareItem struct {
+	ItemID            int64  `json:"item_id"`
+	ShareID           string `json:"share_id"`
+	ProjectID         string `json:"project_id"`
+	SourceEventID     int64  `json:"source_event_id"`
+	ExcerptText       string `json:"excerpt_text"`
+	ScrubbedTombstone int    `json:"scrubbed_tombstone"`
+}
+
+// CreateFrozenShare creates a cross-space frozen snapshot within the same project
+// enforced by composite FKs and `topic_share_item_bounds_ins` (`LeanRein.SessionRun.share_same_project_and_frozen`).
+func CreateFrozenShare(ctx context.Context, st *store.Store, shareID, projectID, srcSession, dstSession, sharedBy string, frozenMaxEventID int64, eventIDs []int64) error {
+	now := time.Now().Unix()
+	return st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO topic_shares(share_id, project_id, source_session_id, source_topic_id, target_session_id, shared_by, share_mode, frozen_max_event_id, created_at)
+			 VALUES (?, ?, ?, NULL, ?, ?, 'snapshot_frozen', ?, ?)`,
+			shareID, projectID, srcSession, dstSession, sharedBy, frozenMaxEventID, now,
+		); err != nil {
+			return err
+		}
+		for _, eid := range eventIDs {
+			var txt string
+			if err := tx.QueryRowContext(ctx,
+				"SELECT text_content FROM events WHERE session_id = ? AND event_id = ?",
+				srcSession, eid,
+			).Scan(&txt); err != nil {
+				txt = "[missing]"
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO topic_share_items(share_id, project_id, source_event_id, excerpt_text, artifact_id, scrubbed_tombstone)
+				 VALUES (?, ?, ?, ?, NULL, 0)`,
+				shareID, projectID, eid, txt,
+			); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func ListShareItems(ctx context.Context, st *store.Store, shareID string) ([]ShareItem, error) {
+	rows, err := st.DB().QueryContext(ctx,
+		`SELECT item_id, share_id, project_id, source_event_id, excerpt_text, scrubbed_tombstone
+		   FROM topic_share_items WHERE share_id = ? ORDER BY item_id ASC`, shareID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShareItem
+	for rows.Next() {
+		var it ShareItem
+		if err := rows.Scan(&it.ItemID, &it.ShareID, &it.ProjectID, &it.SourceEventID, &it.ExcerptText, &it.ScrubbedTombstone); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+// DeleteEventWithTombstone deletes the source event; SQLite trigger `events_ad_scrub_shares`
+// irreversibly scrubs all shared excerpts to `[deleted_by_author]` (`scrubbed_tombstone = 1`).
+func DeleteEventWithTombstone(ctx context.Context, st *store.Store, eventID int64) error {
+	return st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM events WHERE event_id = ?", eventID)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			return errors.New("event not found")
+		}
+		return nil
+	})
+}
+
+func SearchEventsTrigram(ctx context.Context, st *store.Store, projectID, query string, limit int) ([]EventRecord, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := st.DB().QueryContext(ctx,
+		`SELECT e.event_id, e.session_id, COALESCE(e.run_id,''), e.turn_seq, e.kind, e.text_content, e.created_at
+		   FROM events_fts f
+		   JOIN events e ON e.event_id = f.rowid
+		   JOIN sessions s ON s.id = e.session_id
+		  WHERE s.project_id = ? AND events_fts MATCH ?
+		  ORDER BY e.event_id DESC LIMIT ?`,
+		projectID, query, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EventRecord
+	for rows.Next() {
+		var r EventRecord
+		if err := rows.Scan(&r.EventID, &r.SessionID, &r.RunID, &r.TurnSeq, &r.Kind, &r.TextContent, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+type InstructionFileStatus struct {
+	Path       string `json:"path"`
+	SHA256     string `json:"sha256"`
+	Trust      string `json:"trust"`       // "principal" | "untrusted"
+	TaintClass string `json:"taint_class"` // "repo_pinned" | "external"
+}
+
+// InspectInstructionFiles checks workspace `AGENTS.md` against `.leanrein/trusted_instructions.json` (§11.2).
+func InspectInstructionFiles(workspaceRoot string) []InstructionFileStatus {
+	if workspaceRoot == "" {
+		return []InstructionFileStatus{}
+	}
+	pins := map[string]string{}
+	if rawPin, err := os.ReadFile(filepath.Join(workspaceRoot, ".leanrein", "trusted_instructions.json")); err == nil {
+		_ = json.Unmarshal(rawPin, &pins)
+	}
+	var out []InstructionFileStatus
+	for _, rel := range []string{"AGENTS.md", "CLAUDE.md"} {
+		raw, err := os.ReadFile(filepath.Join(workspaceRoot, rel))
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(raw)
+		sha := hex.EncodeToString(sum[:])
+		st := InstructionFileStatus{
+			Path:       rel,
+			SHA256:     sha,
+			Trust:      "untrusted",
+			TaintClass: "external",
+		}
+		if pinned, ok := pins[rel]; ok && pinned == sha {
+			st.Trust = "principal"
+			st.TaintClass = "repo_pinned"
+		}
+		out = append(out, st)
+	}
+	if out == nil {
+		return []InstructionFileStatus{}
+	}
+	return out
+}
+
+type PrefixSlots struct {
+	System            string
+	ToolsJSON         string
+	AgentProfile      string
+	AgentsMD          string
+	Memory            string
+	CompactionSummary string
+	RecentHistory     string
+}
+
+type SlotMetric struct {
+	Order        int    `json:"order"`
+	Name         string `json:"name"`
+	Bytes        int    `json:"bytes"`
+	ApproxTokens int    `json:"approx_tokens"`
+}
+
+// AssemblePromptPrefix enforces the frozen 7-slot Prefix-Cache order (§11.2).
+func AssemblePromptPrefix(p PrefixSlots) ([]SlotMetric, int) {
+	ordered := []struct {
+		name string
+		body string
+	}{
+		{"1_system", p.System},
+		{"2_tools", p.ToolsJSON},
+		{"3_agent_profile", p.AgentProfile},
+		{"4_agents_md", p.AgentsMD},
+		{"5_memory", p.Memory},
+		{"6_compaction_summary", p.CompactionSummary},
+		{"7_recent_history", p.RecentHistory},
+	}
+	metrics := make([]SlotMetric, 0, len(ordered))
+	totalTok := 0
+	for i, s := range ordered {
+		tok := (len(s.body) + 3) / 4
+		totalTok += tok
+		metrics = append(metrics, SlotMetric{
+			Order:        i + 1,
+			Name:         s.name,
+			Bytes:        len(s.body),
+			ApproxTokens: tok,
+		})
+	}
+	return metrics, totalTok
+}

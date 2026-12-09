@@ -72,28 +72,29 @@ AI が自分で考えてツールを呼ぶ「会話ループ」自体は急速�
 
 ## 5. リポジトリ構成と最新バージョン状況（現在：`v0.9.5`）
 
-### 現在のステータス：`v0.9.5`（Phase 0 ＋ Phase 1 純 Go コア・公式 MCP ブローカー実装＆実機検証完了）
+### 現在のステータス：`v0.9.5`（Phase 0〜2：純 Go コア・公式 MCP プラグイン・全 23 定理 HTTP API 境界テスト回路完了）
 
 | フェーズ | 内容 | 状態 |
 | :--- | :--- | :---: |
 | **Phase 0** | アーキテクチャ設計凍結、**Lean 4 全 23 定理の機械証明（`0 sorry`）**、設定 JSON 自動生成（22 項目）、**SQLite 完全スキーマ（51 表＋FTS 2 表・全 48 トリガ）と逆境テスト 45 項目**、日英 4 設計書同期 | **完了 (`v0.9.5`)** |
-| **Phase 1** | **純 Go コア実装（`4,103` 行・外部 LLM SDK `0` 個・全 5 OS 単一バイナリ約 `13 MiB`・起動約 `7 ms`）**：標準 `net/http` 3 プロトコル、`Jev` logprob 自動ルーター、異種 AI 盲検査読、1 回限り暗号チャレンジ承認、作業ツリー巻き戻し `/rewind`、公式 Go SDK 準拠 MCP サーバー（`leanrein mcp-serve` Stdio ＆ `/api/v1/mcp` Streamable HTTP） | **完了 (`v0.9.5`)** |
-| **Phase 2–3 (`v1.0`)** | 各 OS カーネルサンドボックス（`Seatbelt` / `Job Object` / `Landlock`）、内蔵 Gate-0 Git 保護プロキシ、軽量 Web/モバイル PWA（`<= 3,000` 行）、5 OS 署名公開検収＆異常時自動停止（Auto-Yank） | 次フェーズ |
+| **Phase 1–2** | **純 Go コア実装（`7,510` 行・外部 LLM SDK `0` 個・全 5 OS 単一バイナリ約 `13 MiB`・起動約 `7 ms`）**：標準 `net/http` 3 プロトコル、`Jev` 自動ルーター、異種 AI 盲検査読、端末ペアリング＆1 回限り署名チャレンジ承認、時点確定セッション分岐・Watermark SSE、`LINE#HASH` 無破壊編集、`/rewind` 巻き戻し、MIOU/Skill/記憶検疫、Antigravity Plugin、および **Lean 全 23 定理直結の HTTP `/api/v1/*` 境界網羅テスト回路** | **完了 (`v0.9.5`)** |
+| **Phase 3 (`v1.0`)** | 各 OS カーネルサンドボックス（`Seatbelt` / `Job Object` / `Landlock`）、内蔵 Gate-0 Git 保護プロキシ、疎結合・軽量 Web/モバイル PWA（`<= 3,000` 行）、5 OS 署名公開検収 | 次フェーズ |
 | **Phase 4–5** | 超低遅延 WebRTC 音声対話チューニング（Phase 4）、Cloudflare エッジ常駐ゲートウェイ（Phase 5） | 拡張枠 |
 
-### ディレクトリ構成（Phase 0–1 検証済みファイル）
+### ディレクトリ構成（Phase 0–2 検証済みファイル）
 ```text
 .
 ├── README.md / README.ja.md          # トップページ（英語 / 日本語・本ファイル）
 ├── ARCHITECTURE.{md,html}            # 詳細アーキテクチャ設計書 v0.9.5（日本語 MD / 単体 HTML）
 ├── ARCHITECTURE.en.{md,html}         # 詳細アーキテクチャ設計書 v0.9.5（英語 MD / 単体 HTML）
 ├── cmd/leanrein/ & assets.go         # 純 Go 単一バイナリ CLI・HTTP API サーバー・埋め込み SQL/JSON SSOT
-├── internal/                         # config, principal, store, capability (3 HTTP 通信), router (Jev), run, mcp, api
+├── internal/                         # api (35 API + 全23定理境界テスト), capability, config, mcp,
+│                                     # principal, profile (検疫), router (Jev), run, session, store, tools
 ├── spec/                             # Lean 4.36.0 形式証明（7 モジュール・23 定理）＆ 設定 JSON 生成器
 ├── db/schema.sql                     # SQLite 3 完全スキーマ（通常 51 表 + 日本語対応 FTS 2 表 + 48 トリガ）
 ├── config/default.leanrein.json      # Lean 仕様から自動生成された 22 項目の説明付き既定設定ファイル
 ├── ci/ & tests/                      # 改ざん保護パス一覧 (trust_core.paths)・公理監査・DB 逆境テスト 45 項目
-├── examples/co-located-apple-silicon/# LeanRein と同一機体（128GB Mac 等）でローカル LLM を同居させるサンプル
+├── examples/                         # co-located-apple-silicon/ (128GB Mac LLM) ＆ antigravity-plugin/ 同梱
 └── scripts/                          # check_all_gates.sh・check_go_gates.sh・secret_store.sh・local_llms.sh
 ```
 

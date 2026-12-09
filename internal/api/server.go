@@ -1,20 +1,28 @@
 // Package api exposes LeanRein Public API v1 (`/api/v1/*`) over Go stdlib net/http
-// with same-origin CSRF enforcement, transparency status, 6-tier usage, step rewind,
-// and Streamable HTTP MCP (`POST /api/v1/mcp`).
+// with hardened security headers, same-origin CSRF enforcement, 22-leaf config &
+// Owner Ceiling endpoints, 6-tier budget/quota ledger, WebAuthn device/challenge
+// approvals, point-in-time forked sessions, SSE watermark replay, collab quorum,
+// 5-target release auto-yank, and Streamable HTTP MCP (`POST /api/v1/mcp`).
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
+	leanrein "github.com/tjm8874/LeanRein"
 	"github.com/tjm8874/LeanRein/internal/capability"
 	"github.com/tjm8874/LeanRein/internal/config"
 	"github.com/tjm8874/LeanRein/internal/mcp"
 	"github.com/tjm8874/LeanRein/internal/run"
+	"github.com/tjm8874/LeanRein/internal/session"
 	"github.com/tjm8874/LeanRein/internal/store"
+	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
 type Server struct {
@@ -24,24 +32,54 @@ type Server struct {
 	Store         *store.Store
 	Client        *capability.Client
 	Broker        *mcp.Broker
+	EgressAudit   *tools.EgressAuditRing
 	StartedAt     time.Time
+
+	loopMu     sync.Mutex
+	loopStates map[string]run.LoopState
 }
 
 func (s *Server) Handler() http.Handler {
+	if s.EgressAudit == nil {
+		s.EgressAudit = tools.NewEgressAuditRing(32)
+	}
 	mux := http.NewServeMux()
+
+	// Core health, status, config & 6-tier budget/quota
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
+	mux.HandleFunc("GET /api/v1/config", s.handleGetConfig)
+	mux.HandleFunc("POST /api/v1/config/effective", s.handleResolveEffectiveConfig)
 	mux.HandleFunc("GET /api/v1/usage", s.handleUsage)
-	mux.HandleFunc("POST /api/v1/runs/{run_id}/rewind", s.handleRewind)
+	mux.HandleFunc("POST /api/v1/quota-windows", s.handleUpsertQuotaWindow)
+	mux.HandleFunc("POST /api/v1/budget/reserve", s.handleBudgetReserve)
+	mux.HandleFunc("POST /api/v1/budget/settle", s.handleBudgetSettle)
+
+	// Zero-Credential Edge Devices, Risk & 1-Time Challenge Approvals (devices_approvals.go)
+	s.registerDeviceAndApprovalRoutes(mux)
+
+	// Sessions, Fork, Shares, Tombstones, FTS5, SSE, Runs, Rewind & HashEdit (sessions_runs.go)
+	s.registerSessionAndRunRoutes(mux)
+
+	// Egress, Connectors, Outbox, Collab Quorum & 5-Asset Releases (collab_release.go)
+	s.registerCollabAndReleaseRoutes(mux)
+
 	if s.Broker != nil {
 		mux.Handle("/api/v1/mcp", s.Broker.StreamableHTTPHandler())
 	}
-	return s.originGuard(mux)
+	return s.securityAndOriginGuard(mux)
 }
 
-func (s *Server) originGuard(next http.Handler) http.Handler {
+func (s *Server) securityAndOriginGuard(next http.Handler) http.Handler {
 	allowed := strings.TrimSpace(s.Cfg.Server.AllowedOrigins.Setting)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Preventative HTTP security headers (Modern Web Guidance Phase 3 companion policies)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
 		if origin != "" && allowed == "same-origin" {
 			expectedHTTP := "http://" + r.Host
@@ -50,6 +88,10 @@ func (s *Server) originGuard(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "cross-origin request blocked by same-origin policy"})
 				return
 			}
+		}
+		if site := strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")); site == "cross-site" && r.Method != http.MethodGet {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "cross-site state mutation blocked by Fetch Metadata"})
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -88,8 +130,100 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"local_worker_8082_ready":    wrkUp,
 		"openrouter_key_configured":  errOR == nil,
 		"tools_dropped":              []string{},
-		"egress_denied_recent":       []string{},
+		"egress_denied_recent":       s.EgressAudit.Recent(),
+		"instruction_files":          session.InspectInstructionFiles(s.WorkspaceRoot),
 		"model_regression_suspected": false,
+	})
+}
+
+func (s *Server) handleGetConfig(w http.ResponseWriter, _ *http.Request) {
+	var raw map[string]any
+	_ = json.Unmarshal(leanrein.DefaultConfigJSON, &raw)
+	leafCount := 0
+	for k, secVal := range raw {
+		if k == "schema_version" || k == "extensions" {
+			continue
+		}
+		if secMap, ok := secVal.(map[string]any); ok {
+			for _, lv := range secMap {
+				if lm, ok := lv.(map[string]any); ok {
+					if _, dOK := lm["Description"]; dOK {
+						leafCount++
+					}
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"leaf_count":    leafCount,
+		"owner_ceiling": s.Cfg.OwnerCeiling(),
+		"config":        raw,
+	})
+}
+
+func (s *Server) handleResolveEffectiveConfig(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Ceiling   *config.EffectiveSecurity `json:"ceiling,omitempty"`
+		Requested config.EffectiveSecurity  `json:"requested"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	ceil := s.Cfg.OwnerCeiling()
+	if body.Ceiling != nil {
+		ceil = *body.Ceiling
+	}
+	eff := config.ResolveEffective(ceil, body.Requested)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ceiling":   ceil,
+		"requested": body.Requested,
+		"effective": eff,
+	})
+}
+
+// EvaluateQuotaAction mirrors LeanRein.BudgetLedger.evaluateQuotaWindow (8000 / 9500 bps).
+func EvaluateQuotaAction(usedBps int) string {
+	if usedBps >= 9500 {
+		return "checkpoint_and_evacuate"
+	}
+	if usedBps >= 8000 {
+		return "block_new_factory_batch"
+	}
+	return "proceed"
+}
+
+func (s *Server) handleUpsertQuotaWindow(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ConnectorID string `json:"connector_id"`
+		WindowKind  string `json:"window_kind"`
+		UsedBps     int    `json:"used_bps"`
+		Source      string `json:"source"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if body.Source == "" {
+		body.Source = "manual"
+	}
+	if err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		_, e := tx.ExecContext(r.Context(),
+			`INSERT INTO plan_quota_windows(connector_id, window_kind, used_bps, resets_at, observed_at, source)
+			 VALUES (?, ?, ?, NULL, ?, ?)
+			 ON CONFLICT(connector_id, window_kind) DO UPDATE SET used_bps = excluded.used_bps, observed_at = excluded.observed_at`,
+			body.ConnectorID, body.WindowKind, body.UsedBps, time.Now().Unix(), body.Source,
+		)
+		return e
+	}); err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"connector_id": body.ConnectorID,
+		"window_kind":  body.WindowKind,
+		"used_bps":     body.UsedBps,
+		"action":       EvaluateQuotaAction(body.UsedBps),
 	})
 }
 
@@ -99,34 +233,87 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
+	rows, _ := s.Store.DB().QueryContext(r.Context(),
+		"SELECT connector_id, window_kind, used_bps FROM plan_quota_windows ORDER BY connector_id, window_kind")
+	var windows []map[string]any
+	if rows != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cid, wk string
+			var bps int
+			if rows.Scan(&cid, &wk, &bps) == nil {
+				windows = append(windows, map[string]any{
+					"connector_id": cid,
+					"window_kind":  wk,
+					"used_bps":     bps,
+					"action":       EvaluateQuotaAction(bps),
+				})
+			}
+		}
+	}
+	slots, approxTok := session.AssemblePromptPrefix(session.PrefixSlots{System: "LeanRein Sovereign Core"})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"project_id":             s.ProjectID,
-		"daily_cap_micro_usd":    s.Cfg.Security.DailyCloudBudgetMicroUSD.Setting,
-		"remaining_micro_usd":    s.Cfg.Security.DailyCloudBudgetMicroUSD.Setting - (rep.SettledMicroUSD + rep.ReservedMicro),
-		"usage_report":           rep,
-		"plan_quota_windows_bps": map[string]int{},
+		"project_id":              s.ProjectID,
+		"daily_cap_micro_usd":     s.Cfg.Security.DailyCloudBudgetMicroUSD.Setting,
+		"remaining_micro_usd":     s.Cfg.Security.DailyCloudBudgetMicroUSD.Setting - (rep.SettledMicroUSD + rep.ReservedMicro),
+		"usage_report":            rep,
+		"plan_quota_windows":      windows,
+		"prompt_prefix_breakdown": slots,
+		"prompt_approx_tokens":    approxTok,
 	})
 }
 
-func (s *Server) handleRewind(w http.ResponseWriter, r *http.Request) {
-	runID := r.PathValue("run_id")
+func (s *Server) handleBudgetReserve(w http.ResponseWriter, r *http.Request) {
+	var req store.ReserveRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if req.ProjectID == "" {
+		req.ProjectID = s.ProjectID
+	}
+	if req.PrincipalID == "" {
+		req.PrincipalID = "human:owner"
+	}
+	if req.EndpointID == "" {
+		req.EndpointID = "openrouter-grok"
+	}
+	if req.Model == "" {
+		req.Model = "x-ai/grok-4.7"
+	}
+	if err := s.Store.Reserve6Tier(r.Context(), req); err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, store.ErrBudgetExceeded) {
+			code = http.StatusPaymentRequired
+		}
+		writeJSON(w, code, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reservation_id": req.ReservationID, "status": "reserved"})
+}
+
+func (s *Server) handleBudgetSettle(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		StepNo int `json:"step_no"`
+		ReservationID  string `json:"reservation_id"`
+		ActualMicroUSD int64  `json:"actual_micro_usd"`
+		InputTokens    int64  `json:"input_tokens"`
+		OutputTokens   int64  `json:"output_tokens"`
+		LatencyMS      int64  `json:"latency_ms"`
+		Refund         bool   `json:"refund"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	treeSHA, err := run.RewindToStep(r.Context(), s.Store, s.WorkspaceRoot, runID, body.StepNo)
-	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+	if err := s.Store.SettleReservation(r.Context(), body.ReservationID, body.ActualMicroUSD, body.InputTokens, body.OutputTokens, body.LatencyMS, body.Refund); err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"run_id":            runID,
-		"rewound_step_no":   body.StepNo,
-		"restored_tree_sha": treeSHA,
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"reservation_id": body.ReservationID, "status": "settled"})
+}
+
+func decodeJSON(r *http.Request, dst any) error {
+	return json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(dst)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

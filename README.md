@@ -72,28 +72,29 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ## 5. Repository Layout & Latest Status (Current: `v0.9.5`)
 
-### Current Release Status: `v0.9.5` (Phase 0 + Phase 1 Pure-Go Core & Official MCP Broker Verified)
+### Current Release Status: `v0.9.5` (Phase 0–2 — Pure-Go Core, Official MCP Plugin & 23-Theorem API Boundary Suite Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |
 | **Phase 0** | Frozen architecture, **23 machine-checked Lean 4 theorems (`0 sorry`)**, Lean-generated 22-key default config JSON, **standalone SQLite schema (51 + 2 FTS tables, 48 triggers) with 45 adversarial tests**, and synchronized EN/JA docs | **Done (`v0.9.5`)** |
-| **Phase 1** | **Pure-Go runtime core (`4,103` LOC, `0` external LLM SDKs, `~13 MiB` across all 5 OS/Arch targets, `~7 ms` cold start)**: 3 native `net/http` wire dialects, `Jev` System-1 logprob router, Cross-Family Blind Review, 1-time cryptographic challenge approvals, `/rewind` git-tree snapshots, and official Go SDK MCP broker (`leanrein mcp-serve` Stdio & `/api/v1/mcp` Streamable HTTP) | **Done (`v0.9.5`)** |
-| **Phase 2–3 (`v1.0`)** | Per-OS kernel sandboxes (`Seatbelt` / `Job Object` / `Landlock`), built-in Gate-0 SCM proxy, lightweight Web/Mobile PWA (`<= 3,000` LOC), and 5-platform signed release verification with post-publish Auto-Yank | Next |
+| **Phase 1–2** | **Pure-Go runtime core (`7,510` LOC, `0` external LLM SDKs, `~13 MiB` across all 5 OS/Arch targets, `~7 ms` cold start)**: 3 native `net/http` wire dialects, `Jev` logprob router, Cross-Family Blind Review, WebAuthn/Ed25519 device pairing & 1-time challenge approvals, point-in-time session forks, watermark SSE, `LINE#HASH` atomic edits, `/rewind` worktree snapshots, MIOU/skill/memory quarantine, official Antigravity MCP Plugin, and **100% 23-theorem Lean-driven HTTP `/api/v1/*` boundary test harness** | **Done (`v0.9.5`)** |
+| **Phase 3 (`v1.0`)** | Per-OS kernel sandboxes (`Seatbelt` / `Job Object` / `Landlock`), built-in Gate-0 SCM proxy, decoupled lightweight Web/Mobile PWA (`<= 3,000` LOC), and 5-platform signed release verification | Next |
 | **Phase 4–5** | Ultra-low-latency WebRTC voice tuning (Phase 4) and optional Cloudflare edge gateway (Phase 5) | Extension |
 
-### Directory Map (Verified Phase 0–1 Artifacts)
+### Directory Map (Verified Phase 0–2 Artifacts)
 ```text
 .
 ├── README.md / README.ja.md          # Plain-language overview & status (English / Japanese)
 ├── ARCHITECTURE.en.{md,html}         # Full technical specification v0.9.5 (English MD / standalone HTML)
 ├── ARCHITECTURE.{md,html}            # Full technical specification v0.9.5 (Japanese MD / standalone HTML)
 ├── cmd/leanrein/ & assets.go         # Pure-Go single-binary CLI, HTTP API server & embedded SQL/JSON SSOT
-├── internal/                         # config, principal, store, capability (3 HTTP dialects), router (Jev), run, mcp, api
+├── internal/                         # api (35 endpoints + 23-theorem boundary suite), capability, config,
+│                                     # mcp, principal, profile (quarantine), router (Jev), run, session, store, tools
 ├── spec/                             # Lean 4.36.0 formal proofs (7 modules, 23 theorems) & JSON config emitter
 ├── db/schema.sql                     # Canonical SQLite 3 DDL (51 regular tables + 2 trigram FTS5 + 48 triggers)
 ├── config/default.leanrein.json      # 22 self-documented config leaves generated directly from Lean SSOT
 ├── ci/ & tests/                      # Protected paths (trust_core.paths), axiom audit & 45 adversarial DB tests
-├── examples/co-located-apple-silicon/# Sample: running co-located headless LLMs on the same 128 GB Mac host
+├── examples/                         # co-located-apple-silicon/ (128GB Mac LLMs) & antigravity-plugin/ bundle
 └── scripts/                          # check_all_gates.sh, check_go_gates.sh, secret_store.sh, local_llms.sh
 ```
 

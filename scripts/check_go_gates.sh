@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LeanRein Phase 1 Pure-Go Gate Verifier (Gate 2 Bloat/License/Cross-Compile + Gate 3 Go Unit/Race Tests)
+# LeanRein Pure-Go Gate Verifier (Gate 2A Bloat/License, Gate 2B 5-Target Builds, Gate 2C 23-Theorem Lean-to-API Coverage, Gate 3 Go Unit/Boundary Tests)
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -8,15 +8,19 @@ cd "$ROOT_DIR"
 
 echo "=== [Go Gate 2A] Handwritten LOC (<= 15,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
 python3 - <<'PY'
-import pathlib, re
+import pathlib, subprocess
 
 root = pathlib.Path(".")
 go_files = [p for p in sorted(root.rglob("*.go")) if ".git" not in p.parts and "dist" not in p.parts]
 assert go_files, "No .go files found"
 total_loc = 0
+max_lines = 0
+max_file = ""
 for p in go_files:
     lines = len(p.read_text(encoding="utf-8").splitlines())
     total_loc += lines
+    if lines > max_lines:
+        max_lines, max_file = lines, str(p)
     assert lines <= 500, f"{p} exceeds 500-line per-file limit ({lines} lines)"
 assert total_loc <= 15000, f"Total handwritten Go LOC {total_loc} exceeds 15,000 cap"
 
@@ -24,15 +28,13 @@ gomod = (root / "go.mod").read_text(encoding="utf-8")
 for forbidden in ["charmbracelet/fantasy", "charmbracelet/crush", "mattn/go-sqlite3", "hashicorp/go-plugin", "openai-go", "anthropic-sdk-go"]:
     assert forbidden not in gomod, f"Forbidden dependency {forbidden} found in go.mod"
 
-# Count direct requirements using `go list -m`
-import subprocess
 mods = subprocess.check_output(
     ["go", "list", "-m", "-f", "{{if and (not .Main) (not .Indirect)}}{{.Path}}{{end}}", "all"],
     text=True,
 ).splitlines()
 direct_deps = [m.strip() for m in mods if m.strip()]
 assert len(direct_deps) <= 20, f"Direct dependencies ({len(direct_deps)}) exceed cap of 20: {direct_deps}"
-print(f"[Go Gate 2A] OK: {len(go_files)} Go files, {total_loc} total LOC (max file <=500L), {len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs.")
+print(f"[Go Gate 2A] OK: {len(go_files)} Go files, {total_loc} total LOC (max file {max_file}={max_lines}L <=500L), {len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs.")
 PY
 
 echo "=== [Go Gate 2B] All 5 Tier-1 Pure-Go (CGO_ENABLED=0) Static Binary Builds (<= 30 MiB) & Cold Start (<= 50 ms) ==="
@@ -65,7 +67,6 @@ cp "$HOST_BIN" "$ROOT_DIR/leanrein"
 python3 - "$HOST_BIN" <<'PY'
 import subprocess, sys, time
 bin_path = sys.argv[1]
-# 1st exec registers ad-hoc signature with macOS amfid; measure 20 subsequent process spawns
 subprocess.run([bin_path, "version"], capture_output=True, text=True, check=True)
 times = []
 for _ in range(20):
@@ -78,7 +79,21 @@ assert p95 <= 50.0, f"Startup p95 {p95:.2f}ms exceeds 50ms budget"
 print(f"[Go Gate 2B] OK: host binary startup median={times[10]:.2f}ms, p95={p95:.2f}ms (<= 50ms).")
 PY
 
-echo "=== [Go Gate 3] Pure-Go Unit & Adversarial Kernel Tests (CGO_ENABLED=0) ==="
+echo "=== [Go Gate 2C] Lean 4 Catalog -> HTTP API v1 Boundary Test 100% Theorem Coverage Check ==="
+python3 - <<'PY'
+import pathlib, re
+
+lean_catalog = pathlib.Path("spec/LeanRein.lean").read_text(encoding="utf-8")
+theorems = re.findall(r'declName\s*:=\s*"(LeanRein\.[A-Za-z0-9_.]+)"', lean_catalog)
+assert len(theorems) == 23, f"Expected 23 cataloged Lean theorems, found {len(theorems)}"
+
+api_tests = "\n".join(p.read_text(encoding="utf-8") for p in sorted(pathlib.Path("internal/api").glob("*_test.go")))
+missing = [thm for thm in theorems if thm not in api_tests]
+assert not missing, f"Lean theorems missing from internal/api/*_test.go HTTP boundary suite: {missing}"
+print(f"[Go Gate 2C] OK: all {len(theorems)}/23 Lean 4 theorems covered by internal/api HTTP boundary tests.")
+PY
+
+echo "=== [Go Gate 3] Pure-Go Unit, Race & 23-Theorem HTTP API Boundary Suite (CGO_ENABLED=0) ==="
 CGO_ENABLED=0 go test -v ./...
 
-echo "=== ALL LEANREIN PHASE 1 GO GATES PASSED ==="
+echo "=== ALL LEANREIN PHASE 1-2 GO GATES PASSED ==="
