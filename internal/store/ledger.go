@@ -126,12 +126,14 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			}
 		}
 
-		// Authoritative Tier 3: Automation Per-Fire (loaded from `automations.max_budget_micro_usd` when present)
+		// Authoritative Tier 3: Automation Per-Fire (loaded from `automations.max_budget_per_fire_micro_usd` #89)
 		var dbAutoCap sql.NullInt64
 		if req.AutomationID != "" {
-			_ = tx.QueryRowContext(ctx,
-				"SELECT max_budget_micro_usd FROM automations WHERE automation_id = ?", req.AutomationID,
-			).Scan(&dbAutoCap)
+			if err := tx.QueryRowContext(ctx,
+				"SELECT max_budget_per_fire_micro_usd FROM automations WHERE automation_id = ?", req.AutomationID,
+			).Scan(&dbAutoCap); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("automation %q cap lookup failed: %w", req.AutomationID, err)
+			}
 		}
 		autoCap := clampPositiveCap(dbAutoCap.Int64, req.Caps.AutomationPerFireMicroUSD)
 		if req.AutomationID != "" && autoCap > 0 {
@@ -165,12 +167,14 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			}
 		}
 
-		// Authoritative Tier 5: Run Max (loaded from `runs.max_budget_micro_usd` when present)
+		// Authoritative Tier 5: Run Max (loaded from `runs.max_budget_micro_usd` when present #89)
 		var dbRunCap sql.NullInt64
 		if req.RunID != "" {
-			_ = tx.QueryRowContext(ctx,
+			if err := tx.QueryRowContext(ctx,
 				"SELECT max_budget_micro_usd FROM runs WHERE run_id = ?", req.RunID,
-			).Scan(&dbRunCap)
+			).Scan(&dbRunCap); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("run %q cap lookup failed: %w", req.RunID, err)
+			}
 		}
 		runCap := clampPositiveCap(dbRunCap.Int64, req.Caps.RunMaxMicroUSD)
 		if req.RunID != "" && runCap > 0 {

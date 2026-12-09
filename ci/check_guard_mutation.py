@@ -123,10 +123,92 @@ def _probe_tainted_webhook_blocked(con: sqlite3.Connection) -> bool:
         return True
 
 
+def _iter_go_string_literals(src: str):
+    """Yield decoded Go string literals (raw & interpreted), skipping // and /* */ comments."""
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            i = src.find("\n", i)
+            i = n if i == -1 else i + 1
+        elif c == "/" and i + 1 < n and src[i + 1] == "*":
+            end = src.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        elif c == "`":
+            end = src.find("`", i + 1)
+            if end == -1:
+                break
+            yield src[i + 1 : end]
+            i = end + 1
+        elif c == '"':
+            j = i + 1
+            buf = []
+            while j < n and src[j] != '"':
+                if src[j] == "\\" and j + 1 < n:
+                    buf.append(src[j + 1])
+                    j += 2
+                else:
+                    buf.append(src[j])
+                    j += 1
+            yield "".join(buf)
+            i = j + 1
+        elif c == "'":
+            j = i + 1
+            if j < n and src[j] == "\\":
+                j += 2
+            else:
+                j += 1
+            i = j + 1
+        else:
+            i += 1
+
+
+def check_go_sql_prepare() -> None:
+    """Static SQLite EXPLAIN/PREPARE check over static SQL literals in internal/**/*.go (#89)."""
+    schema = (ROOT / "db/schema.sql").read_text(encoding="utf-8")
+    con = sqlite3.connect(":memory:")
+    con.executescript(schema)
+    checked = 0
+    errors_found: list[str] = []
+    for p in sorted((ROOT / "internal").rglob("*.go")):
+        if p.name.endswith("_test.go") or p.name == "migrate.go":
+            continue
+        txt = p.read_text(encoding="utf-8")
+        for raw in _iter_go_string_literals(txt):
+            stmt = raw.strip()
+            up = stmt.upper()
+            if not (
+                up.startswith("SELECT ")
+                or up.startswith("INSERT INTO ")
+                or up.startswith("INSERT OR ")
+                or up.startswith("UPDATE ")
+                or up.startswith("DELETE FROM ")
+                or up.startswith("WITH ")
+            ):
+                continue
+            if any(bad in stmt for bad in ("%s", "%d", "%q", "sqlite_master", "PRAGMA", "JOIN anc")):
+                continue
+            if up.endswith(("WHERE", "AND", "OR", "FROM", "SET", "(")) or stmt.count("(") != stmt.count(")"):
+                continue
+            checked += 1
+            try:
+                con.execute("EXPLAIN " + stmt, [None] * stmt.count("?"))
+            except sqlite3.OperationalError as e:
+                if "no such column" in str(e) or "no such table" in str(e):
+                    errors_found.append(f"{p.relative_to(ROOT)}: {e} :: {stmt[:80]}")
+            except sqlite3.ProgrammingError:
+                pass
+    con.close()
+    assert not errors_found, "SQLite PREPARE/schema drift in Go SQL literals:\n" + "\n".join(errors_found)
+    assert checked >= 80, f"Expected >=80 static Go SQL literals prepared, checked {checked}"
+    print(f"[Gate 3 SQL PREPARE] OK: {checked} static Go SQL literals verified against db/schema.sql (0 no-such-column/table).")
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
     check_sql_trigger_lockstep_and_mutations()
+    check_go_sql_prepare()
     return 0
 
 

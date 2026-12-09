@@ -4,7 +4,7 @@
     "Quot.sound",
     "Classical.choice"
   ],
-  "cataloged_theorems_proven": 34,
+  "cataloged_theorems_proven": 35,
   "forbidden_attributes": [
     "implemented_by",
     "extern",
@@ -15,12 +15,12 @@
   ],
   "kernel_verdict": "PROVEN",
   "lean_files_scanned": 12,
-  "schema_version": "1.4.0",
+  "schema_version": "1.4.2",
   "tcb_components": [
     "Lean 4 Kernel (spec/lean-toolchain)",
     "ci/check_lean_axioms.py",
     "ci/check_guard_mutation.py",
     "db/schema.sql (52 tables / 50 triggers)"
   ],
-  "total_leanrein_theorems_audited": 361
+  "total_leanrein_theorems_audited": 363
 }

@@ -140,4 +140,17 @@ theorem unknown_outcome_no_refund_and_conserves (reserved actual : Nat) (o : Dis
   | preSendFailed => exact Nat.zero_le _
   | dispatchedUnknown => exact Nat.le_refl _
 
+-- (#89) Tier 3 automation DB cap strictly clamps caller-supplied cap downward
+def clampPositiveCap (dbCap callerCap : Nat) : Nat :=
+  if dbCap > 0 && callerCap > 0 then Nat.min dbCap callerCap
+  else if dbCap > 0 then dbCap
+  else callerCap
+
+theorem tier3_automation_cap_clamps_down (dbCap callerCap : Nat) (hPos : dbCap > 0) :
+    clampPositiveCap dbCap callerCap ≤ dbCap := by
+  unfold clampPositiveCap
+  by_cases hc : callerCap > 0
+  · simp [hPos, hc, Nat.min_le_left]
+  · simp [hPos, hc]
+
 end LeanRein.BudgetLedger

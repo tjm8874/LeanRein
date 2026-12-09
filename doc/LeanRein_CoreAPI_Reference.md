@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.4.1`)
+# LeanRein Core API Reference (`v1.4.2`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,12 +9,12 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.4.1` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.4.2` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**50 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **34 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **35 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1315,25 +1315,26 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 10 | `spec/LeanRein/BudgetLedger.lean` | `LeanRein.BudgetLedger.parallel_unsettled_blocks_overrun` | Concurrent unsettled reservations block parallel budget overruns before settlement |
 | 11 | `spec/LeanRein/BudgetLedger.lean` | `LeanRein.BudgetLedger.quota_evacuates_before_exhaustion` | Subscription plan quota window >= 95% deterministically triggers checkpointAndEvacuate |
 | 12 | `spec/LeanRein/BudgetLedger.lean` | `LeanRein.BudgetLedger.unknown_outcome_no_refund_and_conserves` | Inference settlement conserves reserved micro-USD across all outcomes and never refunds dispatched_unknown |
-| 13 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.fork_point_in_time_isolated` | Forked sessions cannot observe parent events appended after fork_max_event_seq |
-| 14 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.multi_level_fork_preserves_ancestry` | Multi-level forked sessions preserve all visible ancestor events <= cumulative min(fork_max_seq) |
-| 15 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.share_same_project_and_frozen` | Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq |
-| 16 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.tombstone_irreversible` | GDPR tombstoned session events cannot be restored or overwritten |
-| 17 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel` | Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade |
-| 18 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.packet_files_confined` | Peer dispatch context_files are strictly confined under workspace root, regular files, non-symlinks, and non-secret paths |
-| 19 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.taint_monotonic` | Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades |
-| 20 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.write_local_no_approval_fatigue` | Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class |
-| 21 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge` | Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge |
-| 22 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release` | Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions |
-| 23 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.cross_family_quorum_sound` | Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families |
-| 24 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks` | Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank |
-| 25 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.memory_write_taint_join_monotone` | Memory write taint join is monotone in both DB run taint and input taint, and DB taint > none never produces a clean write |
-| 26 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.atomic_preserve_on_mismatch` | Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch |
-| 27 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.rewind_restores_exact_tree` | Worktree step rewind deterministically restores the exact pre-edit git tree SHA |
-| 28 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.risk_all_480_kernel_sound` | Kernel reduction (by decide) verifies all 480 risk combinations satisfy bounds, floors, and external-taint auto-approve bans |
-| 29 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.egress_all_36_kernel_sound` | Kernel reduction (by decide) verifies all 36 egress combinations enforce local_only, consent, and loopback soundness |
-| 30 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_compute_risk_refines_spec` | Go wire-string risk model refines Lean computeRiskBps identically across all 480 closed enum combinations |
-| 31 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed` | Go EscalateTaint fails closed to external for any unbounded unknown wire string |
-| 32 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed` | Go CanAutoApproveViaPlaybook fails closed to false for any unbounded unknown taint string |
-| 33 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade` | SQLite runs_taint_monotonic trigger WHEN/RAISE predicate aborts every taint downgrade |
-| 34 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval` | SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals |
+| 13 | `spec/LeanRein/BudgetLedger.lean` | `LeanRein.BudgetLedger.tier3_automation_cap_clamps_down` | Positive DB automation_per_fire cap strictly clamps effective Tier 3 cap downward regardless of caller input |
+| 14 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.fork_point_in_time_isolated` | Forked sessions cannot observe parent events appended after fork_max_event_seq |
+| 15 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.multi_level_fork_preserves_ancestry` | Multi-level forked sessions preserve all visible ancestor events <= cumulative min(fork_max_seq) |
+| 16 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.share_same_project_and_frozen` | Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq |
+| 17 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.tombstone_irreversible` | GDPR tombstoned session events cannot be restored or overwritten |
+| 18 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel` | Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade |
+| 19 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.packet_files_confined` | Peer dispatch context_files are strictly confined under workspace root, regular files, non-symlinks, and non-secret paths |
+| 20 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.taint_monotonic` | Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades |
+| 21 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.write_local_no_approval_fatigue` | Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class |
+| 22 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge` | Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge |
+| 23 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release` | Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions |
+| 24 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.cross_family_quorum_sound` | Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families |
+| 25 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks` | Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank |
+| 26 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.memory_write_taint_join_monotone` | Memory write taint join is monotone in both DB run taint and input taint, and DB taint > none never produces a clean write |
+| 27 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.atomic_preserve_on_mismatch` | Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch |
+| 28 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.rewind_restores_exact_tree` | Worktree step rewind deterministically restores the exact pre-edit git tree SHA |
+| 29 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.risk_all_480_kernel_sound` | Kernel reduction (by decide) verifies all 480 risk combinations satisfy bounds, floors, and external-taint auto-approve bans |
+| 30 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.egress_all_36_kernel_sound` | Kernel reduction (by decide) verifies all 36 egress combinations enforce local_only, consent, and loopback soundness |
+| 31 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_compute_risk_refines_spec` | Go wire-string risk model refines Lean computeRiskBps identically across all 480 closed enum combinations |
+| 32 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed` | Go EscalateTaint fails closed to external for any unbounded unknown wire string |
+| 33 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed` | Go CanAutoApproveViaPlaybook fails closed to false for any unbounded unknown taint string |
+| 34 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade` | SQLite runs_taint_monotonic trigger WHEN/RAISE predicate aborts every taint downgrade |
+| 35 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval` | SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals |

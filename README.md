@@ -70,9 +70,9 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.4.1` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.4.2` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.4.1` (Takeover Resume `#85`, Hex Fork CTE `#86`, RawMessage Tool Args `#87` & Normalized PR Target `#88` — Gates 0–5B Verified)
+### Current Release Status: `v1.4.2` (Tier-3 Automation Cap & Static Go SQL PREPARE Gate `#89` — 35 Lean 4 Theorems, Gates 0–5B Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |

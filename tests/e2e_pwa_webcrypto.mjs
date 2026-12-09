@@ -125,7 +125,7 @@ docListeners.get("DOMContentLoaded")();
 // Configure browser session_token in PWA token input
 elementsById.get("inp-token").value = sessionToken;
 await sandbox.refreshAll();
-assert.equal(elementsById.get("ver-badge").textContent, "v1.4.1");
+assert.equal(elementsById.get("ver-badge").textContent, "v1.4.2");
 
 // 3. (#24-4) Attempting to approve BEFORE explicit pairing MUST reject without auto-pairing!
 await assert.rejects(

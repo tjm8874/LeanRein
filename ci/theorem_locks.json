@@ -12,6 +12,7 @@
   "LeanRein.BudgetLedger.no_overspend": "96a05b0da8ef710a640cc8762a5da912fddd8b2467b6b415ad63311ec2411991",
   "LeanRein.BudgetLedger.parallel_unsettled_blocks_overrun": "96061fb69306de90cfa3c22e845dd1ecbaff98258a2dff5c61b56b7d242467aa",
   "LeanRein.BudgetLedger.quota_evacuates_before_exhaustion": "166a932679d73e5ee1dbb02c42c501920b7bdf1ef5dfff590872197295c9a32e",
+  "LeanRein.BudgetLedger.tier3_automation_cap_clamps_down": "70df7aa57be34386ef7a8dd06c2ed19ca73f5519107f443dde54cadcbf63fcde",
   "LeanRein.BudgetLedger.unknown_outcome_no_refund_and_conserves": "24a38749a99c04a81da630314859d9df5708bbd653a3acdad6b545ed0dbad46d",
   "LeanRein.CapabilityRouter.egress_no_leak": "cb7c35dd1e5bd51e4fca8cc9c9fa3db860f2e81dceb310773d527f91d06b941f",
   "LeanRein.CapabilityRouter.transport_zone_sound": "6d6763597fe8ac2e5f050a661eb2b228c3bc3a7e58c5f8dd940e8a1f510796b1",

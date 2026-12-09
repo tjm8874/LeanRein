@@ -426,17 +426,23 @@ func CompactSessionWithDBFacts(ctx context.Context, st *store.Store, projectID, 
 	}
 	taint := MaxVisibleSessionTaint(ctx, st, sessionID)
 	pending := []string{}
-	if rows, qErr := st.DB().QueryContext(ctx,
+	rows, qErr := st.DB().QueryContext(ctx,
 		`SELECT a.approval_id FROM approvals a JOIN runs r ON a.run_id = r.run_id
-		  WHERE r.session_id = ? AND a.status = 'pending' ORDER BY a.created_at ASC LIMIT 20`, sessionID,
-	); qErr == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var aid string
-			if rows.Scan(&aid) == nil {
-				pending = append(pending, aid)
-			}
+		  WHERE r.session_id = ? AND a.status = 'pending' ORDER BY a.idle_expires_at ASC, a.approval_id ASC LIMIT 20`, sessionID,
+	)
+	if qErr != nil {
+		return CompactionResult{}, fmt.Errorf("compact pending approvals query: %w", qErr)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var aid string
+		if scanErr := rows.Scan(&aid); scanErr != nil {
+			return CompactionResult{}, scanErr
 		}
+		pending = append(pending, aid)
+	}
+	if err := rows.Err(); err != nil {
+		return CompactionResult{}, err
 	}
 	var latestTree string
 	_ = st.DB().QueryRowContext(ctx,

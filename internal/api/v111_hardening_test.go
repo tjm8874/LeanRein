@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -343,5 +344,25 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	_, cEvs86, _ := rig.callJSON(http.MethodGet, "/api/v1/sessions/x,sess-default,y/events", nil, nil)
 	if len(cEvs86["events"].([]any)) == 0 {
 		t.Fatalf("#86 failed: comma-containing session ID lost parent events: %+v", cEvs86)
+	}
+
+	// #89 & LeanRein.BudgetLedger.tier3_automation_cap_clamps_down: DB automation cap (100_000) blocks 500_000 even when caller cap is 0 or 5_000_000
+	if err := rig.srv.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx,
+			`INSERT INTO automations(automation_id, project_id, trigger_kind, cron_expr, max_budget_per_fire_micro_usd, prompt_template, enabled)
+			 VALUES ('auto-89', ?, 'cron', '0 * * * *', 100000, 'check budget', 1)`, rig.srv.ProjectID)
+		return e
+	}); err != nil {
+		t.Fatalf("#89 seed automation: %v", err)
+	}
+	for _, callerCap := range []int64{0, 5_000_000} {
+		cAuto, _, _ := rig.callJSON(http.MethodPost, "/api/v1/budget/reserve", map[string]any{
+			"ReservationID": fmt.Sprintf("res-89-%d", callerCap), "ProjectID": rig.srv.ProjectID,
+			"AutomationID": "auto-89", "EndpointID": "openrouter", "Model": "grok", "ReserveMicroUSD": 500_000,
+			"Caps": map[string]any{"AutomationPerFireMicroUSD": callerCap},
+		}, nil)
+		if cAuto != http.StatusPaymentRequired && cAuto != http.StatusConflict {
+			t.Fatalf("#89 failed for callerCap=%d: expected 402/409, got %d", callerCap, cAuto)
+		}
 	}
 }
