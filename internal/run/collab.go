@@ -1,0 +1,458 @@
+package run
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tjm8874/LeanRein/internal/capability"
+	"github.com/tjm8874/LeanRein/internal/principal"
+	"github.com/tjm8874/LeanRein/internal/store"
+)
+
+type PeerRegistry map[string]PeerTarget
+
+type PeerTarget struct {
+	PeerPrincipalID string
+	ConnectorID     string
+	Endpoint        capability.Endpoint
+	ReserveMicroUSD int64
+}
+
+func DefaultPeerRegistry() PeerRegistry {
+	return PeerRegistry{
+		"local-qwen4": {
+			PeerPrincipalID: "agent:local-qwen4",
+			ConnectorID:     "local-qwen4",
+			Endpoint: capability.Endpoint{
+				ID:            "local-qwen4",
+				Dialect:       capability.DialectOpenAICompat,
+				BaseURL:       "http://127.0.0.1:8082/v1",
+				CredentialRef: "none",
+				DefaultModel:  "Qwen4-35B-A3B-oQ4e-mtp",
+				ModelFamily:   "qwen",
+				TrustZone:     "loopback",
+			},
+			ReserveMicroUSD: 0,
+		},
+		"grok": {
+			PeerPrincipalID: "agent:or-grok",
+			ConnectorID:     "openrouter-grok",
+			Endpoint: capability.Endpoint{
+				ID:            "openrouter-grok",
+				Dialect:       capability.DialectOpenAICompat,
+				BaseURL:       "https://openrouter.ai/api/v1",
+				CredentialRef: "keychain:leanrein/openrouter_api_key",
+				DefaultModel:  "x-ai/grok-4.7",
+				ModelFamily:   "grok",
+				TrustZone:     "external_cloud",
+			},
+			ReserveMicroUSD: 50_000, // $0.05 conservative pre-reservation
+		},
+		"gpt": {
+			PeerPrincipalID: "agent:or-gpt",
+			ConnectorID:     "openrouter-gpt",
+			Endpoint: capability.Endpoint{
+				ID:            "openrouter-gpt",
+				Dialect:       capability.DialectOpenAICompat,
+				BaseURL:       "https://openrouter.ai/api/v1",
+				CredentialRef: "keychain:leanrein/openrouter_api_key",
+				DefaultModel:  "openai/gpt-5.6-luna",
+				ModelFamily:   "gpt",
+				TrustZone:     "external_cloud",
+			},
+			ReserveMicroUSD: 50_000,
+		},
+		"claude": {
+			PeerPrincipalID: "agent:or-claude",
+			ConnectorID:     "openrouter-claude",
+			Endpoint: capability.Endpoint{
+				ID:            "openrouter-claude",
+				Dialect:       capability.DialectOpenAICompat,
+				BaseURL:       "https://openrouter.ai/api/v1",
+				CredentialRef: "keychain:leanrein/openrouter_api_key",
+				DefaultModel:  "anthropic/claude-haiku-5.5",
+				ModelFamily:   "claude",
+				TrustZone:     "external_cloud",
+			},
+			ReserveMicroUSD: 50_000,
+		},
+		"gemini": {
+			PeerPrincipalID: "agent:or-gemini",
+			ConnectorID:     "openrouter-gemini",
+			Endpoint: capability.Endpoint{
+				ID:            "openrouter-gemini",
+				Dialect:       capability.DialectOpenAICompat,
+				BaseURL:       "https://openrouter.ai/api/v1",
+				CredentialRef: "keychain:leanrein/openrouter_api_key",
+				DefaultModel:  "google/gemini-4-hydrogen",
+				ModelFamily:   "gemini",
+				TrustZone:     "external_cloud",
+			},
+			ReserveMicroUSD: 50_000,
+		},
+	}
+}
+
+type ConsultRequest struct {
+	ProjectID     string
+	WorkspaceRoot string
+	PeerKey       string
+	ModelOverride string
+	Prompt        string
+	ContextFiles  []string
+	MaxTokens     int
+	DailyCapMicro int64
+}
+
+type ConsultResult struct {
+	PeerKey      string `json:"peer"`
+	Model        string `json:"model"`
+	ModelFamily  string `json:"model_family"`
+	Trust        string `json:"trust"` // always "untrusted" (§12.7)
+	PacketSHA256 string `json:"packet_sha256"`
+	Content      string `json:"content"`
+	InputTokens  int64  `json:"input_tokens"`
+	OutputTokens int64  `json:"output_tokens"`
+	CostMicroUSD int64  `json:"cost_micro_usd"`
+	LatencyMS    int64  `json:"latency_ms"`
+}
+
+// ConsultPeer routes an IDE or CLI peer consultation through SQLite 2-axis Egress
+// triggers, workspace secret-path exclusion, and 6-tier budget reservation.
+func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client, reg PeerRegistry, req ConsultRequest) (ConsultResult, error) {
+	target, ok := reg[req.PeerKey]
+	if !ok {
+		return ConsultResult{}, fmt.Errorf("unknown peer %q", req.PeerKey)
+	}
+	var fullPrompt strings.Builder
+	fullPrompt.WriteString(req.Prompt)
+
+	for _, rel := range req.ContextFiles {
+		if principal.IsForbiddenSecretPath(rel) {
+			return ConsultResult{}, fmt.Errorf("context file %q blocked by LeanRein secret-path exclusion policy", rel)
+		}
+		if req.WorkspaceRoot == "" {
+			return ConsultResult{}, fmt.Errorf("workspace root not configured for context_files")
+		}
+		abs := filepath.Join(req.WorkspaceRoot, filepath.Clean(rel))
+		raw, err := os.ReadFile(abs)
+		if err != nil {
+			return ConsultResult{}, fmt.Errorf("read context file %q: %w", rel, err)
+		}
+		if len(raw) > 128<<10 {
+			raw = raw[:128<<10]
+		}
+		fullPrompt.WriteString("\n\n--- FILE: " + rel + " ---\n")
+		fullPrompt.Write(raw)
+	}
+
+	model := target.Endpoint.DefaultModel
+	if req.ModelOverride != "" {
+		model = req.ModelOverride
+	}
+	nowNano := time.Now().UnixNano()
+	effID := fmt.Sprintf("eff-%s-%d", req.PeerKey, nowNano)
+	resID := fmt.Sprintf("res-%s-%d", req.PeerKey, nowNano)
+	sessID := "sess-" + req.ProjectID
+
+	packetMap := map[string]any{
+		"project_id": req.ProjectID,
+		"peer":       req.PeerKey,
+		"model":      model,
+		"prompt":     fullPrompt.String(),
+	}
+	packetBytes, _ := json.Marshal(packetMap)
+
+	// 1. Outbox 2-axis Egress + active consent check (SQLite triggers!)
+	packetSHA, err := st.PreparePeerDispatch(ctx, store.PeerDispatchSpec{
+		EffectID:       effID,
+		ProjectID:      req.ProjectID,
+		SessionID:      sessID,
+		ConnectorID:    target.ConnectorID,
+		TargetPeerID:   target.PeerPrincipalID,
+		IdempotencyKey: effID,
+		PayloadJSON:    string(packetBytes),
+	})
+	if err != nil {
+		return ConsultResult{}, fmt.Errorf("egress/consent gate blocked peer_dispatch: %w", err)
+	}
+
+	// 2. 6-tier budget pre-reservation
+	dailyCap := req.DailyCapMicro
+	if dailyCap <= 0 {
+		dailyCap = 5_000_000
+	}
+	if err := st.Reserve6Tier(ctx, store.ReserveRequest{
+		ReservationID:   resID,
+		ProjectID:       req.ProjectID,
+		PrincipalID:     "human:owner",
+		EndpointID:      target.Endpoint.ID,
+		Model:           model,
+		ReserveMicroUSD: target.ReserveMicroUSD,
+		Caps: store.SixTierCaps{
+			OwnerDailyMicroUSD:   dailyCap,
+			ProjectDailyMicroUSD: dailyCap,
+			StepMaxMicroUSD:      1_000_000,
+		},
+	}); err != nil {
+		_ = st.CompleteEffect(ctx, effID, "", false)
+		return ConsultResult{}, err
+	}
+
+	// 3. Execute wire call
+	maxTok := req.MaxTokens
+	if maxTok <= 0 {
+		maxTok = 512
+	}
+	zero := 0.0
+	resp, callErr := client.Chat(ctx, target.Endpoint, capability.ChatRequest{
+		Model:           model,
+		Messages:        []capability.Message{{Role: "user", Content: fullPrompt.String()}},
+		MaxTokens:       maxTok,
+		Temperature:     &zero,
+		DisableThinking: true,
+	})
+	if callErr != nil {
+		_ = st.SettleReservation(ctx, resID, 0, 0, 0, 0, true)
+		_ = st.CompleteEffect(ctx, effID, "", false)
+		return ConsultResult{}, callErr
+	}
+
+	_ = st.SettleReservation(ctx, resID, resp.CostMicroUSD, resp.InputTokens, resp.OutputTokens, resp.LatencyMS, false)
+	_ = st.CompleteEffect(ctx, effID, resp.Model, true)
+
+	return ConsultResult{
+		PeerKey:      req.PeerKey,
+		Model:        resp.Model,
+		ModelFamily:  target.Endpoint.ModelFamily,
+		Trust:        "untrusted",
+		PacketSHA256: packetSHA,
+		Content:      strings.TrimSpace(resp.Content),
+		InputTokens:  resp.InputTokens,
+		OutputTokens: resp.OutputTokens,
+		CostMicroUSD: resp.CostMicroUSD,
+		LatencyMS:    resp.LatencyMS,
+	}, nil
+}
+
+type BlindReviewRequest struct {
+	ProjectID           string
+	ArtifactText        string
+	ReviewerPeers       []string // e.g. ["grok", "gpt"] alongside lead "local-qwen4" (qwen)
+	MinDistinctFamilies int
+	DailyCapMicro       int64
+}
+
+type ReviewerVote struct {
+	PeerKey      string `json:"peer"`
+	Model        string `json:"model"`
+	ModelFamily  string `json:"model_family"`
+	Verdict      string `json:"verdict"` // approve | request_changes | abstain
+	P0Count      int    `json:"p0_finding_count"`
+	P1Count      int    `json:"p1_finding_count"`
+	Summary      string `json:"summary"`
+	CostMicroUSD int64  `json:"cost_micro_usd"`
+	LatencyMS    int64  `json:"latency_ms"`
+}
+
+type BlindReviewResult struct {
+	ChainID          string         `json:"chain_id"`
+	RoundNo          int            `json:"round_no"`
+	TargetSHA256     string         `json:"target_sha256"`
+	LeadFamily       string         `json:"lead_model_family"`
+	DistinctFamilies []string       `json:"distinct_approving_families"`
+	QuorumMet        bool           `json:"quorum_met"`
+	Votes            []ReviewerVote `json:"votes"`
+}
+
+// RunCrossFamilyReview records an immutable `collab_rounds` row in SQLite, dispatches
+// blind parallel reviews across distinct model families, enforces `verdict_guard_ins`,
+// and evaluates cross-family quorum (LeanRein.ApprovalAcl.cross_family_quorum_sound).
+func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capability.Client, reg PeerRegistry, req BlindReviewRequest) (BlindReviewResult, error) {
+	if len(req.ReviewerPeers) < 2 {
+		return BlindReviewResult{}, fmt.Errorf("cross-family blind review requires at least 2 reviewers")
+	}
+	minFam := req.MinDistinctFamilies
+	if minFam < 2 {
+		minFam = 2
+	}
+	targetSum := sha256.Sum256([]byte(req.ArtifactText))
+	targetSHA := hex.EncodeToString(targetSum[:])
+	chainID := fmt.Sprintf("chain-%d", time.Now().UnixNano())
+	sessID := "sess-" + req.ProjectID
+	now := time.Now().Unix()
+
+	var reqPrincipals []string
+	for _, pk := range req.ReviewerPeers {
+		pt, ok := reg[pk]
+		if !ok {
+			return BlindReviewResult{}, fmt.Errorf("unknown reviewer peer %q", pk)
+		}
+		reqPrincipals = append(reqPrincipals, pt.PeerPrincipalID)
+	}
+	reqJSON, _ := json.Marshal(reqPrincipals)
+
+	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO collab_chains(
+			   chain_id, session_id, project_id, stage, lead_editor_principal_id, lead_model_family,
+			   editor_epoch, current_round_no, target_ref, hop_count, max_collab_hops,
+			   chain_budget_micro_usd, reserved_micro_usd, spent_micro_usd, stop_reason, created_at, updated_at
+			 ) VALUES (?, ?, ?, 'parallel_review', 'agent:local-qwen4', 'qwen', 1, 1, 'HEAD', 1, 3, 1000000, 0, 0, NULL, ?, ?)`,
+			chainID, sessID, req.ProjectID, now, now,
+		); err != nil {
+			return fmt.Errorf("create collab_chain: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO collab_rounds(
+			   chain_id, round_no, target_sha256, lead_principal_id, lead_model_family,
+			   required_reviewers_json, min_distinct_families, created_at
+			 ) VALUES (?, 1, ?, 'agent:local-qwen4', 'qwen', ?, ?, ?)`,
+			chainID, targetSHA, string(reqJSON), minFam, now,
+		); err != nil {
+			return fmt.Errorf("create immutable collab_round: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return BlindReviewResult{}, err
+	}
+
+	reviewPrompt := "You are an independent blind code/spec reviewer in LeanRein Cross-Family Review.\n" +
+		"Inspect the artifact below for P0 (security/data-loss) or P1 (correctness/deadlock) defects.\n" +
+		"Respond ONLY with compact JSON: {\"verdict\":\"approve\"|\"request_changes\",\"p0\":0,\"p1\":0,\"summary\":\"one concise sentence\"}\n\n" +
+		"--- ARTIFACT ---\n" + req.ArtifactText
+
+	votes := make([]ReviewerVote, len(req.ReviewerPeers))
+	var wg sync.WaitGroup
+	for i, pk := range req.ReviewerPeers {
+		wg.Add(1)
+		go func(idx int, peerKey string) {
+			defer wg.Done()
+			pt := reg[peerKey]
+			cr, err := ConsultPeer(ctx, st, client, reg, ConsultRequest{
+				ProjectID:     req.ProjectID,
+				PeerKey:       peerKey,
+				Prompt:        reviewPrompt,
+				MaxTokens:     800,
+				DailyCapMicro: req.DailyCapMicro,
+			})
+			if err != nil {
+				votes[idx] = ReviewerVote{
+					PeerKey:     peerKey,
+					ModelFamily: pt.Endpoint.ModelFamily,
+					Verdict:     "abstain",
+					Summary:     "dispatch failed: " + err.Error(),
+				}
+				return
+			}
+			v, p0, p1, sum := parseReviewJSON(cr.Content)
+			votes[idx] = ReviewerVote{
+				PeerKey:      peerKey,
+				Model:        cr.Model,
+				ModelFamily:  cr.ModelFamily,
+				Verdict:      v,
+				P0Count:      p0,
+				P1Count:      p1,
+				Summary:      sum,
+				CostMicroUSD: cr.CostMicroUSD,
+				LatencyMS:    cr.LatencyMS,
+			}
+		}(i, pk)
+	}
+	wg.Wait()
+
+	// Persist verdicts into SQLite `review_verdicts` (enforced by `verdict_guard_ins`!)
+	allResponded := true
+	reqChanges := 0
+	openP0P1 := 0
+	approves := 0
+	familySet := map[string]bool{"qwen": true} // lead_model_family
+
+	for i, v := range votes {
+		pt := reg[v.PeerKey]
+		vid := fmt.Sprintf("vrd-%s-%d", chainID, i)
+		_ = st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx,
+				`INSERT INTO review_verdicts(
+				   verdict_id, chain_id, round_no, reviewed_target_sha256, reviewer_principal_id,
+				   model_family, saw_other_verdicts, verdict, p0_finding_count, p1_finding_count,
+				   artifact_id_ref, created_at
+				 ) VALUES (?, ?, 1, ?, ?, ?, 0, ?, ?, ?, NULL, ?)`,
+				vid, chainID, targetSHA, pt.PeerPrincipalID,
+				v.ModelFamily, v.Verdict, v.P0Count, v.P1Count, time.Now().Unix(),
+			)
+			return err
+		})
+
+		if v.Verdict == "abstain" {
+			allResponded = false
+		}
+		if v.Verdict == "request_changes" {
+			reqChanges++
+		}
+		openP0P1 += v.P0Count + v.P1Count
+		if v.Verdict == "approve" && v.P0Count == 0 && v.P1Count == 0 {
+			approves++
+			familySet[v.ModelFamily] = true
+		}
+	}
+
+	var fams []string
+	for f := range familySet {
+		fams = append(fams, f)
+	}
+	quorum := allResponded && reqChanges == 0 && openP0P1 == 0 && approves >= 2 && len(fams) >= minFam
+
+	return BlindReviewResult{
+		ChainID:          chainID,
+		RoundNo:          1,
+		TargetSHA256:     targetSHA,
+		LeadFamily:       "qwen",
+		DistinctFamilies: fams,
+		QuorumMet:        quorum,
+		Votes:            votes,
+	}, nil
+}
+
+func parseReviewJSON(raw string) (verdict string, p0, p1 int, summary string) {
+	s := strings.TrimSpace(raw)
+	if start := strings.IndexByte(s, '{'); start >= 0 {
+		if end := strings.LastIndexByte(s, '}'); end > start {
+			s = s[start : end+1]
+		}
+	}
+	var obj struct {
+		Verdict string `json:"verdict"`
+		P0      int    `json:"p0"`
+		P1      int    `json:"p1"`
+		Summary string `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(s), &obj); err == nil {
+		v := strings.ToLower(strings.TrimSpace(obj.Verdict))
+		if v != "approve" && v != "request_changes" {
+			v = "request_changes"
+		}
+		if obj.P0 > 0 || obj.P1 > 0 {
+			v = "request_changes"
+		}
+		return v, obj.P0, obj.P1, obj.Summary
+	}
+	return "request_changes", 0, 1, truncateOneLine(raw)
+}
+
+func truncateOneLine(s string) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
+	if len(s) > 160 {
+		return s[:160] + "..."
+	}
+	return s
+}

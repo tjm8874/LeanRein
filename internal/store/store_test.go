@@ -1,0 +1,167 @@
+package store
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"testing"
+
+	"github.com/tjm8874/LeanRein/internal/principal"
+)
+
+func generateEd25519PEM(t *testing.T) (string, ed25519.PrivateKey) {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	return string(pemBytes), priv
+}
+
+func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatalf("Open(:memory:) failed: %v", err)
+	}
+	defer st.Close()
+
+	reg, tot, trg, err := st.SchemaCounts(ctx)
+	if err != nil || reg != 51 || tot != 61 || trg != 48 {
+		t.Fatalf("unexpected counts (%d, %d, %d), err=%v", reg, tot, trg, err)
+	}
+
+	if err := st.BootstrapProject(ctx, BootstrapParams{
+		ProjectID:            "proj1",
+		ProjectName:          "LeanRein Test",
+		RootPath:             "/tmp/leanrein-test-proj1",
+		OwnerID:              "human:owner",
+		InferenceEgress:      "cloud_allowed",
+		ChannelEgress:        "standard",
+		ProjectDailyMicroUSD: 100,
+	}); err != nil {
+		t.Fatalf("BootstrapProject failed: %v", err)
+	}
+
+	// 1. Verify Japanese trigram FTS5 works in pure-Go modernc.org/sqlite!
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO events(event_id, session_id, run_id, origin_event_id, turn_seq, kind, endpoint_id, parts_json, text_content, created_at)
+		 VALUES (1, 'sess-proj1', NULL, NULL, 1, 'user_msg', NULL, '[]', '純Goバイナリから日本語trigram全文検索と形式証明を検証する', 1000)`,
+	); err != nil {
+		t.Fatalf("insert event: %v", err)
+	}
+	var ftsHits int
+	if err := st.DB().QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM events_fts WHERE events_fts MATCH '形式証明'",
+	).Scan(&ftsHits); err != nil || ftsHits != 1 {
+		t.Fatalf("Japanese trigram FTS5 failed: hits=%d, err=%v", ftsHits, err)
+	}
+
+	// 2. Verify 6-Tier Budget blocks parallel unsettled overrun (60 + 60 > 100)!
+	caps := SixTierCaps{OwnerDailyMicroUSD: 100, ProjectDailyMicroUSD: 100, StepMaxMicroUSD: 80}
+	if err := st.Reserve6Tier(ctx, ReserveRequest{
+		ReservationID: "res-a", ProjectID: "proj1", PrincipalID: "human:owner",
+		EndpointID: "openrouter", Model: "grok", ReserveMicroUSD: 60, Caps: caps,
+	}); err != nil {
+		t.Fatalf("first 60 reservation should succeed: %v", err)
+	}
+	if err := st.Reserve6Tier(ctx, ReserveRequest{
+		ReservationID: "res-b", ProjectID: "proj1", PrincipalID: "human:owner",
+		EndpointID: "openrouter", Model: "gpt", ReserveMicroUSD: 60, Caps: caps,
+	}); !errors.Is(err, ErrBudgetExceeded) {
+		t.Fatalf("expected ErrBudgetExceeded on parallel unsettled 60+60>100, got %v", err)
+	}
+	// Settle res-a at actual=30 -> remaining is 70, so res-b (60) now succeeds!
+	if err := st.SettleReservation(ctx, "res-a", 30, 120, 80, 45, false); err != nil {
+		t.Fatalf("SettleReservation: %v", err)
+	}
+	if err := st.Reserve6Tier(ctx, ReserveRequest{
+		ReservationID: "res-b", ProjectID: "proj1", PrincipalID: "human:owner",
+		EndpointID: "openrouter", Model: "gpt", ReserveMicroUSD: 60, Caps: caps,
+	}); err != nil {
+		t.Fatalf("reservation after settlement should succeed: %v", err)
+	}
+
+	// 3. Verify 2-Axis Egress blocks external cloud peer_dispatch in loopback_only project!
+	if err := st.BootstrapProject(ctx, BootstrapParams{
+		ProjectID:       "proj-airgap",
+		RootPath:        "/tmp/leanrein-airgap",
+		OwnerID:         "human:owner",
+		InferenceEgress: "loopback_only",
+		ChannelEgress:   "none",
+	}); err != nil {
+		t.Fatalf("bootstrap airgap: %v", err)
+	}
+	if _, err := st.PreparePeerDispatch(ctx, PeerDispatchSpec{
+		EffectID: "eff-leak", ProjectID: "proj-airgap", SessionID: "sess-proj-airgap",
+		ConnectorID: "openrouter-grok", TargetPeerID: "agent:or-grok",
+		IdempotencyKey: "ik-leak", PayloadJSON: `{"q":"secret"}`,
+	}); err == nil {
+		t.Fatalf("expected SQLite 2-axis egress trigger to block cloud peer_dispatch in loopback_only project!")
+	}
+
+	// 4. Verify Ed25519 biometric paired devices, 1-time challenge approval, visual_diff guard & replay block!
+	phonePEM, phonePriv := generateEd25519PEM(t)
+	charmPEM, charmPriv := generateEd25519PEM(t)
+	if err := st.PairDevice(ctx, DeviceRegistration{
+		DeviceID: "dev-phone", PrincipalID: "human:owner", DeviceKind: "smartphone_pwa",
+		DeviceLabel: "FaceID Phone", PublicKeyPEM: phonePEM, BiometricCapable: true, VisualDiffCapable: true,
+	}); err != nil {
+		t.Fatalf("PairDevice phone: %v", err)
+	}
+	if err := st.PairDevice(ctx, DeviceRegistration{
+		DeviceID: "dev-charm", PrincipalID: "human:owner", DeviceKind: "biometric_wearable",
+		DeviceLabel: "Finger Charm", PublicKeyPEM: charmPEM, BiometricCapable: true, VisualDiffCapable: false,
+	}); err != nil {
+		t.Fatalf("PairDevice charm: %v", err)
+	}
+
+	// Trust-core override via screenless wearable must fail SQLite trigger!
+	if err := st.CreatePendingApproval(ctx, PendingApprovalReq{
+		ApprovalID: "ap-tc", ProjectID: "proj1", RequestedBy: "human:owner",
+		ActionScope: principal.ScopeTrustCoreOverride, ToolName: "edit",
+		SideEffectClass: principal.EffectDestructive, TargetResource: "ci/trust_core.paths",
+		CanonicalArgsHash: "hash-tc", CommandPreview: "diff trust_core", RiskScoreBps: 9500,
+	}); err != nil {
+		t.Fatalf("CreatePendingApproval: %v", err)
+	}
+	cpCharm, err := st.IssueChallenge(ctx, "ch-charm-tc", "ap-tc", "dev-charm", 120)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sigCharm := ed25519.Sign(charmPriv, cpCharm.SigningMessage())
+	if err := st.ApproveWithSignature(ctx, "ap-tc", "human:owner", "dev-charm", "ch-charm-tc", "hardware_biometric_visual_diff", sigCharm); err == nil {
+		t.Fatalf("expected trust_core_override on non-visual_diff wearable to be rejected!")
+	}
+
+	// Approving trust_core_override with FaceID phone (visual_diff_capable=1) succeeds!
+	cpPhone, err := st.IssueChallenge(ctx, "ch-phone-tc", "ap-tc", "dev-phone", 120)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sigPhone := ed25519.Sign(phonePriv, cpPhone.SigningMessage())
+	if err := st.ApproveWithSignature(ctx, "ap-tc", "human:owner", "dev-phone", "ch-phone-tc", "hardware_biometric_visual_diff", sigPhone); err != nil {
+		t.Fatalf("ApproveWithSignature phone failed: %v", err)
+	}
+
+	// Replay of consumed challenge ch-phone-tc on a second approval must fail!
+	if err := st.CreatePendingApproval(ctx, PendingApprovalReq{
+		ApprovalID: "ap-tc-2", ProjectID: "proj1", RequestedBy: "human:owner",
+		ActionScope: principal.ScopeTrustCoreOverride, ToolName: "edit",
+		SideEffectClass: principal.EffectDestructive, TargetResource: "ci/trust_core.paths",
+		CanonicalArgsHash: "hash-tc", CommandPreview: "diff trust_core", RiskScoreBps: 9500,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApproveWithSignature(ctx, "ap-tc-2", "human:owner", "dev-phone", "ch-phone-tc", "hardware_biometric_visual_diff", sigPhone); err == nil {
+		t.Fatalf("expected consumed 1-time challenge replay to fail!")
+	}
+}

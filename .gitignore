@@ -10,9 +10,7 @@
 *.out
 
 # Local runtime state & SQLite databases
-/.leanrein/*.db
-/.leanrein/*.db-shm
-/.leanrein/*.db-wal
+/.leanrein/
 *.sqlite
 *.sqlite3
 

@@ -1,0 +1,313 @@
+// Package store manages the serialized pure-Go SQLite 3 kernel ledger
+// enforcing all 51 regular tables, 2 trigram FTS5 tables, and 48 triggers.
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	leanrein "github.com/tjm8874/LeanRein"
+	_ "modernc.org/sqlite"
+)
+
+const CurrentSchemaVersion = 95 // v0.9.5
+
+type Store struct {
+	db     *sql.DB
+	writeM sync.Mutex
+}
+
+func Open(dbPath string) (*Store, error) {
+	if dbPath != ":memory:" && !filepath.IsAbs(dbPath) {
+		abs, err := filepath.Abs(dbPath)
+		if err == nil {
+			dbPath = abs
+		}
+	}
+	if dbPath != ":memory:" {
+		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
+			return nil, fmt.Errorf("create db dir: %w", err)
+		}
+	}
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
+	// Single-connection writer guarantees PRAGMA foreign_keys=ON persists and prevents SQLITE_BUSY.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	s := &Store{db: db}
+	if err := s.initKernel(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
+
+func (s *Store) DB() *sql.DB {
+	return s.db
+}
+
+func (s *Store) initKernel(ctx context.Context) error {
+	s.writeM.Lock()
+	defer s.writeM.Unlock()
+
+	for _, pragma := range []string{
+		"PRAGMA foreign_keys = ON;",
+		"PRAGMA busy_timeout = 5000;",
+	} {
+		if _, err := s.db.ExecContext(ctx, pragma); err != nil {
+			return fmt.Errorf("exec %s: %w", pragma, err)
+		}
+	}
+	var fkEnabled int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA foreign_keys;").Scan(&fkEnabled); err != nil || fkEnabled != 1 {
+		return fmt.Errorf("PRAGMA foreign_keys assertion failed: got %d, err=%v", fkEnabled, err)
+	}
+
+	var hasMigrations int
+	err := s.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'",
+	).Scan(&hasMigrations)
+	if err != nil {
+		return fmt.Errorf("probe schema_migrations: %w", err)
+	}
+	if hasMigrations == 0 {
+		if _, err := s.db.ExecContext(ctx, leanrein.SchemaSQL); err != nil {
+			return fmt.Errorf("apply embedded db/schema.sql: %w", err)
+		}
+		if _, err := s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON;"); err != nil {
+			return err
+		}
+		if _, err := s.db.ExecContext(ctx,
+			"INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+			CurrentSchemaVersion, time.Now().Unix(),
+		); err != nil {
+			return fmt.Errorf("record migration: %w", err)
+		}
+	}
+
+	reg, tot, trg, err := s.schemaCountsUnlocked(ctx)
+	if err != nil {
+		return err
+	}
+	if reg != 51 || tot != 61 || trg != 48 {
+		return fmt.Errorf("kernel schema drift: got (reg=%d, tot=%d, trg=%d), expected (51, 61, 48)", reg, tot, trg)
+	}
+	return nil
+}
+
+func (s *Store) SchemaCounts(ctx context.Context) (regularTables, totalTables, triggers int, err error) {
+	s.writeM.Lock()
+	defer s.writeM.Unlock()
+	return s.schemaCountsUnlocked(ctx)
+}
+
+func (s *Store) schemaCountsUnlocked(ctx context.Context) (int, int, int, error) {
+	var reg, tot, trg int
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'",
+	).Scan(&reg); err != nil {
+		return 0, 0, 0, err
+	}
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+	).Scan(&tot); err != nil {
+		return 0, 0, 0, err
+	}
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type='trigger'",
+	).Scan(&trg); err != nil {
+		return 0, 0, 0, err
+	}
+	return reg, tot, trg, nil
+}
+
+func (s *Store) WithWriteTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	s.writeM.Lock()
+	defer s.writeM.Unlock()
+
+	if _, err := s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON;"); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+type BootstrapParams struct {
+	ProjectID            string
+	ProjectName          string
+	RootPath             string
+	OwnerID              string
+	OwnerDisplayName     string
+	InferenceEgress      string
+	ChannelEgress        string
+	ProjectDailyMicroUSD int64
+}
+
+func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
+	if p.ProjectID == "" {
+		p.ProjectID = "default"
+	}
+	if p.ProjectName == "" {
+		p.ProjectName = "LeanRein Default Project"
+	}
+	if p.OwnerID == "" {
+		p.OwnerID = "human:owner"
+	}
+	if p.OwnerDisplayName == "" {
+		p.OwnerDisplayName = "Project Owner"
+	}
+	if p.InferenceEgress == "" {
+		p.InferenceEgress = "cloud_allowed"
+	}
+	if p.ChannelEgress == "" {
+		p.ChannelEgress = "standard"
+	}
+	if p.ProjectDailyMicroUSD <= 0 {
+		p.ProjectDailyMicroUSD = 5_000_000
+	}
+	cfgHash := sha256.Sum256(leanrein.DefaultConfigJSON)
+	cfgHex := hex.EncodeToString(cfgHash[:])
+	now := time.Now().Unix()
+
+	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		for _, pr := range []struct{ id, kind, name, conn, zone string }{
+			{p.OwnerID, "human", p.OwnerDisplayName, "", "loopback"},
+			{"system:core", "system", "LeanRein Core", "", "loopback"},
+		} {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR IGNORE INTO principals(principal_id, principal_kind, display_name, connector_id, trust_zone, created_at)
+				 VALUES (?, ?, ?, NULL, ?, ?)`,
+				pr.id, pr.kind, pr.name, pr.zone, now,
+			); err != nil {
+				return fmt.Errorf("insert principal %s: %w", pr.id, err)
+			}
+		}
+
+		// Default local Dual-Resident + OpenRouter multi-family peer connectors
+		peers := []struct {
+			connID, peerID, display, vendor, transport, auth, credRef, family, zone string
+			dailyCap                                                                int64
+		}{
+			{"local-decision", "agent:local-jev", "Local Jev Qwen3.5-4B", "llama.cpp", "local", "none_loopback", "http://127.0.0.1:8081/v1", "qwen", "loopback", 0},
+			{"local-qwen4", "agent:local-qwen4", "Local Qwen4-35B-A3B", "omlx", "local", "none_loopback", "http://127.0.0.1:8082/v1", "qwen", "loopback", 0},
+			{"openrouter-grok", "agent:or-grok", "OpenRouter Grok", "openrouter", "vendor_api", "api_key", "keychain:leanrein/openrouter_api_key", "grok", "external_cloud", 2_000_000},
+			{"openrouter-gpt", "agent:or-gpt", "OpenRouter GPT", "openrouter", "vendor_api", "api_key", "keychain:leanrein/openrouter_api_key", "gpt", "external_cloud", 2_000_000},
+			{"openrouter-claude", "agent:or-claude", "OpenRouter Claude", "openrouter", "vendor_api", "api_key", "keychain:leanrein/openrouter_api_key", "claude", "external_cloud", 2_000_000},
+			{"openrouter-gemini", "agent:or-gemini", "OpenRouter Gemini", "openrouter", "vendor_api", "api_key", "keychain:leanrein/openrouter_api_key", "gemini", "external_cloud", 2_000_000},
+		}
+		for _, c := range peers {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR IGNORE INTO peer_connectors(
+				   connector_id, vendor, transport, auth_kind, credential_ref, owner_principal_id,
+				   agent_card_url, agent_card_jws_kid, model_family, trust_zone, tos_review_ref,
+				   rpm_limit, daily_micro_usd_cap, enabled, created_at
+				 ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, 'leanrein-v0.9.5', 60, ?, 1, ?)`,
+				c.connID, c.vendor, c.transport, c.auth, c.credRef, c.family, c.zone, c.dailyCap, now,
+			); err != nil {
+				return fmt.Errorf("insert connector %s: %w", c.connID, err)
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR IGNORE INTO principals(principal_id, principal_kind, display_name, connector_id, trust_zone, created_at)
+				 VALUES (?, 'ai_peer', ?, ?, ?, ?)`,
+				c.peerID, c.display, c.connID, c.zone, now,
+			); err != nil {
+				return fmt.Errorf("insert ai_peer %s: %w", c.peerID, err)
+			}
+		}
+
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO projects(
+			   id, name, root_path, inference_egress, channel_connector_egress,
+			   project_daily_budget_micro_usd, max_open_agent_prs, max_agent_prs_per_day, config_sha256, created_at
+			 ) VALUES (?, ?, ?, ?, ?, ?, 3, 5, ?, ?)`,
+			p.ProjectID, p.ProjectName, p.RootPath, p.InferenceEgress, p.ChannelEgress, p.ProjectDailyMicroUSD, cfgHex, now,
+		); err != nil {
+			return fmt.Errorf("insert project: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO project_members(project_id, principal_id, role, joined_at, revoked_at)
+			 VALUES (?, ?, 'owner', ?, NULL)`,
+			p.ProjectID, p.OwnerID, now,
+		); err != nil {
+			return err
+		}
+		for _, c := range peers {
+			role := "reviewer"
+			if c.peerID == "agent:local-qwen4" {
+				role = "member"
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR IGNORE INTO project_members(project_id, principal_id, role, joined_at, revoked_at)
+				 VALUES (?, ?, ?, ?, NULL)`,
+				p.ProjectID, c.peerID, role, now,
+			); err != nil {
+				return err
+			}
+		}
+
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO agent_profiles(id, version, display_name, system_prompt, memory_scope, voice_avatar_json, allowed_tools_json, created_at)
+			 VALUES ('default', 1, 'LeanRein Default', 'Follow Deterministic First, Prose Last.', 'profile_project', '{}', '[]', ?)`,
+			now,
+		); err != nil {
+			return err
+		}
+
+		sessID := "sess-" + p.ProjectID
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, parent_session_id, forked_at_event_id, title, created_at, updated_at)
+			 VALUES (?, ?, 'shared_channel', ?, 'default', 1, NULL, NULL, 'Main Workspace', ?, ?)`,
+			sessID, p.ProjectID, p.OwnerID, now, now,
+		); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
+			 VALUES (?, ?, ?, 'observer', 'none', 1, ?)`,
+			sessID, p.ProjectID, p.OwnerID, now,
+		); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
+			 VALUES (?, ?, 'agent:local-qwen4', 'lead_editor', 'workspace_worktree', 1, ?)`,
+			sessID, p.ProjectID, now,
+		); err != nil {
+			return err
+		}
+		if p.InferenceEgress == "cloud_allowed" && p.ChannelEgress != "none" {
+			for _, rev := range []string{"agent:or-grok", "agent:or-gpt", "agent:or-claude", "agent:or-gemini"} {
+				if _, err := tx.ExecContext(ctx,
+					`INSERT OR IGNORE INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
+					 VALUES (?, ?, ?, 'reviewer', 'none', 1, ?)`,
+					sessID, p.ProjectID, rev, now,
+				); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}

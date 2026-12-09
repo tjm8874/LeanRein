@@ -10,7 +10,7 @@ We acknowledge the following public standards, papers, and permissively licensed
 
 - **Model Context Protocol (MCP)** (`2026-07-28` / `2025-11-25` Streamable HTTP & stdio specifications)
   - URL: https://modelcontextprotocol.io
-  - Reference Go SDK (planned Phase 1 dependency): `github.com/modelcontextprotocol/go-sdk` (MIT License)
+  - Active Phase 1 Go SDK dependency: `github.com/modelcontextprotocol/go-sdk` `v1.9.1` (MIT License)
 - **W3C Web Authentication (WebAuthn) Level 3** (User Verification & 1-time cryptographic challenge assertions)
   - URL: https://www.w3.org/TR/webauthn-3/
 - **Open Responses / Agent2Agent (A2A) / Agent Client Protocol (ACP)** public wire specifications

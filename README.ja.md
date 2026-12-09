@@ -72,33 +72,50 @@ AI が自分で考えてツールを呼ぶ「会話ループ」自体は急速�
 
 ## 5. リポジトリ構成と最新バージョン状況（現在：`v0.9.5`）
 
-### 現在のステータス：`v0.9.5`（Phase 0：仕様凍結 ＆ Lean 4・SQLite カーネル初期検証完了）
+### 現在のステータス：`v0.9.5`（Phase 0 ＋ Phase 1 純 Go コア・公式 MCP ブローカー実装＆実機検証完了）
 
 | フェーズ | 内容 | 状態 |
 | :--- | :--- | :---: |
 | **Phase 0** | アーキテクチャ設計凍結、**Lean 4 全 23 定理の機械証明（`0 sorry`）**、設定 JSON 自動生成（22 項目）、**SQLite 完全スキーマ（51 表＋FTS 2 表・全 48 トリガ）と逆境テスト 45 項目**、日英 4 設計書同期 | **完了 (`v0.9.5`)** |
-| **Phase 1–2** | 純 Go コア実装：標準 `net/http` 3 プロトコル、WebAuthn 1 回限りチャレンジ生体承認、`leanrein mcp-serve`（IDE 連携）、作業ツリー巻き戻し `/rewind` | 次フェーズ |
-| **Phase 3 (`v1.0`)** | 各 OS サンドボックス封じ込め、通信／Git 保護プロキシ、異種 AI 盲検査読、5 OS バイナリ公開検収＆異常時自動停止（Auto-Yank） | 計画済 |
+| **Phase 1** | **純 Go コア実装（`4,103` 行・外部 LLM SDK `0` 個・全 5 OS 単一バイナリ約 `13 MiB`・起動約 `7 ms`）**：標準 `net/http` 3 プロトコル、`Jev` logprob 自動ルーター、異種 AI 盲検査読、1 回限り暗号チャレンジ承認、作業ツリー巻き戻し `/rewind`、公式 Go SDK 準拠 MCP サーバー（`leanrein mcp-serve` Stdio ＆ `/api/v1/mcp` Streamable HTTP） | **完了 (`v0.9.5`)** |
+| **Phase 2–3 (`v1.0`)** | 各 OS カーネルサンドボックス（`Seatbelt` / `Job Object` / `Landlock`）、内蔵 Gate-0 Git 保護プロキシ、軽量 Web/モバイル PWA（`<= 3,000` 行）、5 OS 署名公開検収＆異常時自動停止（Auto-Yank） | 次フェーズ |
 | **Phase 4–5** | 超低遅延 WebRTC 音声対話チューニング（Phase 4）、Cloudflare エッジ常駐ゲートウェイ（Phase 5） | 拡張枠 |
 
-### ディレクトリ構成（Phase 0 時点の実ファイル）
+### ディレクトリ構成（Phase 0–1 検証済みファイル）
 ```text
 .
 ├── README.md / README.ja.md          # トップページ（英語 / 日本語・本ファイル）
 ├── ARCHITECTURE.{md,html}            # 詳細アーキテクチャ設計書 v0.9.5（日本語 MD / 単体 HTML）
 ├── ARCHITECTURE.en.{md,html}         # 詳細アーキテクチャ設計書 v0.9.5（英語 MD / 単体 HTML）
+├── cmd/leanrein/ & assets.go         # 純 Go 単一バイナリ CLI・HTTP API サーバー・埋め込み SQL/JSON SSOT
+├── internal/                         # config, principal, store, capability (3 HTTP 通信), router (Jev), run, mcp, api
 ├── spec/                             # Lean 4.36.0 形式証明（7 モジュール・23 定理）＆ 設定 JSON 生成器
 ├── db/schema.sql                     # SQLite 3 完全スキーマ（通常 51 表 + 日本語対応 FTS 2 表 + 48 トリガ）
 ├── config/default.leanrein.json      # Lean 仕様から自動生成された 22 項目の説明付き既定設定ファイル
-├── ci/                               # 改ざん保護パス一覧 (trust_core.paths)・ゲート定義・公理チェッカ
-├── tests/sqlite_adversarial_test.py  # SQLite 全 48 トリガの不正操作ブロック＆リリース系譜テスト
+├── ci/ & tests/                      # 改ざん保護パス一覧 (trust_core.paths)・公理監査・DB 逆境テスト 45 項目
 ├── examples/co-located-apple-silicon/# LeanRein と同一機体（128GB Mac 等）でローカル LLM を同居させるサンプル
-└── scripts/                          # check_all_gates.sh・secret_store.sh (Keychain)・local_llms.sh ラッパー
+└── scripts/                          # check_all_gates.sh・check_go_gates.sh・secret_store.sh・local_llms.sh
 ```
 
-### 手元での 1 コマンド検証（Phase 0 ゲート実行）
+### Antigravity / Claude Code への MCP サーバー接続設定例（`mcp_config.json`）
+```json
+{
+  "mcpServers": {
+    "leanrein": {
+      "command": "/path/to/leanrein",
+      "args": ["mcp-serve", "--project", "default"],
+      "env": {
+        "LEANREIN_DB_PATH": "/path/to/leanrein/hub.db",
+        "NO_PROXY": "127.0.0.1,localhost"
+      }
+    }
+  }
+}
+```
+
+### 手元での全自動ゲート検証（形式証明・SQLite トリガ・5 OS バイナリビルド＆単体テスト）
 ```bash
-bash scripts/check_all_gates.sh
+bash scripts/check_all_gates.sh && bash scripts/check_go_gates.sh
 ```
 
 ---

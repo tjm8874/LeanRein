@@ -1,0 +1,128 @@
+// Package run implements the Lean-verified step transition loop (3-tier stall
+// detector), DeterminismEnv replay hooks, git worktree step_snapshots rewind,
+// and Cross-Family Blind Review orchestration.
+package run
+
+import "time"
+
+type StopReason string
+
+const (
+	StopRunning          StopReason = "running"
+	StopCompleted        StopReason = "completed"
+	StopMaxTurns         StopReason = "max_turns"
+	StopMaxToolCalls     StopReason = "max_tool_calls"
+	StopBudgetExhausted  StopReason = "budget_exhausted"
+	StopMaxCollabHops    StopReason = "max_collab_hops_reached"
+	StopLoopDetected     StopReason = "loop_detected"
+	StopWaitingApproval  StopReason = "waiting_approval"
+	StopPausedTakeover   StopReason = "paused_takeover"
+)
+
+type LoopConfig struct {
+	MaxTurns          int
+	MaxToolCalls      int
+	ConsecutiveLimit  int // default 3
+	WindowRepeatLimit int // default 5 (within 10-call window)
+	StallWindowSteps  int // default 8
+}
+
+func DefaultLoopConfig() LoopConfig {
+	return LoopConfig{
+		MaxTurns:          24,
+		MaxToolCalls:      64,
+		ConsecutiveLimit:  3,
+		WindowRepeatLimit: 5,
+		StallWindowSteps:  8,
+	}
+}
+
+type LoopState struct {
+	TurnsUsed            int
+	ToolCallsUsed        int
+	ConsecutiveSameCall  int
+	WindowSameCall       int
+	StepsWithoutProgress int
+	TreeCycleDetected    bool
+	WarnedOnce           bool
+	HumanTakeover        bool
+	Stop                 StopReason
+}
+
+type StepObs struct {
+	ModelCompleted bool
+	NewToolCalls   int
+	SameAsPrevCall bool
+	WindowMatches  int
+	MadeProgress   bool
+	TreeCycled     bool
+	NeedsApproval  bool
+	BudgetOK       bool
+}
+
+// StepTransition is the 1-to-1 Go realization of LeanRein.AgentLoop.stepTransition.
+func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
+	if st.Stop != "" && st.Stop != StopRunning {
+		return st
+	}
+	st.Stop = StopRunning
+	if st.HumanTakeover {
+		st.Stop = StopPausedTakeover
+		return st
+	}
+	if !obs.BudgetOK {
+		st.Stop = StopBudgetExhausted
+		return st
+	}
+	if st.TurnsUsed >= cfg.MaxTurns {
+		st.Stop = StopMaxTurns
+		return st
+	}
+	if st.ToolCallsUsed+obs.NewToolCalls > cfg.MaxToolCalls {
+		st.Stop = StopMaxToolCalls
+		return st
+	}
+	if obs.ModelCompleted {
+		st.TurnsUsed++
+		st.Stop = StopCompleted
+		return st
+	}
+	if obs.NeedsApproval {
+		st.TurnsUsed++
+		st.Stop = StopWaitingApproval
+		return st
+	}
+
+	nextConsec := 1
+	if obs.SameAsPrevCall {
+		nextConsec = st.ConsecutiveSameCall + 1
+	}
+	nextStall := st.StepsWithoutProgress + 1
+	if obs.MadeProgress {
+		nextStall = 0
+	}
+	triggered := nextConsec >= cfg.ConsecutiveLimit ||
+		obs.WindowMatches >= cfg.WindowRepeatLimit ||
+		nextStall >= cfg.StallWindowSteps ||
+		obs.TreeCycled
+
+	st.TurnsUsed++
+	st.ToolCallsUsed += obs.NewToolCalls
+	st.ConsecutiveSameCall = nextConsec
+	st.WindowSameCall = obs.WindowMatches
+	st.StepsWithoutProgress = nextStall
+	st.TreeCycleDetected = obs.TreeCycled
+
+	if triggered && st.WarnedOnce {
+		st.Stop = StopLoopDetected
+		return st
+	}
+	st.WarnedOnce = st.WarnedOnce || triggered
+	return st
+}
+
+// DeterminismEnv injects Clock and ID generation for reproducible spec-oracle replay (§8.1).
+type DeterminismEnv struct {
+	Now   func() time.Time
+	NewID func(prefix string) string
+}
