@@ -71,17 +71,18 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 	return evID, err
 }
 
+// (#86) Encode session IDs via SQLite hex() in visited path so commas/delimiters in IDs never false-positive as cycles.
 const sessionAncestryCTE = `WITH RECURSIVE anc(id, project_id, max_ev, path) AS (
-	SELECT id, project_id, 9223372036854775807, ',' || id || ',' FROM sessions WHERE id = ?
+	SELECT id, project_id, 9223372036854775807, ',' || hex(CAST(id AS BLOB)) || ',' FROM sessions WHERE id = ?
 	UNION ALL
 	SELECT p.id, p.project_id,
 	       CASE WHEN anc.max_ev < s.forked_at_event_id THEN anc.max_ev ELSE s.forked_at_event_id END,
-	       anc.path || p.id || ','
+	       anc.path || hex(CAST(p.id AS BLOB)) || ','
 	  FROM anc
 	  JOIN sessions s ON s.id = anc.id
 	  JOIN sessions p ON p.id = s.parent_session_id AND p.project_id = anc.project_id
 	 WHERE s.parent_session_id IS NOT NULL AND s.forked_at_event_id IS NOT NULL
-	   AND INSTR(anc.path, ',' || p.id || ',') = 0
+	   AND INSTR(anc.path, ',' || hex(CAST(p.id AS BLOB)) || ',') = 0
 )`
 
 // MaxVisibleSessionTaint returns the maximum taint_class across all visible events in a session

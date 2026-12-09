@@ -220,16 +220,20 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		recordedTargetRef = "refs/heads/" + shortBr
 
 	case "scm_pr":
-		shortBr, err := validateAgentLeanreinBranch(req.BranchRef)
-		if err != nil {
+		if _, err := validateAgentLeanreinBranch(req.BranchRef); err != nil {
 			return "", err
 		}
 		if recordedTargetRef == "" {
-			recordedTargetRef = "refs/heads/" + shortBr
+			recordedTargetRef = "refs/heads/main"
 		} else if strings.ContainsAny(recordedTargetRef, "\x00\r\n") {
 			return "", fmt.Errorf("%w: malformed scm_pr target_ref", ErrProtectedBranch)
+		} else {
+			tr := strings.TrimPrefix(recordedTargetRef, "refs/heads/")
+			if tr != "main" && tr != "master" && !strings.HasPrefix(tr, "release/") {
+				return "", fmt.Errorf("%w: scm_pr target_ref %q must be protected", ErrTrustCoreProtected, req.TargetRef)
+			}
+			recordedTargetRef = "refs/heads/" + tr
 		}
-
 	case "scm_issue":
 		if recordedTargetRef == "" {
 			recordedTargetRef = "issue"
@@ -276,16 +280,12 @@ func ValidateAndRecordSCM(ctx context.Context, st *store.Store, req SCMActionReq
 		} else if hRef == "" {
 			hRef = "HEAD"
 		}
-		// (#56, #80) Derive merge-base strictly from protected refs/heads/<target> (reject untrusted/head-alias target_ref).
+		// (#56, #80, #88) Derive merge-base strictly from normalized protected target ref.
 		bRef := strings.TrimSpace(req.BaseRef)
 		if req.TargetKind == "scm_push" || req.TargetKind == "scm_pr" {
 			targetBr := "refs/heads/main"
-			if req.TargetKind == "scm_pr" && strings.TrimSpace(req.TargetRef) != "" {
-				tr := strings.TrimPrefix(strings.TrimSpace(req.TargetRef), "refs/heads/")
-				if tr != "main" && tr != "master" && !strings.HasPrefix(tr, "release/") {
-					return "", fmt.Errorf("%w: scm_pr target_ref %q must be a protected branch (main|master|release/*)", ErrTrustCoreProtected, req.TargetRef)
-				}
-				targetBr = "refs/heads/" + tr
+			if req.TargetKind == "scm_pr" {
+				targetBr = recordedTargetRef
 			}
 			mbOut, mbErr := tools.SafeGitCommand(ctx, req.RepoDir, nil, "merge-base", targetBr, hRef).Output()
 			if mbErr != nil {

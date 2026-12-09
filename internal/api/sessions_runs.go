@@ -378,10 +378,7 @@ func (s *Server) handleRunReturnControl(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) setTakeover(w http.ResponseWriter, r *http.Request, val int) {
 	runID := r.PathValue("run_id")
-	_ = s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-		_, e := tx.ExecContext(r.Context(), "UPDATE runs SET human_takeover = ? WHERE run_id = ?", val, runID)
-		return e
-	})
+	_ = s.setTakeoverTx(r.Context(), runID, val)
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "human_takeover": val == 1})
 }
 

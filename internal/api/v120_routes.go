@@ -214,6 +214,31 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 
 var errRunTerminal = errors.New("run is already in a terminal state")
 
+// setTakeoverTx updates human_takeover and atomically clears paused_takeover on return-control (#85).
+func (s *Server) setTakeoverTx(ctx context.Context, runID string, val int) error {
+	return s.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		if val == 0 {
+			var rawState string
+			if err := tx.QueryRowContext(ctx, "SELECT COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID).Scan(&rawState); err == nil && rawState != "" && rawState != "{}" {
+				var st run.LoopState
+				if json.Unmarshal([]byte(rawState), &st) == nil && st.Stop == run.StopPausedTakeover {
+					st.Stop = run.StopRunning
+					st.HumanTakeover = false
+					if upd, mErr := json.Marshal(st); mErr == nil {
+						_, e := tx.ExecContext(ctx,
+							"UPDATE runs SET human_takeover = 0, loop_state_json = ?, stop_reason = 'running' WHERE run_id = ?",
+							string(upd), runID,
+						)
+						return e
+					}
+				}
+			}
+		}
+		_, e := tx.ExecContext(ctx, "UPDATE runs SET human_takeover = ? WHERE run_id = ?", val, runID)
+		return e
+	})
+}
+
 // stepRunPersistent atomically verifies active run status, advances LoopState in SQLite `runs.loop_state_json`,
 // and records a `run_spans` row inside a single WithWriteTx (#28, #33, #70).
 func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.LoopConfig, obs run.StepObs) (run.LoopState, error) {

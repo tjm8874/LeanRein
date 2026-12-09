@@ -326,4 +326,22 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 			t.Fatal("#81 failed: hardlink to .env must be rejected")
 		}
 	}
+
+	// #85: takeover -> step (paused_takeover) -> return-control -> step advances TurnsUsed=1
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{"run_id": "r-tk85", "prompt": "hi"}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-tk85/takeover", nil, nil)
+	_, sPause, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/r-tk85/step", map[string]any{"obs": map[string]any{"BudgetOK": true, "MadeProgress": true}}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-tk85/return-control", nil, nil)
+	_, sResume, _ := rig.callJSON(http.MethodPost, "/api/v1/runs/r-tk85/step", map[string]any{"obs": map[string]any{"BudgetOK": true, "MadeProgress": true}}, nil)
+	if sPause["state"].(map[string]any)["Stop"] != "paused_takeover" || sResume["state"].(map[string]any)["TurnsUsed"].(float64) != 1 {
+		t.Fatalf("#85 failed: pause=%+v resume=%+v", sPause, sResume)
+	}
+
+	// #86: child session ID containing comma + parent ID must NOT false-positive as cycle
+	_, ev86, _ := rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/events", map[string]any{"kind": "user_msg", "text": "comma-test", "trust": "owner"}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/fork", map[string]any{"child_session_id": "x,sess-default,y", "forked_at_event_id": int64(ev86["event_id"].(float64))}, nil)
+	_, cEvs86, _ := rig.callJSON(http.MethodGet, "/api/v1/sessions/x,sess-default,y/events", nil, nil)
+	if len(cEvs86["events"].([]any)) == 0 {
+		t.Fatalf("#86 failed: comma-containing session ID lost parent events: %+v", cEvs86)
+	}
 }

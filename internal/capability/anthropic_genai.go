@@ -12,6 +12,18 @@ import (
 	"time"
 )
 
+// validateToolArgsRaw validates a JSON object string and returns json.RawMessage without float64 rounding (#87).
+func validateToolArgsRaw(raw string) (json.RawMessage, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return json.RawMessage("{}"), nil
+	}
+	if !strings.HasPrefix(trimmed, "{") || !json.Valid([]byte(trimmed)) {
+		return nil, fmt.Errorf("%w: tool call arguments must be a valid JSON object", ErrPreSend)
+	}
+	return json.RawMessage(trimmed), nil
+}
+
 func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, req ChatRequest) (ChatResponse, error) {
 	var sysParts []string
 	var msgs []any
@@ -29,9 +41,11 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 				blocks = append(blocks, map[string]any{"type": "text", "text": m.Content})
 			}
 			for _, tc := range m.ToolCalls {
-				var inp any = map[string]any{}
-				_ = json.Unmarshal([]byte(tc.CanonicalArgsJSON), &inp)
-				blocks = append(blocks, map[string]any{"type": "tool_use", "id": tc.ID, "name": tc.Name, "input": inp})
+				rawArgs, rErr := validateToolArgsRaw(tc.CanonicalArgsJSON)
+				if rErr != nil {
+					return ChatResponse{}, rErr
+				}
+				blocks = append(blocks, map[string]any{"type": "tool_use", "id": tc.ID, "name": tc.Name, "input": rawArgs})
 			}
 			msgs = append(msgs, map[string]any{"role": "assistant", "content": blocks})
 		} else {
@@ -165,9 +179,11 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 				parts = append(parts, part{Text: m.Content})
 			}
 			for _, tc := range m.ToolCalls {
-				var args any = map[string]any{}
-				_ = json.Unmarshal([]byte(tc.CanonicalArgsJSON), &args)
-				parts = append(parts, part{FunctionCall: map[string]any{"name": tc.Name, "args": args}})
+				rawArgs, rErr := validateToolArgsRaw(tc.CanonicalArgsJSON)
+				if rErr != nil {
+					return ChatResponse{}, rErr
+				}
+				parts = append(parts, part{FunctionCall: map[string]any{"name": tc.Name, "args": rawArgs}})
 			}
 			if len(parts) == 0 {
 				parts = []part{{Text: ""}}
