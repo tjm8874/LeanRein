@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/tjm8874/LeanRein/internal/config"
 	"github.com/tjm8874/LeanRein/internal/store"
 )
 
@@ -29,6 +30,18 @@ func (s *Server) handleUpdateProjectEgress(w http.ResponseWriter, r *http.Reques
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
+	}
+	if body.InferenceEgress != "" {
+		if _, err := config.ParseInferenceEgress(body.InferenceEgress); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	if body.ChannelEgress != "" {
+		if _, err := config.ParseChannelEgress(body.ChannelEgress); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 	}
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(r.Context(),

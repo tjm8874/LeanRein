@@ -18,6 +18,15 @@ const (
 	InferenceCloudAllowed   InferenceEgress = "cloud_allowed"
 )
 
+func ParseInferenceEgress(raw string) (InferenceEgress, error) {
+	switch InferenceEgress(raw) {
+	case InferenceLoopbackOnly, InferenceTrustedLANOnly, InferenceCloudAllowed:
+		return InferenceEgress(raw), nil
+	default:
+		return "", fmt.Errorf("invalid inference_egress %q (expected loopback_only|trusted_lan_only|cloud_allowed)", raw)
+	}
+}
+
 func (e InferenceEgress) Rank() int {
 	switch e {
 	case InferenceLoopbackOnly:
@@ -38,6 +47,26 @@ const (
 	ChannelAllowlisted ChannelEgress = "allowlisted"
 	ChannelStandard    ChannelEgress = "standard"
 )
+
+func ParseChannelEgress(raw string) (ChannelEgress, error) {
+	switch ChannelEgress(raw) {
+	case ChannelNone, ChannelAllowlisted, ChannelStandard:
+		return ChannelEgress(raw), nil
+	default:
+		return "", fmt.Errorf("invalid channel_connector_egress %q (expected none|allowlisted|standard)", raw)
+	}
+}
+
+// CanDispatchExternalCloud mirrors `LeanRein.CapabilityRouter.canDispatchPeer` for externalCloud (#23).
+func CanDispatchExternalCloud(inf InferenceEgress, ch ChannelEgress, connectorEnabled, allConsented bool) bool {
+	if _, err := ParseInferenceEgress(string(inf)); err != nil {
+		return false
+	}
+	if _, err := ParseChannelEgress(string(ch)); err != nil {
+		return false
+	}
+	return connectorEnabled && allConsented && inf == InferenceCloudAllowed && ch != ChannelNone
+}
 
 func (e ChannelEgress) Rank() int {
 	switch e {

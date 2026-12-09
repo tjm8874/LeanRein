@@ -39,6 +39,27 @@ func (s *Server) handleEvaluateRisk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	if body.ActionScope == "" {
+		body.ActionScope = principal.ScopeToolCall
+	}
+	if body.SideEffectClass == "" {
+		body.SideEffectClass = principal.EffectRead
+	}
+	if body.TaintClass == "" {
+		body.TaintClass = principal.TaintNone
+	}
+	if _, err := principal.ParseActionScope(string(body.ActionScope)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if _, err := principal.ParseSideEffectClass(string(body.SideEffectClass)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if _, err := principal.ParseTaintClass(string(body.TaintClass)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	bps := principal.ComputeRiskBps(body.ActionScope, body.SideEffectClass, body.TaintClass, body.IsolatedWorktree, body.SensitiveTarget)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"risk_score_bps":     bps,
@@ -115,6 +136,14 @@ func (s *Server) handleCreateApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.SideEffectClass == "" {
 		body.SideEffectClass = principal.EffectWriteExternal
+	}
+	if _, err := principal.ParseActionScope(string(body.ActionScope)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if _, err := principal.ParseSideEffectClass(string(body.SideEffectClass)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
 	}
 	if body.CanonicalArgsHash == "" {
 		body.CanonicalArgsHash = "sha256:empty"
@@ -290,15 +319,7 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 }
 
 func CanAutoApproveViaPlaybook(enabled bool, taint principal.TaintClass, scope principal.ActionScope) bool {
-	if !enabled || taint == principal.TaintExternal {
-		return false
-	}
-	switch scope {
-	case principal.ScopeSCMMerge, principal.ScopeSCMRelease, principal.ScopeTrustCoreOverride:
-		return false
-	default:
-		return true
-	}
+	return principal.CanAutoApproveViaPlaybook(enabled, taint, scope)
 }
 
 func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request) {

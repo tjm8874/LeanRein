@@ -75,6 +75,7 @@ echo "=== [Gate 1] Lean 4 Formal Proofs, Axiom Audit & Self-Documented JSON Drif
 (cd "$ROOT_DIR/spec" && lake build)
 python3 "$ROOT_DIR/ci/check_lean_axioms.py"
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check ../config/default.leanrein.json)
+(cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-oracle ../config/oracle_vectors.leanrein.json)
 
 echo "=== [Gate 2] 6-Document Sync (README EN/JA + ARCHITECTURE JP/EN x MD/HTML), Theorem Reference & Slimness Check ==="
 python3 - <<'PY'

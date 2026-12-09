@@ -193,7 +193,7 @@ func TestV103_SingleDNSResolutionPinnedDialPostureTableAndTunnelRevocation(t *te
 		wantHTTP int
 	}{
 		{"cloud_allowed_standard", "cloud_allowed", "standard", nil, http.StatusOK},
-		{"cloud_allowed_strict", "cloud_allowed", "strict_allowlist", nil, http.StatusOK},
+		{"cloud_allowed_allowlisted", "cloud_allowed", "allowlisted", nil, http.StatusOK},
 		{"trusted_lan_only_blocks_public", "trusted_lan_only", "standard", nil, http.StatusForbidden},
 		{"loopback_only_blocks_public", "loopback_only", "standard", nil, http.StatusForbidden},
 		{"channel_none_blocks", "cloud_allowed", "none", nil, http.StatusForbidden},

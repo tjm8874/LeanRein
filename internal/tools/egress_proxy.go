@@ -124,11 +124,11 @@ func (p *EgressProxy) Close() error {
 }
 
 func isExternalEgressPermitted(infEg, chEg string) bool {
-	// External internet hosts require explicit `cloud_allowed` inference posture AND an active channel posture (#7).
+	// External internet hosts require explicit `cloud_allowed` inference posture AND non-none valid channel posture (#7, #23).
 	if infEg != "cloud_allowed" {
 		return false
 	}
-	return chEg == "standard" || chEg == "strict_allowlist"
+	return chEg == "standard" || chEg == "allowlisted"
 }
 
 func (p *EgressProxy) ensureAudit() *EgressAuditRing {

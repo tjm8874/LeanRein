@@ -17,6 +17,12 @@ var SchemaSQL string
 //go:embed config/default.leanrein.json
 var DefaultConfigJSON []byte
 
+// OracleVectorsJSON is the exhaustive 480-row risk & 36-row egress oracle table
+// emitted directly from Lean 4 (`lake exe leanrein-gen --emit-oracle`).
+//
+//go:embed config/oracle_vectors.leanrein.json
+var OracleVectorsJSON []byte
+
 // TrustCorePathsRaw is the canonical Gate 0 protected path list (`ci/trust_core.paths`).
 //
 //go:embed ci/trust_core.paths

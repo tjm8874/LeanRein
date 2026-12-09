@@ -1,9 +1,11 @@
 /-
   LeanRein v0.9.5 — ApprovalAcl
-  Monotonic taint escalation, zero-approval-fatigue worktree isolation,
-  fresh WebAuthn/hardware biometric challenge enforcement for risk >= 7500,
-  delegated playbook restrictions, Cross-Family Blind Review quorum,
-  and 5-target release lineage + post-publish auto-yank proofs.
+  1-to-1 closed enum types & risk arithmetic shared with SQLite (`db/schema.sql`)
+  and Go (`internal/principal/risk.go`), eliminating the Lean ↔ Go abstraction gap (#23):
+  - Monotonic taint escalation (`none <= repo_pinned <= external`)
+  - Zero-approval-fatigue isolated-worktree `write_local` (1500 bps < 2500 bps; non-isolated + external >= 4500 bps)
+  - Unconditional WebAuthn/hardware biometric 1-time challenge enforcement for risk >= 7500 (no twoPerson bypass)
+  - Delegated playbook restrictions, Cross-Family Blind Review quorum, and 5-target release auto-yank proofs.
 -/
 
 namespace LeanRein.ApprovalAcl
@@ -13,6 +15,13 @@ inductive TaintClass where
   | repoPinned
   | external
   deriving DecidableEq, Repr
+
+def TaintClass.toWire : TaintClass → String
+  | .none       => "none"
+  | .repoPinned => "repo_pinned"
+  | .external   => "external"
+
+def allTaintClasses : List TaintClass := [.none, .repoPinned, .external]
 
 def TaintClass.rank : TaintClass → Nat
   | .none       => 0
@@ -33,97 +42,142 @@ theorem taint_monotonic (cur incoming : TaintClass) :
     have hLt : cur.rank < incoming.rank := Nat.lt_of_not_le hNotGe
     exact ⟨Nat.le_of_lt hLt, Nat.le_refl _⟩
 
-inductive ActionKind where
-  | readOnly
-  | writeLocalWorktree
-  | writeOutsideWorktree
-  | outboundAllowlisted
-  | outboundNew
+inductive ActionScope where
+  | toolCall
+  | channelForward
+  | peerEgress
+  | scmIssue
+  | scmPush
+  | scmPr
   | scmMerge
   | scmRelease
   | trustCoreOverride
+  | memoryQuarantine
   deriving DecidableEq, Repr
 
-def actionFloorBps : ActionKind → Nat
+def ActionScope.toWire : ActionScope → String
+  | .toolCall          => "tool_call"
+  | .channelForward    => "channel_forward"
+  | .peerEgress        => "peer_egress"
+  | .scmIssue          => "scm_issue"
+  | .scmPush           => "scm_push"
+  | .scmPr             => "scm_pr"
+  | .scmMerge          => "scm_merge"
+  | .scmRelease        => "scm_release"
+  | .trustCoreOverride => "trust_core_override"
+  | .memoryQuarantine  => "memory_quarantine"
+
+def allActionScopes : List ActionScope :=
+  [ .toolCall, .channelForward, .peerEgress, .scmIssue, .scmPush
+  , .scmPr, .scmMerge, .scmRelease, .trustCoreOverride, .memoryQuarantine ]
+
+inductive SideEffectClass where
+  | read
+  | writeLocal
+  | writeExternal
+  | destructive
+  deriving DecidableEq, Repr
+
+def SideEffectClass.toWire : SideEffectClass → String
+  | .read          => "read"
+  | .writeLocal    => "write_local"
+  | .writeExternal => "write_external"
+  | .destructive   => "destructive"
+
+def allSideEffects : List SideEffectClass := [.read, .writeLocal, .writeExternal, .destructive]
+
+def actionFloorBps : ActionScope → Nat
   | .scmMerge          => 7500
   | .scmRelease        => 7500
   | .trustCoreOverride => 9500
   | _                  => 0
 
-def baseRiskBps : ActionKind → Nat
-  | .readOnly             => 500
-  | .writeLocalWorktree   => 1500
-  | .writeOutsideWorktree => 4000
-  | .outboundAllowlisted  => 3000
-  | .outboundNew          => 6000
-  | .scmMerge             => 7500
-  | .scmRelease           => 7500
-  | .trustCoreOverride    => 9500
+def baseEffectBps : SideEffectClass → Nat
+  | .read          => 0
+  | .writeLocal    => 1500
+  | .writeExternal => 4500
+  | .destructive   => 7500
 
-def crossesBoundary : ActionKind → Bool
-  | .readOnly           => false
-  | .writeLocalWorktree => false
-  | _                   => true
+def crossesBoundary (effect : SideEffectClass) (isolatedWorktree : Bool) : Bool :=
+  !(effect == .read || (effect == .writeLocal && isolatedWorktree))
 
-def boundaryTaintPenalty (act : ActionKind) (taint : TaintClass) : Nat :=
-  if crossesBoundary act then
+def boundaryTaintPenalty (effect : SideEffectClass) (taint : TaintClass) (isolatedWorktree : Bool) : Nat :=
+  if crossesBoundary effect isolatedWorktree then
     match taint with
     | .none       => 0
-    | .repoPinned => 1000
+    | .repoPinned => 1500
     | .external   => 3000
   else
     0
 
-def computeRiskBps (act : ActionKind) (taint : TaintClass) (targetBonus : Nat) : Nat :=
-  Nat.max (actionFloorBps act)
-    (Nat.min 10000 (baseRiskBps act + boundaryTaintPenalty act taint + targetBonus))
+def sensitiveBonusBps (scope : ActionScope) (sensitiveTarget : Bool) : Nat :=
+  if sensitiveTarget || scope == .trustCoreOverride || scope == .scmRelease || scope == .channelForward then
+    2500
+  else
+    0
+
+def computeRiskBps (scope : ActionScope) (effect : SideEffectClass) (taint : TaintClass)
+    (isolatedWorktree sensitiveTarget : Bool) : Nat :=
+  Nat.max (actionFloorBps scope)
+    (Nat.min 10000 (baseEffectBps effect + boundaryTaintPenalty effect taint isolatedWorktree + sensitiveBonusBps scope sensitiveTarget))
 
 theorem write_local_no_approval_fatigue (taint : TaintClass) :
-    computeRiskBps .writeLocalWorktree taint 0 = 1500 ∧
-    computeRiskBps .writeLocalWorktree taint 0 < 2500 := by
+    computeRiskBps .toolCall .writeLocal taint true false = 1500 ∧
+    computeRiskBps .toolCall .writeLocal taint true false < 2500 ∧
+    computeRiskBps .toolCall .writeLocal .external false false = 4500 := by
   cases taint <;> decide
 
 inductive AssuranceLevel where
   | sessionToken
-  | webauthnPasskey
+  | deviceKey
   | hardwareBiometric
+  | hardwareBiometricVisualDiff
   deriving DecidableEq, Repr
 
-def validHighRiskApproval (act : ActionKind) (riskBps : Nat)
-    (assurance : AssuranceLevel) (twoPerson challengeFresh visualDiffCapable : Bool) : Bool :=
-  let diffOk := if act == .trustCoreOverride then visualDiffCapable else true
-  let bioOk  :=
+def AssuranceLevel.isHardwareBiometric : AssuranceLevel → Bool
+  | .hardwareBiometric           => true
+  | .hardwareBiometricVisualDiff => true
+  | _                            => false
+
+def validHighRiskApproval (scope : ActionScope) (riskBps : Nat)
+    (assurance : AssuranceLevel) (challengeFresh visualDiffCapable : Bool) : Bool :=
+  let diffOk :=
+    if scope == .trustCoreOverride then
+      (assurance == .hardwareBiometricVisualDiff) && visualDiffCapable && challengeFresh
+    else
+      true
+  let bioOk :=
     if decide (riskBps ≥ 7500) then
-      twoPerson || ((assurance == .hardwareBiometric) && challengeFresh)
+      assurance.isHardwareBiometric && challengeFresh
     else
       true
   diffOk && bioOk
 
 theorem high_risk_requires_fresh_biometric_challenge
-    (act : ActionKind) (riskBps : Nat) (assurance : AssuranceLevel)
+    (scope : ActionScope) (riskBps : Nat) (assurance : AssuranceLevel)
     (challengeFresh visualDiff : Bool)
     (hHigh : riskBps ≥ 7500)
-    (hValid : validHighRiskApproval act riskBps assurance false challengeFresh visualDiff = true) :
-    assurance = .hardwareBiometric ∧ challengeFresh = true := by
+    (hValid : validHighRiskApproval scope riskBps assurance challengeFresh visualDiff = true) :
+    assurance.isHardwareBiometric = true ∧ challengeFresh = true := by
   unfold validHighRiskApproval at hValid
   have hd : decide (riskBps ≥ 7500) = true := decide_eq_true hHigh
   simp [hd] at hValid
   exact hValid.2
 
-def canAutoApproveViaPlaybook (playbookEnabled : Bool) (taint : TaintClass) (act : ActionKind) : Bool :=
+def canAutoApproveViaPlaybook (playbookEnabled : Bool) (taint : TaintClass) (scope : ActionScope) : Bool :=
   playbookEnabled &&
   (taint != .external) &&
-  match act with
+  match scope with
   | .scmMerge | .scmRelease | .trustCoreOverride => false
   | _ => true
 
-theorem delegated_policy_blocks_external_taint_release (en : Bool) (act : ActionKind) (taint : TaintClass) :
-    canAutoApproveViaPlaybook en .external act = false ∧
+theorem delegated_policy_blocks_external_taint_release (en : Bool) (scope : ActionScope) (taint : TaintClass) :
+    canAutoApproveViaPlaybook en .external scope = false ∧
     canAutoApproveViaPlaybook en taint .scmRelease = false ∧
     canAutoApproveViaPlaybook en taint .scmMerge = false ∧
     canAutoApproveViaPlaybook en taint .trustCoreOverride = false := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · cases en <;> cases act <;> rfl
+  · cases en <;> cases scope <;> rfl
   · cases en <;> cases taint <;> rfl
   · cases en <;> cases taint <;> rfl
   · cases en <;> cases taint <;> rfl

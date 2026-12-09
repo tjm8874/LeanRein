@@ -237,6 +237,12 @@ func (s *Server) handleGovernedMemoryWrite(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	if body.TaintClass == "" {
+		body.TaintClass = principal.TaintNone
+	} else if _, err := principal.ParseTaintClass(string(body.TaintClass)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 	res, err := profile.WriteMemoryGoverned(r.Context(), s.Store, body.ScopePath, body.Content, body.RunID, body.TaintSummary, body.TaintClass)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})

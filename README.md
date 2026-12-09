@@ -70,15 +70,15 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.0.4` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.1.0` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.0.4` (Phases 0–3 + Security Audit Batches 1–4 — Frozen `v0.9.5` Spec/Schema SSOT + Gates 0–5 Verified)
+### Current Release Status: `v1.1.0` (All 24 Security & Formal-Verification Audit Issues Resolved — Frozen `v0.9.5` Spec/Schema SSOT + Gates 0–5 Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |
-| **Phase 0** | Frozen architecture (`v0.9.5` SSOT), **23 machine-checked Lean 4 theorems (`0 sorry`)**, Lean-generated 22-key default config JSON, **standalone SQLite schema (51 + 2 FTS tables, 48 triggers) with 51 adversarial tests**, and synchronized EN/JA docs | **Done (`v0.9.5`)** |
+| **Phase 0** | Frozen architecture (`v0.9.5` SSOT), **23 machine-checked Lean 4 theorems (`0 sorry`)**, Lean-generated 22-key default config + **516-vector Lean-to-Go oracle JSON**, **standalone SQLite schema (51 + 2 FTS tables, 48 triggers) with 51 adversarial tests**, and synchronized EN/JA docs | **Done (`v0.9.5`)** |
 | **Phase 1–2** | **Pure-Go runtime core (`0` external LLM SDKs, `~13 MiB` across all 5 OS/Arch targets, `~7 ms` cold start)**: 3 native `net/http` wire dialects, `Jev` logprob router, Cross-Family Blind Review, WebAuthn/Ed25519/ECDSA P-256 1-time challenge approvals, point-in-time session forks, watermark SSE, `LINE#HASH` atomic edits, `/rewind` snapshots, MIOU/skill/memory quarantine, Antigravity Plugin, and **23-theorem Lean-driven HTTP `/api/v1/*` boundary suite** | **Done (`v1.0.0`)** |
-| **Phase 3 (`v1.0.4`)** | **Seatbelt + Linux `bwrap`, IP-pinned RFC 6890 Egress Proxy + tunnel revocation, `os.Root` CAS `HashEdit`, `ls-tree -z` `Rewind`, Git-diff-bound 1-time Gate-0 `trust_core_override`, `(target_ref@head_sha)`-bound `merge_queue`, 40-char SHA-pinned CI & `elan` SHA-256 verification, out-of-workspace DB + 48-trigger SHA-256 check, mandatory auth, and WebAuthn `UV=1`** | **Released (`v1.0.4`)** |
+| **Phase 3 (`v1.1.0`)** | **Full 24-issue external security & formal audit hardening (`v1.0.1`–`v1.1.0`)**: 1-to-1 Lean 4 ↔ Go generated 480+36 oracle parity & closed enums, allowlist Seatbelt + Linux `bwrap` + netns proxy bridge, IP-pinned RFC 6890 Egress Proxy + tunnel revocation, `os.Root` CAS `HashEdit`, `ls-tree -z` `Rewind`, Git-diff-bound 1-time Gate-0 override, `target@head_sha` `merge_queue`, 40-char SHA-pinned CI, out-of-workspace DB + 48-trigger SHA-256 check, mandatory auth, and WebAuthn `UV=1` | **Released (`v1.1.0`)** |
 | **Phase 4–5** | Ultra-low-latency WebRTC voice tuning (Phase 4) and optional Cloudflare edge gateway (Phase 5) | Extension |
 
 ### Directory Map (Verified Phase 0–3 Artifacts)

@@ -260,6 +260,9 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.TaintClass == "" {
 		body.TaintClass = principal.TaintNone
+	} else if _, err := principal.ParseTaintClass(string(body.TaintClass)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
 	}
 	tainted := 0
 	if body.TaintClass != principal.TaintNone {
@@ -310,6 +313,10 @@ func (s *Server) handleEscalateRunTaint(w http.ResponseWriter, r *http.Request) 
 		ForceRawDB bool   `json:"force_raw_db"` // true tests SQLite trigger `runs_taint_monotonic` directly
 	}
 	if err := decodeJSON(r, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if _, err := principal.ParseTaintClass(body.TaintClass); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}

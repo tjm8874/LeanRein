@@ -64,7 +64,7 @@ type RunIDArgs struct {
 func (b *Broker) NewServer() *sdkmcp.Server {
 	srv := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    "leanrein",
-		Version: "1.0.4",
+		Version: "1.1.0",
 	}, nil)
 
 	// Toolset A-1: consult_peer
