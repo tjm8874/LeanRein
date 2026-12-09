@@ -1,0 +1,15 @@
+{
+  "name": "leanrein",
+  "displayName": "LeanRein Multi-LLM Control Plane",
+  "version": "0.9.5",
+  "description": "Formally verified pure-Go multi-LLM control harness & MCP broker: System-1 Jev local/cloud auto-routing, Cross-Family Blind Review across local Qwen4-35B + Grok/GPT/Claude/Gemini, and SQLite 6-tier budget ledger.",
+  "logo": "assets/logo.svg",
+  "author": "tjm8874",
+  "homepage": "https://github.com/tjm8874/LeanRein",
+  "repository": "https://github.com/tjm8874/LeanRein",
+  "suggestedPrompts": [
+    "Check LeanRein model reachability and daily budget usage via MCP",
+    "Run a 3-family Cross-Family Blind Review on our latest code diff via LeanRein",
+    "Consult local Qwen4-35B or Grok via LeanRein Jev auto-routing"
+  ]
+}

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="LeanRein Multi-LLM Control Plane logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="rein" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <!-- 10% safe margin (13px) -->
+  <rect x="13" y="13" width="102" height="102" rx="22" fill="url(#bg)" stroke="url(#rein)" stroke-width="3.5"/>
+  <!-- Hexagonal Lean-4 formal verification frame -->
+  <polygon points="64,24 95,41 95,77 64,96 33,77 33,41" fill="none" stroke="#38BDF8" stroke-width="2.75" stroke-linejoin="round" opacity="0.88"/>
+  <!-- Three cross-family model nodes (Local GPU / Frontier A / Frontier B) -->
+  <circle cx="44" cy="46" r="5.5" fill="#34D399"/>
+  <circle cx="64" cy="37" r="5.5" fill="#38BDF8"/>
+  <circle cx="84" cy="46" r="5.5" fill="#F59E0B"/>
+  <!-- Converging reins into central verified control ring -->
+  <path d="M44 51.5 Q48 67 64 72 M64 42.5 L64 72 M84 51.5 Q80 67 64 72" fill="none" stroke="#F8FAFC" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="64" cy="75" r="9" fill="#0F172A" stroke="url(#rein)" stroke-width="4"/>
+  <circle cx="64" cy="75" r="3.2" fill="#34D399"/>
+  <!-- 5-Rein indicator dots -->
+  <circle cx="44" cy="103" r="2.8" fill="#38BDF8"/>
+  <circle cx="54" cy="103" r="2.8" fill="#38BDF8"/>
+  <circle cx="64" cy="103" r="3.3" fill="#F59E0B"/>
+  <circle cx="74" cy="103" r="2.8" fill="#38BDF8"/>
+  <circle cx="84" cy="103" r="2.8" fill="#34D399"/>
+</svg>
