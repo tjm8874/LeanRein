@@ -1,8 +1,9 @@
-name: LeanRein Gates (0-3)
+name: LeanRein Machine Gates (0-5)
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -10,7 +11,7 @@ permissions:
 
 jobs:
   verify-gates:
-    name: Formal Lean 4, 6-Doc Sync & SQLite Adversarial Gates
+    name: Formal Lean 4, SQLite Triggers, 5-OS Pure-Go Builds & 23-Theorem API Gates
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -26,5 +27,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run all LeanRein Phase 0 Machine Gates (Gates 0-3)
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run Gates 0-3 (Trust Core, Lean 4 Proofs, 6-Doc Sync & SQLite 48 Triggers)
         run: bash scripts/check_all_gates.sh
+
+      - name: Run Go Gates 2A-2D & 3-5 (LOC/Size, 5-OS Static Binaries, 23-Theorem API, PWA, ABBA & Red-Team)
+        run: bash scripts/check_go_gates.sh

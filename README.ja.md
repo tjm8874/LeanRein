@@ -70,15 +70,15 @@ AI が自分で考えてツールを呼ぶ「会話ループ」自体は急速�
 
 ---
 
-## 5. リポジトリ構成と最新バージョン状況（現在：`v0.9.5`）
+## 5. リポジトリ構成と最新バージョン状況（リリース：`v1.0.0` ／ 凍結仕様 SSOT：`v0.9.5`）
 
-### 現在のステータス：`v0.9.5`（Phase 0〜3 完了：OS サンドボックス封じ込め・Egress/Gate-0 SCM プロキシ・ゼロ秘密 PWA・Gates 0–5 全通過）
+### 現在のステータス：`v1.0.0` リリース（Phase 0〜3 全完了：凍結仕様 `v0.9.5` 準拠・Gates 0–5 全通過）
 
 | フェーズ | 内容 | 状態 |
 | :--- | :--- | :---: |
-| **Phase 0** | アーキテクチャ設計凍結、**Lean 4 全 23 定理の機械証明（`0 sorry`）**、設定 JSON 自動生成（22 項目）、**SQLite 完全スキーマ（51 表＋FTS 2 表・全 48 トリガ）と逆境テスト 45 項目**、日英 4 設計書同期 | **完了 (`v0.9.5`)** |
-| **Phase 1–2** | **純 Go コア実装（外部 LLM SDK `0` 個・全 5 OS 単一バイナリ約 `13 MiB`・起動約 `7 ms`）**：標準 `net/http` 3 プロトコル、`Jev` 自動ルーター、異種 AI 盲検査読、端末ペアリング＆1 回限り署名チャレンジ承認、時点確定セッション分岐・Watermark SSE、`LINE#HASH` 無破壊編集、`/rewind` 巻き戻し、MIOU/Skill/記憶検疫、Antigravity Plugin、および **Lean 全 23 定理直結の HTTP `/api/v1/*` 境界網羅テスト回路** | **完了 (`v0.9.5`)** |
-| **Phase 3 (v1 コア)** | **OS サンドボックス封じ込め（macOS `sandbox-exec` Seatbelt / Linux `unshare`）、ドメイン検証ループバック Egress プロキシ、資格情報ゼロ Gate-0 SCM 保護ガード、直列 `merge_queue`、5 OS 実バイナリ検収＆改ざん時自動 Yank、疎結合ゼロ秘密 Web/モバイル PWA（`419` 行 / `14 KiB`）、Gate 4 ABBA ＋ Gate 5 レッドチーム検収（Planted-Fault 殺傷率 `100%`）** | **完了 (`v0.9.5`)** |
+| **Phase 0** | アーキテクチャ設計凍結（`v0.9.5` SSOT）、**Lean 4 全 23 定理の機械証明（`0 sorry`）**、設定 JSON 自動生成（22 項目）、**SQLite 完全スキーマ（51 表＋FTS 2 表・全 48 トリガ）と逆境テスト 45 項目**、日英 4 設計書同期 | **完了 (`v0.9.5`)** |
+| **Phase 1–2** | **純 Go コア実装（外部 LLM SDK `0` 個・全 5 OS 単一バイナリ約 `13 MiB`・起動約 `7 ms`）**：標準 `net/http` 3 プロトコル、`Jev` 自動ルーター、異種 AI 盲検査読、端末ペアリング＆1 回限り署名チャレンジ承認、時点確定セッション分岐・Watermark SSE、`LINE#HASH` 無破壊編集、`/rewind` 巻き戻し、MIOU/Skill/記憶検疫、Antigravity Plugin、および **Lean 全 23 定理直結の HTTP `/api/v1/*` 境界網羅テスト回路** | **完了 (`v1.0.0`)** |
+| **Phase 3 (`v1.0.0`)** | **OS サンドボックス封じ込め（macOS `sandbox-exec` Seatbelt / Linux `unshare`）、ドメイン検証ループバック Egress プロキシ、資格情報ゼロ Gate-0 SCM 保護ガード、直列 `merge_queue`、5 OS 実バイナリ検収＆改ざん時自動 Yank、疎結合ゼロ秘密 Web/モバイル PWA（`477` 行 / `15 KiB`）、Gate 4 ABBA ＋ Gate 5 レッドチーム検収（Planted-Fault 殺傷率 `100%`）** | **公開済 (`v1.0.0`)** |
 | **Phase 4–5** | 超低遅延 WebRTC 音声対話チューニング（Phase 4）、Cloudflare エッジ常駐ゲートウェイ（Phase 5） | 拡張枠 |
 
 ### ディレクトリ構成（Phase 0–3 検証済みファイル）

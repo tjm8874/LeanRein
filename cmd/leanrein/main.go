@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "0.9.5"
+const Version = "1.0.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -111,7 +111,7 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		cwd, _ := os.Getwd()
 		agentsRaw, _ := os.ReadFile(filepath.Join(cwd, "AGENTS.md"))
 		slots, total := session.AssemblePromptPrefix(session.PrefixSlots{
-			System:       "LeanRein v0.9.5 Sovereign Multi-LLM Control Plane",
+			System:       "LeanRein v1.0.0 Sovereign Multi-LLM Control Plane",
 			AgentProfile: "Follow Deterministic First, Prose Last.",
 			AgentsMD:     string(agentsRaw),
 		})
@@ -404,7 +404,7 @@ func printJSON(v any) error {
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, `LeanRein v0.9.5 — Pure-Go Sovereign Multi-LLM Control Plane
+	fmt.Fprintln(os.Stderr, `LeanRein v1.0.0 — Pure-Go Sovereign Multi-LLM Control Plane
 Usage:
   leanrein version
   leanrein init        [--project <id>] [--egress loopback_only|trusted_lan_only|cloud_allowed]

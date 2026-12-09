@@ -109,7 +109,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"product":        "LeanRein",
-		"version":        "0.9.5",
+		"version":        "1.0.0",
+		"schema_version": "0.9.5",
 		"regular_tables": reg,
 		"total_tables":   tot,
 		"triggers":       trg,
@@ -123,7 +124,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"product":                    "LeanRein",
-		"version":                    "0.9.5",
+		"version":                    "1.0.0",
+		"schema_version":             "0.9.5",
 		"project_id":                 s.ProjectID,
 		"state":                      "ready",
 		"last_heartbeat_at":          time.Now().Unix(),
