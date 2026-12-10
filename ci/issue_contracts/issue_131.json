@@ -1,0 +1,17 @@
+{
+  "issue": 131,
+  "base_commit": "8137deb",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v1100_test.go",
+  "repro_test": "TestIssue131_ConsultPeerSingleTxNoPreparedReservedWindow",
+  "required_production_callsites": [
+    {
+      "file": "internal/run/collab.go",
+      "pattern": "PrepareReserveAndDispatchPeerAtomic"
+    },
+    {
+      "file": "internal/store/ledger_dispatch.go",
+      "pattern": "func \\(s \\*Store\\) PrepareReserveAndDispatchPeerAtomic"
+    }
+  ]
+}

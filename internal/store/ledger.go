@@ -56,14 +56,21 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 	if s.NowFunc != nil {
 		now = s.NowFunc().UTC()
 	}
+	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		return s.reserve6TierTx(ctx, tx, req, now)
+	})
+}
+
+func (s *Store) reserve6TierTx(ctx context.Context, tx *sql.Tx, req ReserveRequest, now time.Time) error {
+	if req.ReserveMicroUSD < 0 {
+		return fmt.Errorf("negative reservation %d", req.ReserveMicroUSD)
+	}
 	dayUTC := now.Format("2006-01-02")
 	runAudit := req.RunID
 	if runAudit == "" {
 		runAudit = "standalone"
 	}
-
-	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		// Authoritative Tier 6: Step Max
+	// Authoritative Tier 6: Step Max
 		stepCap := clampPositiveCap(req.ServerStepCap, req.Caps.StepMaxMicroUSD)
 		if stepCap > 0 && req.ReserveMicroUSD > stepCap {
 			return fmt.Errorf("%w: step (%d > %d)", ErrBudgetExceeded, req.ReserveMicroUSD, stepCap)
@@ -205,7 +212,6 @@ func (s *Store) Reserve6Tier(ctx context.Context, req ReserveRequest) error {
 			dayUTC, req.EndpointID, req.Model, req.ReserveMicroUSD, now.Unix(),
 		)
 		return err
-	})
 }
 
 func (s *Store) SettleReservation(ctx context.Context, reservationID string, actualMicroUSD, inTokens, outTokens, latencyMS int64, refund bool) error {
@@ -272,75 +278,81 @@ type PeerDispatchSpec struct {
 }
 
 func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) (string, error) {
+	now := s.nowUnix()
+	var packetSHA string
+	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var e error
+		packetSHA, e = s.preparePeerDispatchTx(ctx, tx, spec, now)
+		return e
+	})
+	return packetSHA, err
+}
+
+func (s *Store) preparePeerDispatchTx(ctx context.Context, tx *sql.Tx, spec PeerDispatchSpec, now int64) (string, error) {
 	sum := sha256.Sum256([]byte(spec.PayloadJSON))
 	packetSHA := hex.EncodeToString(sum[:])
 	runAudit := spec.RunID
 	if runAudit == "" {
 		runAudit = "mcp-broker"
 	}
-	now := s.nowUnix()
-
-	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var trustZone string
-		if err := tx.QueryRowContext(ctx, "SELECT trust_zone FROM peer_connectors WHERE connector_id = ?", spec.ConnectorID).Scan(&trustZone); err != nil {
-			return fmt.Errorf("unknown connector %s: %w", spec.ConnectorID, err)
+	var trustZone string
+	if err := tx.QueryRowContext(ctx, "SELECT trust_zone FROM peer_connectors WHERE connector_id = ?", spec.ConnectorID).Scan(&trustZone); err != nil {
+		return "", fmt.Errorf("unknown connector %s: %w", spec.ConnectorID, err)
+	}
+	if trustZone == "external_cloud" && spec.SessionID != "" {
+		var unconsented int
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM space_members WHERE session_id = ? AND project_id = ? AND consent_external_ai = 0",
+			spec.SessionID, spec.ProjectID,
+		).Scan(&unconsented); err != nil {
+			return "", err
 		}
-		if trustZone == "external_cloud" && spec.SessionID != "" {
-			var unconsented int
+		if unconsented > 0 {
+			return "", ErrConsentMissing
+		}
+	}
+	var nullRun, nullAppr any
+	if spec.RunID != "" {
+		nullRun = spec.RunID
+	}
+	if spec.ApprovalID != "" {
+		nullAppr = spec.ApprovalID
+	}
+	// Pre-check external-tainted run approval guard via machine-verified policy.AllowExternalEffect (#95, #106, #123)
+	if spec.RunID != "" {
+		var rTaint string
+		if err := tx.QueryRowContext(ctx, "SELECT taint_class FROM runs WHERE run_id = ?", spec.RunID).Scan(&rTaint); err != nil {
+			return "", fmt.Errorf("run %q lookup failed for peer_dispatch: %w", spec.RunID, err)
+		}
+		hasAppr := spec.ApprovalID != ""
+		statusAppr, hashNonEmpty, hashMatch, runMatch := false, false, false, true
+		if hasAppr {
+			var aStatus, aHash string
+			var aRun sql.NullString
 			if err := tx.QueryRowContext(ctx,
-				"SELECT COUNT(*) FROM space_members WHERE session_id = ? AND project_id = ? AND consent_external_ai = 0",
-				spec.SessionID, spec.ProjectID,
-			).Scan(&unconsented); err != nil {
-				return err
-			}
-			if unconsented > 0 {
-				return ErrConsentMissing
-			}
-		}
-		var nullRun, nullAppr any
-		if spec.RunID != "" {
-			nullRun = spec.RunID
-		}
-		if spec.ApprovalID != "" {
-			nullAppr = spec.ApprovalID
-		}
-		// Pre-check external-tainted run approval guard via machine-verified policy.AllowExternalEffect (#95, #106, #123)
-		if spec.RunID != "" {
-			var rTaint string
-			if err := tx.QueryRowContext(ctx, "SELECT taint_class FROM runs WHERE run_id = ?", spec.RunID).Scan(&rTaint); err != nil {
-				return fmt.Errorf("run %q lookup failed for peer_dispatch: %w", spec.RunID, err)
-			}
-			hasAppr := spec.ApprovalID != ""
-			statusAppr, hashNonEmpty, hashMatch, runMatch := false, false, false, true
-			if hasAppr {
-				var aStatus, aHash string
-				var aRun sql.NullString
-				if err := tx.QueryRowContext(ctx,
-					"SELECT status, COALESCE(canonical_args_hash, ''), run_id FROM approvals WHERE approval_id = ? AND project_id = ?",
-					spec.ApprovalID, spec.ProjectID,
-				).Scan(&aStatus, &aHash, &aRun); err == nil {
-					statusAppr = aStatus == "approved"
-					hashNonEmpty = aHash != ""
-					hashMatch = aHash == packetSHA
-					runMatch = !aRun.Valid || aRun.String == spec.RunID
-				}
-			}
-			if !policy.AllowExternalEffect(rTaint == "external", true, hasAppr, statusAppr, hashNonEmpty, hashMatch, runMatch) {
-				return fmt.Errorf("external-tainted run %s requires valid matching approval_id for peer_dispatch", spec.RunID)
+				"SELECT status, COALESCE(canonical_args_hash, ''), run_id FROM approvals WHERE approval_id = ? AND project_id = ?",
+				spec.ApprovalID, spec.ProjectID,
+			).Scan(&aStatus, &aHash, &aRun); err == nil {
+				statusAppr = aStatus == "approved"
+				hashNonEmpty = aHash != ""
+				hashMatch = aHash == packetSHA
+				runMatch = !aRun.Valid || aRun.String == spec.RunID
 			}
 		}
-		_, err := tx.ExecContext(ctx,
-			`INSERT INTO external_effects(
-			   effect_id, project_id, run_id, run_id_audit, session_id_audit, connector_id,
-			   target_kind, target_ref, effect_idempotency_key, canonical_req_sha256,
-			   durable_payload_json, lease_owner, lease_expires_at, external_receipt_id, approval_id, status, updated_at
-			 ) VALUES (?, ?, ?, ?, ?, ?, 'peer_dispatch', ?, ?, ?, ?, 'core-writer', ?, NULL, ?, 'prepared', ?)`,
-			spec.EffectID, spec.ProjectID, nullRun, runAudit, spec.SessionID, spec.ConnectorID,
-			spec.TargetPeerID, spec.IdempotencyKey, packetSHA, spec.PayloadJSON,
-			now+120, nullAppr, now,
-		)
-		return err
-	})
+		if !policy.AllowExternalEffect(rTaint == "external", true, hasAppr, statusAppr, hashNonEmpty, hashMatch, runMatch) {
+			return "", fmt.Errorf("external-tainted run %s requires valid matching approval_id for peer_dispatch", spec.RunID)
+		}
+	}
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO external_effects(
+		   effect_id, project_id, run_id, run_id_audit, session_id_audit, connector_id,
+		   target_kind, target_ref, effect_idempotency_key, canonical_req_sha256,
+		   durable_payload_json, lease_owner, lease_expires_at, external_receipt_id, approval_id, status, updated_at
+		 ) VALUES (?, ?, ?, ?, ?, ?, 'peer_dispatch', ?, ?, ?, ?, 'core-writer', ?, NULL, ?, 'prepared', ?)`,
+		spec.EffectID, spec.ProjectID, nullRun, runAudit, spec.SessionID, spec.ConnectorID,
+		spec.TargetPeerID, spec.IdempotencyKey, packetSHA, spec.PayloadJSON,
+		now+120, nullAppr, now,
+	)
 	return packetSHA, err
 }
 

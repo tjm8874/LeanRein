@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -30,12 +31,18 @@ FORBIDDEN_CLIFF_PATTERNS = [
     (re.compile(r"\bpendingCount\s*(?:<=|>=|<|>|==)\s*20\b"), "compaction pending cliff literal (use policy.MaxCompactionPending)"),
 ]
 
-# Required SSOT FSM guard callsites in production Go (#130: no handwritten FSM transition bypass).
-REQUIRED_FSM_CALLSITES = [
-    ("internal/api/v120_routes.go", re.compile(r"\bpolicy\.CanTransitionRunStatus\s*\("), "handleCancelRun must guard runs.status via policy.CanTransitionRunStatus"),
-    ("internal/api/v120_routes.go", re.compile(r"\bpolicy\.CanStepRunStatus\s*\("), "stepRun must guard runs.status via policy.CanStepRunStatus"),
-    ("internal/store/ledger.go", re.compile(r"\bpolicy\.CanFinalizeEffect\s*\("), "FinalizePeerDispatchAtomic/CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect"),
-    ("internal/store/ledger_usage.go", re.compile(r"\bpolicy\.CanFinalizeEffect\s*\("), "RecoverStaleRunsAndLeases must guard external_effects.status via policy.CanFinalizeEffect"),
+# Method-level Go AST wiring rules verified via `go/parser` in `scripts/check_go_ast_wiring.go` (#131, #132).
+# Immune to sibling-method masking in the same file, comments, and string literals.
+AST_METHOD_WIRING_RULES = [
+    {"file": "internal/api/v120_routes.go", "method": "handleCancelRun", "required_call": "policy.CanTransitionRunStatus", "reason": "handleCancelRun must guard runs.status via policy.CanTransitionRunStatus"},
+    {"file": "internal/api/v120_routes.go", "method": "stepRunPersistent", "required_call": "policy.CanStepRunStatus", "reason": "stepRunPersistent must guard runs.status via policy.CanStepRunStatus"},
+    {"file": "internal/store/ledger.go", "method": "CompleteEffect", "required_call": "policy.CanFinalizeEffect", "reason": "CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect"},
+    {"file": "internal/store/ledger.go", "method": "FinalizePeerDispatchAtomic", "required_call": "policy.CanFinalizeEffect", "reason": "FinalizePeerDispatchAtomic must guard external_effects.status via policy.CanFinalizeEffect"},
+    {"file": "internal/store/ledger_dispatch.go", "method": "PrepareReserveAndDispatchPeerAtomic", "required_call": "policy.CanFinalizeEffect", "reason": "PrepareReserveAndDispatchPeerAtomic must guard external_effects.status via policy.CanFinalizeEffect"},
+    {"file": "internal/store/ledger_usage.go", "method": "RecoverStaleRunsAndLeases", "required_call": "policy.CanFinalizeEffect", "reason": "RecoverStaleRunsAndLeases must guard external_effects.status via policy.CanFinalizeEffect"},
+    {"file": "internal/run/collab.go", "method": "ConsultPeer", "required_call": "*.PrepareReserveAndDispatchPeerAtomic", "reason": "#131 ConsultPeer must use single-Tx atomic prepare+reserve+dispatch"},
+    {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.Reserve6Tier", "reason": "#131 ConsultPeer must not split Reserve6Tier into a separate Tx"},
+    {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.MarkEffectDispatched", "reason": "#131 ConsultPeer must not split MarkEffectDispatched into a separate Tx"},
 ]
 
 
@@ -123,9 +130,22 @@ def main() -> int:
         if not (re.search(rf"\bpolicy\.{re.escape(c)}\b", all_prod_text) or re.search(rf"\b{re.escape(c)}\b", policy_non_gen)):
             unused_consts.append(c)
 
-    for rel, pat, desc in REQUIRED_FSM_CALLSITES:
-        if rel not in prod_corpus or not pat.search(prod_corpus[rel]):
-            cliff_violations.append(f"{rel}: missing required Lean SSOT FSM guard -> {desc}")
+    # (#132, #131) Verify per-(file, method) Go AST call sites + built-in fixture self-tests
+    ast_res = subprocess.run(
+        ["go", "run", str(ROOT / "scripts/check_go_ast_wiring.go"), "--self-test", "--rules-json", json.dumps(AST_METHOD_WIRING_RULES)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    if ast_res.returncode != 0:
+        if ast_res.stdout.strip():
+            print(ast_res.stdout.strip(), file=sys.stderr)
+        if ast_res.stderr.strip():
+            print(ast_res.stderr.strip(), file=sys.stderr)
+        cliff_violations.append("Go AST method-level wiring verification failed (see stderr above)")
+    else:
+        if ast_res.stdout.strip():
+            print(ast_res.stdout.strip())
 
     if unused_funcs or unused_consts or cliff_violations:
         if unused_funcs:

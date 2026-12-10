@@ -380,4 +380,57 @@ theorem schema_enum_registry_complete :
     allTargetKinds.length = 11 := by
   decide
 
+/-! ## 6. Atomic Peer Dispatch x Budget Reservation Joint State Machine (#131) -/
+
+/-- Closed set of all committed `(external_effects.status, usage_ledger.state, resLinked)`
+    states reachable under `PrepareReserveAndDispatchPeerAtomic`.
+    Notice that `(prepared, reserved, false)` is structurally UNREPRESENTABLE. -/
+inductive PeerDispatchJointState where
+  | none                 -- pre-commit / rolled back (0 effects, 0 reservations)
+  | failedNoRes          -- budget rejected atomically: effect=failed, 0 reservations (#100)
+  | dispatchedReserved   -- single-Tx commit: effect=dispatched_unknown + res:<id> + ledger=reserved (#131)
+  | confirmedSettled     -- effect=confirmed + ledger=settled
+  | unknownSettled       -- effect=dispatched_unknown(settled_unknown) + ledger=settled_uncancelable_unknown
+  | preSendRefunded      -- effect=canceled_before_dispatch + ledger=refunded
+  | reconciledUnknown    -- crash recovery: effect=reconcile_required + ledger=settled_uncancelable_unknown (#129)
+  deriving DecidableEq, Repr
+
+def allPeerJointStates : List PeerDispatchJointState :=
+  [ .none, .failedNoRes, .dispatchedReserved, .confirmedSettled
+  , .unknownSettled, .preSendRefunded, .reconciledUnknown ]
+
+def PeerDispatchJointState.hasActiveReservation : PeerDispatchJointState → Bool
+  | .dispatchedReserved => true
+  | _                   => false
+
+def PeerDispatchJointState.isDispatchedAndLinked : PeerDispatchJointState → Bool
+  | .dispatchedReserved => true
+  | _                   => false
+
+def peerJointRecoverExpired : PeerDispatchJointState → PeerDispatchJointState
+  | .dispatchedReserved => .reconciledUnknown
+  | s                   => s
+
+def peerJointBudgetReject : PeerDispatchJointState → PeerDispatchJointState
+  | .none => .failedNoRes
+  | s     => s
+
+theorem peer_joint_no_orphan_reserved :
+    allPeerJointStates.all (fun s =>
+      !(s.hasActiveReservation) || s.isDispatchedAndLinked) = true := by
+  decide
+
+theorem peer_joint_recovery_idempotent :
+    allPeerJointStates.all (fun s =>
+      peerJointRecoverExpired (peerJointRecoverExpired s) == peerJointRecoverExpired s) = true ∧
+    peerJointRecoverExpired .confirmedSettled = .confirmedSettled ∧
+    peerJointRecoverExpired .unknownSettled = .unknownSettled ∧
+    peerJointRecoverExpired .failedNoRes = .failedNoRes := by
+  decide
+
+theorem peer_joint_budget_reject_zero_res :
+    (peerJointBudgetReject .none).hasActiveReservation = false ∧
+    peerJointBudgetReject .none = .failedNoRes := by
+  decide
+
 end LeanRein.SSOTIr

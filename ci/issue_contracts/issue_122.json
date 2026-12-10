@@ -7,7 +7,7 @@
   "required_production_callsites": [
     {
       "file": "internal/run/collab.go",
-      "pattern": "st\\.MarkEffectDispatched\\("
+      "pattern": "PrepareReserveAndDispatchPeerAtomic\\("
     }
   ]
 }

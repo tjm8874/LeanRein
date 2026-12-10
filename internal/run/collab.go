@@ -175,51 +175,41 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 		}
 	}
 
-	// 1. Outbox 2-axis Egress + active consent + external-taint approval check (SQLite triggers! #110)
-	packetSHA, err := st.PreparePeerDispatch(ctx, store.PeerDispatchSpec{
-		EffectID:       effID,
-		ProjectID:      req.ProjectID,
-		RunID:          req.RunID,
-		SessionID:      sessID,
-		ConnectorID:    target.ConnectorID,
-		TargetPeerID:   target.PeerPrincipalID,
-		IdempotencyKey: effID,
-		PayloadJSON:    string(packetBytes),
-	})
-	if err != nil {
-		return ConsultResult{}, fmt.Errorf("egress/consent gate blocked peer_dispatch: %w", err)
-	}
-
-	// 2. 6-tier budget pre-reservation
+	// 1-2. Single atomic SQLite Tx: Outbox 2-axis Egress/consent/taint + 6-tier budget reservation
+	// + `dispatched_unknown` & `res:<id>` binding (#100, #122, #129, #131).
+	// Eliminates any committed `(prepared, reserved)` crash window.
 	dailyCap := req.DailyCapMicro
 	if dailyCap <= 0 {
 		dailyCap = 5_000_000
 	}
-	if err := st.Reserve6Tier(ctx, store.ReserveRequest{
-		ReservationID:   resID,
-		ProjectID:       req.ProjectID,
-		PrincipalID:     "human:owner",
-		EndpointID:      target.Endpoint.ID,
-		Model:           model,
-		ReserveMicroUSD: target.ReserveMicroUSD,
-		Caps: store.SixTierCaps{
-			OwnerDailyMicroUSD:   dailyCap,
-			ProjectDailyMicroUSD: dailyCap,
-			StepMaxMicroUSD:      1_000_000,
+	packetSHA, err := st.PrepareReserveAndDispatchPeerAtomic(ctx,
+		store.PeerDispatchSpec{
+			EffectID:       effID,
+			ProjectID:      req.ProjectID,
+			RunID:          req.RunID,
+			SessionID:      sessID,
+			ConnectorID:    target.ConnectorID,
+			TargetPeerID:   target.PeerPrincipalID,
+			IdempotencyKey: effID,
+			PayloadJSON:    string(packetBytes),
 		},
-	}); err != nil {
-		// (#100) Mark unsent effect failed and surface any cleanup error alongside the original budget error
-		if cErr := st.CompleteEffect(ctx, effID, "", false); cErr != nil {
-			return ConsultResult{}, fmt.Errorf("%w (effect cleanup error: %v)", err, cErr)
-		}
+		store.ReserveRequest{
+			ReservationID:   resID,
+			ProjectID:       req.ProjectID,
+			RunID:           req.RunID,
+			PrincipalID:     "human:owner",
+			EndpointID:      target.Endpoint.ID,
+			Model:           model,
+			ReserveMicroUSD: target.ReserveMicroUSD,
+			Caps: store.SixTierCaps{
+				OwnerDailyMicroUSD:   dailyCap,
+				ProjectDailyMicroUSD: dailyCap,
+				StepMaxMicroUSD:      1_000_000,
+			},
+		},
+	)
+	if err != nil {
 		return ConsultResult{}, err
-	}
-
-	// 2b. Mark effect in-flight (`dispatched_unknown`) and bind resID BEFORE network call so
-	// concurrent cancel cannot mark it canceled_before_dispatch (#122) and crash recovery can settle (#129).
-	if err := st.MarkEffectDispatched(ctx, effID, resID); err != nil {
-		_ = st.SettleReservation(ctx, resID, 0, 0, 0, 0, true)
-		return ConsultResult{}, fmt.Errorf("peer_dispatch aborted before wire send: %w", err)
 	}
 
 	// 3. Execute wire call

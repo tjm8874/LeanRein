@@ -173,7 +173,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.9.0\",\n" ++
+  "  \"schema_version\": \"1.10.0\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++

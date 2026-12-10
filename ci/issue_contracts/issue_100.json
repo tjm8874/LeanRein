@@ -11,7 +11,7 @@
     },
     {
       "file": "internal/run/collab.go",
-      "pattern": "CompleteEffect"
+      "pattern": "PrepareReserveAndDispatchPeerAtomic"
     }
   ]
 }

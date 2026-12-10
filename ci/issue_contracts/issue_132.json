@@ -1,0 +1,17 @@
+{
+  "issue": 132,
+  "base_commit": "8137deb",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v1100_test.go",
+  "repro_test": "TestIssue132_Gate2FASTCatchesSiblingMethodMasking",
+  "required_production_callsites": [
+    {
+      "file": "scripts/check_policy_wiring.py",
+      "pattern": "check_go_ast_wiring\\.go"
+    },
+    {
+      "file": "scripts/check_go_ast_wiring.go",
+      "pattern": "parser\\.ParseFile"
+    }
+  ]
+}
