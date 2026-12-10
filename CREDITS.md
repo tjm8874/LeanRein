@@ -34,3 +34,10 @@ We acknowledge the following public standards, papers, and permissively licensed
 - **`kitproj/go2lean`** (`v0.5.0`, commit `c9bef6220044e909f6f7777508e55ddcbb07c7ae`) — CI-only Go-to-Lean 4 formal verification translator & `Go2Lean` Lean library (not linked into the runtime Go binary)
   - URL: https://github.com/kitproj/go2lean
   - License: MIT License
+
+## Formal Verification & Conformance Research Attributions (Clean-Room Concepts Only)
+
+- **Veil** (*Veil: Multi-Modal Verification of Distributed Protocols*, VERSE Lab, CAV 2025, Apache-2.0, https://github.com/verse-lab/veil) — Inspired Lean 4 stateful transition & invariant verification structure.
+- **LeanMachines** (`lean-machines-central/lean-machines`, Apache-2.0, https://github.com/lean-machines-central/lean-machines) — Inspired event-driven stepwise refinement and trace-level conservation proofs in `spec/LeanRein/StatefulConformance.lean`.
+- **Plausible** (`leanprover-community/plausible`, Apache-2.0, https://github.com/leanprover-community/plausible) — Inspired property-based seeded trace differential testing in `ci/check_stateful_conformance.py`.
+- **SeQLean** (Siddhartha Gadgil et al., *SeQLean: Verifying SQL queries using Lean*, `arXiv:2611.33181`, 2026) & **`ufmg-smite/lean-smt`** (Apache-2.0, https://github.com/ufmg-smite/lean-smt) — Inspired finite relational algebra SQL query equivalence modeling in `spec/LeanRein/RelationalSqlSpec.lean`.

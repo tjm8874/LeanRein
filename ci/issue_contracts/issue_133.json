@@ -1,0 +1,21 @@
+{
+  "issue": 133,
+  "base_commit": "8debdd5",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/stateful_conformance_test.go",
+  "repro_test": "TestStatefulConformance500TracesAgainstLeanOracle",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/StatefulConformance.lean",
+      "pattern": "theorem stateful_trace_preserves_invariants"
+    },
+    {
+      "file": "spec/LeanRein/RelationalSqlSpec.lean",
+      "pattern": "theorem relational_usage_summary_conserves"
+    },
+    {
+      "file": "scripts/check_all_gates.sh",
+      "pattern": "ci/check_stateful_conformance\\.py"
+    }
+  ]
+}

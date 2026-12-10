@@ -51,6 +51,9 @@
   "LeanRein.OracleKernel.risk_all_480_kernel_sound": "bc8ea7e15e31688ef2cdd0369526bc0ac5c29bb80fc48bb5099ed3294183a2c7",
   "LeanRein.Policy.ClampTaintRank.correct": "432513b3b7d1a04ba36b68a5ecb2753957560fe73f53c2651a895dca5304b811",
   "LeanRein.Policy.IsTerminalRunStatus.correct": "ac6b1c382d388785c5ec0ef917324e68a25cc4d9747c3fa442866d971691dc15",
+  "LeanRein.RelationalSqlSpec.relational_fork_cte_monotone": "f9f92e9e4d3c4c2ac6abadbf289b29f9781c1818aae37ca93f4ee53731ec58f3",
+  "LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated": "161d5f47576a46dd4d838a0d4df4d5669bc9a95e3f1b7ecdd3265345e2438a95",
+  "LeanRein.RelationalSqlSpec.relational_usage_summary_conserves": "c7707e913753e27e6255e40550f0e322580df48e12ef43e66fe0e80ce9bfce4a",
   "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty": "846497b542079d395d47fce7079be9507a6a62c7a6dc9bb06e6e974cf58d2f4b",
   "LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete": "acea36fcf228b1583d79cc2b101a143be254a32bb00068eba64e11a96936b72e",
   "LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval": "f4802bc111fe9142406f29b99c1f60d1bcecc29f7f0848a7ad904498fc8bf60b",
@@ -71,5 +74,9 @@
   "LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel": "badb26d31e48faa470c671c0dc3d78fe62e1e916c024f283510091b817126f55",
   "LeanRein.SessionRun.packet_files_confined": "e0cdb3d3916f71859178daa7d70a0915c8a3afbdccace7305b61fb65fbe793c2",
   "LeanRein.SessionRun.share_same_project_and_frozen": "55df7bb5083973d13d02dc1958b4f76e2a8e6aa60568dc512eef295601f6f4c2",
-  "LeanRein.SessionRun.tombstone_irreversible": "1a6eb41ed9a198f45bdb5643717ad83875fc400ed901cd18717eb132bcef0705"
+  "LeanRein.SessionRun.tombstone_irreversible": "1a6eb41ed9a198f45bdb5643717ad83875fc400ed901cd18717eb132bcef0705",
+  "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent": "176dd4c2c699aa282ee84065119a5bc6496b1eb74deb84be1d04b6ebc92aadea",
+  "LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm": "e19a566d33342ba508cf324c7cffe13947ce69ca3b60a193a1050bf95409a92f",
+  "LeanRein.StatefulConformance.stateful_step_preserves_invariants": "5d377dfa57ba7f2091bac27c8b426a3be146414043a9c7b5d573e4d0bf3f0169",
+  "LeanRein.StatefulConformance.stateful_trace_preserves_invariants": "ea13043d3375a0646c9934121af2889a0e3ca624e2f244835758b7998ea0694e"
 }

@@ -16,6 +16,8 @@ import LeanRein.HashEdit
 import LeanRein.OracleKernel
 import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
+import LeanRein.StatefulConformance
+import LeanRein.RelationalSqlSpec
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy
 import LeanRein.Bridge.Policy

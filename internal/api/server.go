@@ -22,7 +22,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.10.0"
+const ReleaseVersion = "1.11.0"
 
 type Server struct {
 	ProjectID     string

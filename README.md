@@ -70,9 +70,9 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.10.0` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.11.0` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.10.0` (Atomic Single-Tx Peer Reserve+Dispatch Joint FSM SSOT & Go AST Method-Level Gate 2F `#131`–`#132` — 73 Locked Lean 4 Theorems, 53 SQLite Triggers, Gates 0–5B Verified)
+### Current Release Status: `v1.11.0` (Stateful Crash-Recovery Conformance Oracle 500 Traces & Relational SQL CTE Equivalence `#133` — 80 Locked Lean 4 Theorems, 53 SQLite Triggers, Gates 0–5B Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |

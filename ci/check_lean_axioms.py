@@ -239,7 +239,7 @@ def main() -> int:
             return 1
 
     receipt = {
-        "schema_version": "1.10.0",
+        "schema_version": "1.11.0",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
         "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],

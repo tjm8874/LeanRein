@@ -228,8 +228,9 @@ print(
 )
 PY
 
-echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite & Guard Mutation (#53/#54/#68) ==="
+echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite, Guard Mutation & Stateful Conformance (#53/#54/#68/#133) ==="
 python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
+python3 "$ROOT_DIR/ci/check_stateful_conformance.py"
 
-echo "=== ALL LEANREIN v1.10.0 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.11.0 GATES PASSED ==="

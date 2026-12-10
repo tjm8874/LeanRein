@@ -4,6 +4,8 @@ import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.SQLTriggerSpec
 import LeanRein.SSOTIr
+import LeanRein.StatefulConformance
+import LeanRein.RelationalSqlSpec
 
 /-!
 # LeanRein Executable Oracle CLI (Gate 1G Layer 4 / #91)
@@ -31,6 +33,67 @@ def compactPendingIds (items : List (Nat × String)) : List String :=
   let sorted := items.mergeSort (fun a b =>
     if a.1 != b.1 then a.1 < b.1 else a.2 <= b.2)
   (sorted.take 20).map Prod.snd
+
+private def jointToWire : LeanRein.SSOTIr.PeerDispatchJointState → String
+  | .none               => "none"
+  | .failedNoRes        => "failed_no_res"
+  | .dispatchedReserved => "dispatched_reserved"
+  | .confirmedSettled   => "confirmed_settled"
+  | .unknownSettled     => "unknown_settled"
+  | .preSendRefunded    => "pre_send_refunded"
+  | .reconciledUnknown  => "reconciled_unknown"
+
+private def parseTraceEvent (tok : String) : Option LeanRein.StatefulConformance.TraceEvent :=
+  match tok.splitOn ":" with
+  | ["dispatch", amtStr] => amtStr.toNat?.map .dispatchAtomic
+  | ["downgrade"]        => some .downgradeEgress
+  | ["restore"]          => some .restoreEgress
+  | ["confirm", actStr]  => actStr.toNat?.map .confirmSettle
+  | ["unknown"]          => some .unknownSettle
+  | ["presend_fail"]     => some .preSendFail
+  | ["crash_recover"]    => some .crashAndRecoverExpired
+  | _                    => none
+
+private def evalTraceLine (line : String) : String :=
+  -- Input line format: `<cap>|<ev1>,<ev2>,...`
+  -- Output line format: `ok|<ok1>,<ok2>,...|res=<r>|set=<st>|ref=<rf>|com=<c>|joint=<j>|eg=<0|1>`
+  match line.splitOn "|" with
+  | [capStr, evsStr] =>
+    match capStr.toNat? with
+    | some cap =>
+      let initSt := LeanRein.StatefulConformance.initTraceState cap true
+      let toks := if evsStr.isEmpty then [] else evsStr.splitOn ","
+      let (finalSt, oks) := toks.foldl (fun (st, acc) tok =>
+        match parseTraceEvent tok with
+        | some ev =>
+          let (nxt, ok) := LeanRein.StatefulConformance.traceStep st ev
+          (nxt, acc ++ [if ok then "1" else "0"])
+        | none => (st, acc ++ ["ERR"])
+      ) (initSt, [])
+      s!"ok|{String.intercalate "," oks}|{finalSt.reserved}|{finalSt.settled}|{finalSt.refunded}|{finalSt.committedTotal}|{jointToWire finalSt.joint}|{if finalSt.egressAllowed then 1 else 0}"
+    | none => "err|bad_cap"
+  | _ => "err|bad_format"
+
+private def evalRelForkLine (line : String) : String :=
+  -- Input: `<leafSid>|<s1:parent:forkSeq,...>|<e1:sid:taint,...>`
+  match line.splitOn "|" with
+  | [leaf, sStr, eStr] =>
+    let sessions : List LeanRein.RelationalSqlSpec.SessionRow :=
+      (if sStr.isEmpty then [] else sStr.splitOn ",").filterMap (fun row =>
+        match row.splitOn ":" with
+        | [sid, pid, fseq] =>
+          some { id := sid
+               , parentSessionId := if pid.isEmpty then none else some pid
+               , forkedAtEventId := fseq.toNat? }
+        | _ => none)
+    let events : List LeanRein.RelationalSqlSpec.EventRow :=
+      (if eStr.isEmpty then [] else eStr.splitOn ",").filterMap (fun row =>
+        match row.splitOn ":" with
+        | [eid, sid, tc] =>
+          eid.toNat?.map (fun n => { eventId := n, sessionId := sid, taintClass := tc })
+        | _ => none)
+    toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf 32)
+  | _ => "err"
 
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -95,8 +158,24 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       IO.eprintln "usage: leanrein-oracle step-stall <warned:0|1> <stepsWithoutProgress> <treeCycled:0|1>"
       return 2
+  | ["trace-batch"] =>
+    let stdin ← IO.getStdin
+    let raw ← stdin.readToEnd
+    for ln in raw.splitOn "\n" do
+      let t := ln.trimAscii.toString
+      if !t.isEmpty then
+        IO.println (evalTraceLine t)
+    return 0
+  | ["rel-fork-batch"] =>
+    let stdin ← IO.getStdin
+    let raw ← stdin.readToEnd
+    for ln in raw.splitOn "\n" do
+      let t := ln.trimAscii.toString
+      if !t.isEmpty then
+        IO.println (evalRelForkLine t)
+    return 0
   | _ =>
-    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall> ..."
+    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall|trace-batch|rel-fork-batch> ..."
     return 2
 
 end LeanRein.OracleCli

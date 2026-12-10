@@ -13,6 +13,8 @@ import LeanRein.HashEdit
 import LeanRein.OracleKernel
 import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
+import LeanRein.StatefulConformance
+import LeanRein.RelationalSqlSpec
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy
 import LeanRein.Bridge.Policy
@@ -207,6 +209,27 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/SSOTIr.lean"
       declName := "LeanRein.SSOTIr.peer_joint_budget_reject_zero_res"
       summary := "Atomic budget rejection terminates effect as failed with zero active reservations (#100/#131)" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.stateful_step_preserves_invariants"
+      summary := "Single stateful peer dispatch/crash/recovery step preserves cap, conservation, and zero-orphan invariants (#133)" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.stateful_trace_preserves_invariants"
+      summary := "Arbitrary finite event traces preserve budget cap, micro-USD conservation, and zero orphan reserved (#133)" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm"
+      summary := "In-flight dispatchedReserved peer call still confirms and settles after egress downgrade (#127/#133)" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent"
+      summary := "Crash recovery eliminates orphan reserved rows and is idempotent on repeat execution (#129/#131/#133)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.relational_fork_cte_monotone"
+      summary := "Relational algebra model of WITH RECURSIVE fork taint CTE is monotone under event appends (#133)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated"
+      summary := "Relational fork CTE isolates child sessions from parent events appended after forked_at_event_id (#133)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.relational_usage_summary_conserves"
+      summary := "Relational usage_ledger aggregation conserves reserved + settled + refunded = committedTotal (#133)" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.fsm_run_terminal_absorbing"
       summary := "Machine-extracted go2lean CanTransitionRunStatus enforces Lean SSOTIr FSM absorption and reconcile_required->cancelled only" }

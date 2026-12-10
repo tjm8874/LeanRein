@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Gate 3 Stateful Trace & Crash-Recovery Conformance Oracle + Relational SQL Differential (#133).
+
+Clean-room Veil / Plausible / SeQLean-inspired conformance verification:
+  1. Generates 500 deterministic seeded stateful traces (4,000+ events: atomic dispatch,
+     egress downgrade/restore, confirm/unknown/pre-send settlement, crash+expired recovery).
+  2. Evaluates all 500 traces in ONE `leanrein-oracle trace-batch` invocation (measuring latency).
+  3. Replays all 500 traces against live SQLite (`db/schema.sql`, all 53 triggers) and asserts
+     100% step-by-step accept/reject and balance/conservation agreement.
+  4. Injects a `#131`-class split-transaction crash-recovery mutant and proves the conformance
+     oracle kills it with `ORPHAN_RESERVED_DETECTED` (Real Red->Green).
+  5. Evaluates 100 multi-branch fork trees through `leanrein-oracle rel-fork-batch` vs live
+     SQLite `WITH RECURSIVE anc` CTE and asserts 100/100 exact equivalence.
+"""
+from __future__ import annotations
+
+import pathlib
+import random
+import sqlite3
+import subprocess
+import sys
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCHEMA_SQL = (ROOT / "db/schema.sql").read_text(encoding="utf-8")
+ORACLE_BIN = ROOT / "spec/.lake/build/bin/leanrein-oracle"
+
+
+def _run_oracle_batch(mode: str, lines: list[str]) -> tuple[list[str], float]:
+    cmd = [str(ORACLE_BIN), mode] if ORACLE_BIN.is_file() else ["lake", "exe", "leanrein-oracle", mode]
+    t0 = time.perf_counter()
+    r = subprocess.run(
+        cmd,
+        input="\n".join(lines) + "\n",
+        cwd=str(ROOT / "spec"),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    dt_ms = (time.perf_counter() - t0) * 1000.0
+    out = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+    assert len(out) == len(lines), f"oracle {mode}: sent {len(lines)} lines, got {len(out)}"
+    return out, dt_ms
+
+
+def _init_trace_db(cap: int) -> sqlite3.Connection:
+    con = sqlite3.connect(":memory:", isolation_level=None)
+    con.execute("PRAGMA foreign_keys = ON;")
+    con.executescript(SCHEMA_SQL)
+    con.executescript(
+        f"""
+        INSERT INTO principals VALUES ('human:owner','human','Owner',NULL,'loopback',1);
+        INSERT INTO projects VALUES ('p1','p1','/tmp/p1','cloud_allowed','standard',{cap},3,5,'cfg_sha1',1);
+        INSERT INTO project_members(project_id, principal_id, role, joined_at) VALUES ('p1','human:owner','owner',1);
+        INSERT INTO agent_profiles VALUES ('default',1,'Default','sys','profile_project','{{}}','[]',1);
+        INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, title, created_at, updated_at)
+          VALUES ('s1','p1','personal_dm','human:owner','default',1,'s1',1,1);
+        INSERT INTO peer_connectors(connector_id, vendor, transport, auth_kind, credential_ref, model_family, trust_zone, tos_review_ref, enabled, created_at)
+          VALUES ('pc1','openrouter','vendor_api','api_key','env:OR','grok','external_cloud','tos',1,1);
+        """
+    )
+    return con
+
+
+def _replay_trace_sqlite(cap: int, events: list[str], inject_split_tx_mutant: bool = False) -> tuple[list[str], int, int, int]:
+    con = _init_trace_db(cap)
+    now = 1_700_000_000
+    active_eff: str | None = None
+    active_res: str | None = None
+    seq = 0
+    oks: list[str] = []
+
+    for tok in events:
+        seq += 1
+        parts = tok.split(":")
+        op = parts[0]
+
+        if op == "dispatch":
+            amt = int(parts[1])
+            if active_eff is not None:
+                oks.append("0")
+                continue
+            eff_id = f"ef-{seq}"
+            res_id = f"res-{seq}"
+            try:
+                con.execute("BEGIN")
+                # 1. Insert prepared effect (triggers enforce 2-axis egress!)
+                con.execute(
+                    "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, connector_id, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, lease_owner, lease_expires_at, status, updated_at) "
+                    "VALUES (?, 'p1', NULL, 'tr', 's1', 'pc1', 'peer_dispatch', 'peer:grok', ?, 'sha', 'core', ?, 'prepared', ?)",
+                    (eff_id, eff_id, now + 120, now),
+                )
+                used = con.execute(
+                    "SELECT COALESCE(SUM(CASE WHEN state='reserved' THEN reserved_micro_usd WHEN state IN ('settled','settled_uncancelable_unknown') THEN settled_micro_usd ELSE 0 END), 0) FROM usage_ledger WHERE project_id='p1'"
+                ).fetchone()[0]
+                if used + amt > cap:
+                    # Atomic budget rejection: mark effect failed, 0 usage_ledger rows (#100, #131)
+                    con.execute("UPDATE external_effects SET status='failed', updated_at=? WHERE effect_id=?", (now, eff_id))
+                    con.execute("COMMIT")
+                    oks.append("0")
+                    continue
+                con.execute(
+                    "INSERT INTO usage_ledger(reservation_id, run_id, chain_id, run_id_audit, project_id, principal_id, automation_id, accounting_day_utc, pricing_version, endpoint_id, model, unit_kind, input_units, output_units, reserved_micro_usd, settled_micro_usd, state, latency_ms, created_at) "
+                    "VALUES (?, NULL, NULL, 'tr', 'p1', 'human:owner', NULL, '2026-12-10', '0.9.5', 'grok', 'grok-4', 'tokens', 0, 0, ?, 0, 'reserved', 0, ?)",
+                    (res_id, amt, now),
+                )
+                if not inject_split_tx_mutant:
+                    con.execute(
+                        "UPDATE external_effects SET status='dispatched_unknown', external_receipt_id=?, updated_at=? WHERE effect_id=?",
+                        ("res:" + res_id, now, eff_id),
+                    )
+                con.execute("COMMIT")
+                active_eff = eff_id
+                active_res = res_id
+                oks.append("1")
+            except sqlite3.DatabaseError:
+                con.execute("ROLLBACK")
+                oks.append("0")
+
+        elif op == "downgrade":
+            con.execute("UPDATE projects SET inference_egress='loopback_only', channel_connector_egress='none' WHERE id='p1'")
+            oks.append("1")
+
+        elif op == "restore":
+            con.execute("UPDATE projects SET inference_egress='cloud_allowed', channel_connector_egress='standard' WHERE id='p1'")
+            oks.append("1")
+
+        elif op == "confirm":
+            actual = int(parts[1])
+            if active_eff is None or active_res is None:
+                oks.append("0")
+                continue
+            reserved = con.execute("SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id=?", (active_res,)).fetchone()[0]
+            bounded = min(actual, reserved)
+            con.execute("BEGIN")
+            con.execute("UPDATE usage_ledger SET state='settled', settled_micro_usd=? WHERE reservation_id=? AND state='reserved'", (bounded, active_res))
+            con.execute("UPDATE external_effects SET status='confirmed', external_receipt_id='grok-4', updated_at=? WHERE effect_id=?", (now, active_eff))
+            con.execute("COMMIT")
+            active_eff = None
+            active_res = None
+            oks.append("1")
+
+        elif op == "unknown":
+            if active_eff is None or active_res is None:
+                oks.append("0")
+                continue
+            reserved = con.execute("SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id=?", (active_res,)).fetchone()[0]
+            con.execute("BEGIN")
+            con.execute("UPDATE usage_ledger SET state='settled_uncancelable_unknown', settled_micro_usd=? WHERE reservation_id=? AND state='reserved'", (reserved, active_res))
+            con.execute("UPDATE external_effects SET status='dispatched_unknown', external_receipt_id=?, updated_at=? WHERE effect_id=?", ("settled_unknown:" + active_res, now, active_eff))
+            con.execute("COMMIT")
+            active_eff = None
+            active_res = None
+            oks.append("1")
+
+        elif op == "presend_fail":
+            if active_eff is None or active_res is None:
+                oks.append("0")
+                continue
+            con.execute("BEGIN")
+            con.execute("UPDATE usage_ledger SET state='refunded', settled_micro_usd=0 WHERE reservation_id=? AND state='reserved'", (active_res,))
+            con.execute("UPDATE external_effects SET status='canceled_before_dispatch', external_receipt_id='', updated_at=? WHERE effect_id=?", (now, active_eff))
+            con.execute("COMMIT")
+            active_eff = None
+            active_res = None
+            oks.append("1")
+
+        elif op == "crash_recover":
+            now += 300  # expire lease
+            con.execute("BEGIN")
+            con.execute("UPDATE external_effects SET status='reconcile_required', updated_at=? WHERE status='prepared' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?", (now, now))
+            pairs = con.execute(
+                "SELECT e.effect_id, SUBSTR(e.external_receipt_id, 5) FROM external_effects e "
+                "JOIN usage_ledger u ON u.reservation_id = SUBSTR(e.external_receipt_id, 5) "
+                "WHERE e.status='dispatched_unknown' AND e.lease_expires_at IS NOT NULL AND e.lease_expires_at < ? "
+                "AND e.external_receipt_id LIKE 'res:%' AND u.state='reserved'",
+                (now,),
+            ).fetchall()
+            for ef, rid in pairs:
+                res_amt = con.execute("SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id=?", (rid,)).fetchone()[0]
+                con.execute("UPDATE usage_ledger SET state='settled_uncancelable_unknown', settled_micro_usd=? WHERE reservation_id=? AND state='reserved'", (res_amt, rid))
+                con.execute("UPDATE external_effects SET status='reconcile_required', external_receipt_id=?, updated_at=? WHERE effect_id=?", ("reconciled:" + rid, now, ef))
+            con.execute("COMMIT")
+            if pairs:
+                active_eff = None
+                active_res = None
+                oks.append("1")
+            else:
+                oks.append("0")
+
+    res_sum, set_sum, com_sum = con.execute(
+        "SELECT "
+        "  COALESCE(SUM(CASE WHEN state='reserved' THEN reserved_micro_usd ELSE 0 END), 0), "
+        "  COALESCE(SUM(CASE WHEN state IN ('settled','settled_uncancelable_unknown') THEN settled_micro_usd ELSE 0 END), 0), "
+        "  COALESCE(SUM(reserved_micro_usd), 0) "
+        "FROM usage_ledger"
+    ).fetchone()
+    con.close()
+    return oks, res_sum, set_sum, com_sum
+
+
+def check_500_stateful_traces() -> None:
+    rng = random.Random(133)
+    traces: list[tuple[int, list[str]]] = []
+    batch_lines: list[str] = []
+    for _ in range(500):
+        cap = rng.choice([0, 50, 100, 250, 500])
+        n_steps = rng.randint(6, 12)
+        evs: list[str] = []
+        for _ in range(n_steps):
+            kind = rng.choice(["dispatch", "dispatch", "downgrade", "restore", "confirm", "unknown", "presend_fail", "crash_recover"])
+            if kind == "dispatch":
+                evs.append(f"dispatch:{rng.choice([0, 25, 60, 100, 150])}")
+            elif kind == "confirm":
+                evs.append(f"confirm:{rng.choice([0, 10, 40, 120, 300])}")
+            else:
+                evs.append(kind)
+        traces.append((cap, evs))
+        batch_lines.append(f"{cap}|{','.join(evs)}")
+
+    oracle_outs, oracle_ms = _run_oracle_batch("trace-batch", batch_lines)
+    total_events = 0
+    for idx, ((cap, evs), o_line) in enumerate(zip(traces, oracle_outs)):
+        total_events += len(evs)
+        parts = o_line.split("|")
+        assert parts[0] == "ok", f"trace {idx} oracle error: {o_line}"
+        want_oks = parts[1].split(",") if parts[1] else []
+        want_res, want_set, want_ref, want_com = int(parts[2]), int(parts[3]), int(parts[4]), int(parts[5])
+        assert want_res + want_set + want_ref == want_com
+        assert want_res + want_set <= cap
+
+        got_oks, got_res, got_set, got_com = _replay_trace_sqlite(cap, evs)
+        assert (got_oks, got_res, got_set, got_com) == (want_oks, want_res, want_set, want_com), (
+            f"Stateful conformance mismatch on trace #{idx} (cap={cap}, evs={evs}):\n"
+            f"  SQLite: oks={got_oks} res={got_res} set={got_set} com={got_com}\n"
+            f"  Lean  : oks={want_oks} res={want_res} set={want_set} com={want_com}"
+        )
+
+    # Real Red->Green mutant (#131): split-Tx mutant leaves orphan reserved after crash_recover -> MUST be caught!
+    mut_cap = 200
+    mut_evs = ["dispatch:100", "crash_recover"]
+    o_mut, _ = _run_oracle_batch("trace-batch", [f"{mut_cap}|{','.join(mut_evs)}"])
+    want_mut_res = int(o_mut[0].split("|")[2])
+    assert want_mut_res == 0
+    _, got_mut_res, _, _ = _replay_trace_sqlite(mut_cap, mut_evs, inject_split_tx_mutant=True)
+    assert got_mut_res == 100 and got_mut_res != want_mut_res, (
+        "SURVIVING #131 MUTANT: split-Tx crash_recover did not diverge from Lean oracle!"
+    )
+    print(
+        f"[Gate 3 Stateful Conformance] OK: 500/500 traces ({total_events} events) matched Lean StatefulConformance "
+        f"(oracle batch={oracle_ms:.1f}ms, #131 split-Tx crash mutant KILLED: orphan_reserved={got_mut_res} vs lean=0)."
+    )
+
+
+def check_100_relational_sql_trees() -> None:
+    rng = random.Random(13301)
+    taints = ["none", "repo_pinned", "external"]
+    cases = []
+    batch_lines = []
+    for _ in range(100):
+        n_sess = rng.randint(2, 7)
+        sessions = [("t0", "", "")]
+        for i in range(1, n_sess):
+            parent = f"t{rng.randint(0, i - 1)}"
+            fork_seq = str(rng.randint(1, 5))
+            sessions.append((f"t{i}", parent, fork_seq))
+        events = []
+        for eid in range(1, 8):
+            sid = f"t{rng.randint(0, n_sess - 1)}"
+            tc = rng.choice(taints)
+            events.append((eid, sid, tc))
+        leaf = f"t{n_sess - 1}"
+        cases.append((leaf, sessions, events))
+        s_str = ",".join(f"{a}:{b}:{c}" for a, b, c in sessions)
+        e_str = ",".join(f"{a}:{b}:{c}" for a, b, c in events)
+        batch_lines.append(f"{leaf}|{s_str}|{e_str}")
+
+    oracle_outs, oracle_ms = _run_oracle_batch("rel-fork-batch", batch_lines)
+    for idx, ((leaf, sessions, events), want_rank) in enumerate(zip(cases, oracle_outs)):
+        con = _init_trace_db(1000)
+        for sid, pid, fseq in sessions:
+            if sid == "t0":
+                con.execute(
+                    "INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, title, created_at, updated_at) "
+                    "VALUES ('t0','p1','personal_dm','human:owner','default',1,'t0',1,1)"
+                )
+            else:
+                con.execute(
+                    "INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, parent_session_id, forked_at_event_id, title, created_at, updated_at) "
+                    "VALUES (?,'p1','personal_dm','human:owner','default',1,?,?,?,1,1)",
+                    (sid, pid, int(fseq), sid),
+                )
+        for eid, sid, tc in events:
+            con.execute(
+                "INSERT INTO events(event_id, session_id, run_id, turn_seq, kind, taint_class, parts_json, text_content, created_at) "
+                "VALUES (?, ?, NULL, ?, 'user_msg', ?, '[]', 'ev', 1)",
+                (eid, sid, eid, tc),
+            )
+        sql_rank = con.execute(
+            """
+            WITH RECURSIVE anc(sid, max_seq, d) AS (
+              SELECT id, 9223372036854775807, 0 FROM sessions WHERE id = ?
+              UNION ALL
+              SELECT s.parent_session_id, MIN(anc.max_seq, COALESCE(s.forked_at_event_id, 9223372036854775807)), anc.d + 1
+                FROM sessions s JOIN anc ON s.id = anc.sid
+               WHERE s.parent_session_id IS NOT NULL AND anc.d < 32
+            )
+            SELECT COALESCE(MAX(CASE e.taint_class WHEN 'none' THEN 0 WHEN 'repo_pinned' THEN 1 ELSE 2 END), 0)
+              FROM events e JOIN anc ON e.session_id = anc.sid
+             WHERE e.event_id <= anc.max_seq
+            """,
+            (leaf,),
+        ).fetchone()[0]
+        con.close()
+        assert str(sql_rank) == want_rank, (
+            f"Relational SQL CTE mismatch on tree #{idx} (leaf={leaf}): sqlite={sql_rank} vs lean={want_rank}"
+        )
+
+    print(f"[Gate 3 Relational SQL Diff] OK: 100/100 random fork trees matched Lean RelationalSqlSpec (oracle batch={oracle_ms:.1f}ms).")
+
+
+def main() -> int:
+    check_500_stateful_traces()
+    check_100_relational_sql_trees()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
