@@ -252,12 +252,44 @@ def check_500_stateful_traces() -> None:
     )
 
 
+def _load_prod_session_ancestry_cte() -> str:
+    """Extract the exact production `sessionAncestryCTE` from internal/session/session.go (#137).
+    Zero CI-only recursive SQL duplication."""
+    import re
+    src = (ROOT / "internal/session/session.go").read_text(encoding="utf-8")
+    m = re.search(r"const\s+sessionAncestryCTE\s*=\s*`([^`]+)`", src)
+    assert m, "could not extract production sessionAncestryCTE from internal/session/session.go"
+    return m.group(1)
+
+
 def check_100_relational_sql_trees() -> None:
+    prod_cte = _load_prod_session_ancestry_cte()
+    prod_taint_sql = (
+        prod_cte
+        + "\nSELECT COALESCE(MAX(CASE e.taint_class WHEN 'external' THEN 2 WHEN 'repo_pinned' THEN 1 ELSE 0 END), 0)\n"
+        + "  FROM events e JOIN anc ON e.session_id = anc.id WHERE e.event_id <= anc.max_ev"
+    )
+
     rng = random.Random(13301)
     taints = ["none", "repo_pinned", "external"]
     cases = []
     batch_lines = []
-    for _ in range(100):
+
+    # (#137) Deterministic depth 0, 31, 32, 33 linear chains (acyclic same-project precondition)
+    # with root repo_pinned event at event_id=1 and fork boundary exact (1) vs after (event_id=2 > 1).
+    for depth in (0, 31, 32, 33):
+        for ev_id in (1, 2):
+            sessions = [("d0", "", "")]
+            for step in range(1, depth + 1):
+                sessions.append((f"d{step}", f"d{step - 1}", "1"))
+            events = [(ev_id, "d0", "repo_pinned")]
+            leaf = f"d{depth}"
+            cases.append((f"depth={depth},ev={ev_id}", leaf, sessions, events))
+            s_str = ",".join(f"{a}:{b}:{c}" for a, b, c in sessions)
+            e_str = ",".join(f"{a}:{b}:{c}" for a, b, c in events)
+            batch_lines.append(f"{leaf}|{s_str}|{e_str}")
+
+    for idx in range(100):
         n_sess = rng.randint(2, 7)
         sessions = [("t0", "", "")]
         for i in range(1, n_sess):
@@ -270,19 +302,20 @@ def check_100_relational_sql_trees() -> None:
             tc = rng.choice(taints)
             events.append((eid, sid, tc))
         leaf = f"t{n_sess - 1}"
-        cases.append((leaf, sessions, events))
+        cases.append((f"rand#{idx}", leaf, sessions, events))
         s_str = ",".join(f"{a}:{b}:{c}" for a, b, c in sessions)
         e_str = ",".join(f"{a}:{b}:{c}" for a, b, c in events)
         batch_lines.append(f"{leaf}|{s_str}|{e_str}")
 
     oracle_outs, oracle_ms = _run_oracle_batch("rel-fork-batch", batch_lines)
-    for idx, ((leaf, sessions, events), want_rank) in enumerate(zip(cases, oracle_outs)):
+    for (label, leaf, sessions, events), want_rank in zip(cases, oracle_outs):
         con = _init_trace_db(1000)
         for sid, pid, fseq in sessions:
-            if sid == "t0":
+            if not pid:
                 con.execute(
                     "INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, title, created_at, updated_at) "
-                    "VALUES ('t0','p1','personal_dm','human:owner','default',1,'t0',1,1)"
+                    "VALUES (?,'p1','personal_dm','human:owner','default',1,?,1,1)",
+                    (sid, sid),
                 )
             else:
                 con.execute(
@@ -296,27 +329,16 @@ def check_100_relational_sql_trees() -> None:
                 "VALUES (?, ?, NULL, ?, 'user_msg', ?, '[]', 'ev', 1)",
                 (eid, sid, eid, tc),
             )
-        sql_rank = con.execute(
-            """
-            WITH RECURSIVE anc(sid, max_seq, d) AS (
-              SELECT id, 9223372036854775807, 0 FROM sessions WHERE id = ?
-              UNION ALL
-              SELECT s.parent_session_id, MIN(anc.max_seq, COALESCE(s.forked_at_event_id, 9223372036854775807)), anc.d + 1
-                FROM sessions s JOIN anc ON s.id = anc.sid
-               WHERE s.parent_session_id IS NOT NULL AND anc.d < 32
-            )
-            SELECT COALESCE(MAX(CASE e.taint_class WHEN 'none' THEN 0 WHEN 'repo_pinned' THEN 1 ELSE 2 END), 0)
-              FROM events e JOIN anc ON e.session_id = anc.sid
-             WHERE e.event_id <= anc.max_seq
-            """,
-            (leaf,),
-        ).fetchone()[0]
+        sql_rank = con.execute(prod_taint_sql, (leaf,)).fetchone()[0]
         con.close()
         assert str(sql_rank) == want_rank, (
-            f"Relational SQL CTE mismatch on tree #{idx} (leaf={leaf}): sqlite={sql_rank} vs lean={want_rank}"
+            f"Relational SQL CTE mismatch on {label} (leaf={leaf}): prod_sqlite={sql_rank} vs lean={want_rank}"
         )
 
-    print(f"[Gate 3 Relational SQL Diff] OK: 100/100 random fork trees matched Lean RelationalSqlSpec (oracle batch={oracle_ms:.1f}ms).")
+    print(
+        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 boundary chains + 100/100 random fork trees "
+        f"matched Lean RelationalSqlSpec via production sessionAncestryCTE (oracle batch={oracle_ms:.1f}ms)."
+    )
 
 
 def main() -> int:

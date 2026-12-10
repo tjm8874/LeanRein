@@ -1,0 +1,17 @@
+{
+  "issue": 138,
+  "base_commit": "3b7b73e",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue136_138_regression_test.go",
+  "repro_test": "TestIssue138_RefundTriggerUsesPartialIndexAndBlocksAllThreeReceiptFormats",
+  "required_production_callsites": [
+    {
+      "file": "db/schema.sql",
+      "pattern": "CREATE INDEX idx_external_effects_receipt_joint_guard"
+    },
+    {
+      "file": "internal/store/migrate.go",
+      "pattern": "canon\\.indexes"
+    }
+  ]
+}

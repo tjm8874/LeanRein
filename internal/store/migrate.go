@@ -125,6 +125,7 @@ END;`
 
 type canonicalSchemaObjects struct {
 	tables        map[string]string
+	indexes       map[string]string
 	triggers      map[string]string
 	indexesByTbl  map[string][]string
 	triggersByTbl map[string][]string
@@ -143,6 +144,7 @@ func loadCanonicalSchemaObjects(ctx context.Context) (*canonicalSchemaObjects, e
 	}
 	out := &canonicalSchemaObjects{
 		tables:        map[string]string{},
+		indexes:       map[string]string{},
 		triggers:      map[string]string{},
 		indexesByTbl:  map[string][]string{},
 		triggersByTbl: map[string][]string{},
@@ -167,6 +169,7 @@ func loadCanonicalSchemaObjects(ctx context.Context) (*canonicalSchemaObjects, e
 		case "table":
 			out.tables[name] = sqlText
 		case "index":
+			out.indexes[name] = sqlText
 			out.indexesByTbl[tbl] = append(out.indexesByTbl[tbl], sqlText)
 		case "trigger":
 			out.triggers[name] = sqlText
@@ -248,15 +251,17 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers
 	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
 	isLegacyV180To111 := reg == policy.CanonicalRegularTables && trg == policy.LegacyV180Triggers
-	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180To111) {
-		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, or %d/%d)",
+	isLegacyV1120 := reg == policy.CanonicalRegularTables && trg == policy.CanonicalTriggers
+	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180To111 || isLegacyV1120) {
+		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, %d/%d, or %d/%d)",
 			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
 			policy.LegacyV120RegularTables, policy.LegacyV120Triggers,
-			policy.CanonicalRegularTables, policy.LegacyV180Triggers)
+			policy.CanonicalRegularTables, policy.LegacyV180Triggers,
+			policy.CanonicalRegularTables, policy.CanonicalTriggers)
 	}
 	var migVer string
 	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil ||
-		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150" && migVer != "180" && migVer != "190") {
+		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150" && migVer != "180" && migVer != "190" && migVer != "1120") {
 		return fmt.Errorf("unrecognized legacy schema_migrations version %q", migVer)
 	}
 	canon, err := loadCanonicalSchemaObjects(ctx)
@@ -294,12 +299,25 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
-	if isLegacyV120To170 || isLegacyV180To111 {
+	if isLegacyV120To170 || isLegacyV180To111 || isLegacyV1120 {
 		if isLegacyV120To170 && len(existingTrgs) != policy.LegacyV120Triggers {
 			return fmt.Errorf("v1.2.x-v1.7.x migration requires %d verified triggers, got %d", policy.LegacyV120Triggers, len(existingTrgs))
 		}
 		if isLegacyV180To111 && len(existingTrgs) != policy.LegacyV180Triggers {
 			return fmt.Errorf("v1.8.0-v1.11.0 migration requires %d verified triggers, got %d", policy.LegacyV180Triggers, len(existingTrgs))
+		}
+		if isLegacyV1120 && len(existingTrgs) != policy.CanonicalTriggers {
+			return fmt.Errorf("v1.12.0 migration requires %d verified triggers, got %d", policy.CanonicalTriggers, len(existingTrgs))
+		}
+		existingIdxs := map[string]bool{}
+		if idxRows, iErr := s.db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'"); iErr == nil {
+			for idxRows.Next() {
+				var iname string
+				if idxRows.Scan(&iname) == nil {
+					existingIdxs[iname] = true
+				}
+			}
+			idxRows.Close()
 		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
@@ -322,7 +340,13 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				return err
 			}
 		}
-		// Install newly added Lean-generated FSM triggers (#116).
+		for name, ddl := range canon.indexes {
+			if !existingIdxs[name] {
+				if _, err := tx.ExecContext(ctx, ddl); err != nil {
+					return fmt.Errorf("create canonical index %s: %w", name, err)
+				}
+			}
+		}
 		for name, ddl := range canon.triggers {
 			if _, exists := existingTrgs[name]; !exists {
 				if _, err := tx.ExecContext(ctx, ddl); err != nil {
@@ -330,7 +354,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				}
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (190, ?)", time.Now().Unix()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (1121, ?)", time.Now().Unix()); err != nil {
 			return err
 		}
 		if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {
@@ -408,12 +432,29 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	); err != nil {
 		return fmt.Errorf("backfill migrated events taint_class: %w", err)
 	}
+	existingIdxsV110 := map[string]bool{}
+	if idxRows, iErr := tx.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'"); iErr == nil {
+		for idxRows.Next() {
+			var iname string
+			if idxRows.Scan(&iname) == nil {
+				existingIdxsV110[iname] = true
+			}
+		}
+		idxRows.Close()
+	}
+	for name, ddl := range canon.indexes {
+		if !existingIdxsV110[name] {
+			if _, err := tx.ExecContext(ctx, ddl); err != nil {
+				return fmt.Errorf("create canonical index %s: %w", name, err)
+			}
+		}
+	}
 	for name, ddl := range canon.triggers {
 		if _, err := tx.ExecContext(ctx, ddl); err != nil {
 			return fmt.Errorf("create canonical trigger %s: %w", name, err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (180, ?)", time.Now().Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (1121, ?)", time.Now().Unix()); err != nil {
 		return err
 	}
 	// (#112, #126) Verify foreign key consistency after table rebuilds before commit and report offending rows.

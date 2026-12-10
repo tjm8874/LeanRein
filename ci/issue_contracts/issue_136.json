@@ -1,0 +1,17 @@
+{
+  "issue": 136,
+  "base_commit": "3b7b73e",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue136_138_regression_test.go",
+  "repro_test": "TestIssue136_PeerBudgetRejectRollsBackChainReservation",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger_dispatch.go",
+      "pattern": "SAVEPOINT sp_reserve6tier"
+    },
+    {
+      "file": "internal/store/ledger_dispatch.go",
+      "pattern": "ROLLBACK TO SAVEPOINT sp_reserve6tier"
+    }
+  ]
+}

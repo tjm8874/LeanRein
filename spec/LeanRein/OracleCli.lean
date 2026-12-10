@@ -92,7 +92,10 @@ private def evalRelForkLine (line : String) : String :=
         | [eid, sid, tc] =>
           eid.toNat?.map (fun n => { eventId := n, sessionId := sid, taintClass := tc })
         | _ => none)
-    toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf 32)
+    -- (#137) For valid acyclic same-project session graphs, `sessions.length` is an exact
+    -- upper bound on ancestor chain depth (no arbitrary 32-step truncation). Cycle safety
+    -- and same-project isolation are enforced separately by `sessionAncestryCTE` in SQLite.
+    toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf sessions.length)
   | _ => "err"
 
 def main (args : List String) : IO UInt32 := do

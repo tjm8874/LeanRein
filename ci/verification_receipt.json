@@ -17,7 +17,7 @@
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "kernel_verdict": "PROVEN",
   "lean_files_scanned": 22,
-  "schema_version": "1.12.0",
+  "schema_version": "1.12.1",
   "tcb_components": [
     "Lean 4 Kernel (spec/lean-toolchain)",
     "Lean 4 independent kernel replayer (lake env leanchecker LeanRein, ci/check_lean_independent.py)",

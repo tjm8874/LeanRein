@@ -1,0 +1,17 @@
+{
+  "issue": 137,
+  "base_commit": "3b7b73e",
+  "test_pkg": "./internal/session",
+  "test_file": "internal/session/fork_oracle_parity_test.go",
+  "repro_test": "TestIssue137_DeepForkTaintMatchesLeanOracle",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/OracleCli.lean",
+      "pattern": "sqlForkTaintQuery sessions events leaf sessions\\.length"
+    },
+    {
+      "file": "ci/check_stateful_conformance.py",
+      "pattern": "_load_prod_session_ancestry_cte"
+    }
+  ]
+}

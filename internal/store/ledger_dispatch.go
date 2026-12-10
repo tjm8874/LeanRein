@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -34,7 +35,23 @@ func (s *Store) PrepareReserveAndDispatchPeerAtomic(ctx context.Context, spec Pe
 		}
 		packetSHA = sha
 
+		// (#136) Wrap reserve6TierTx in a SQLite SAVEPOINT so that if Tier 5 (run_max) or any
+		// later tier rejects after Tier 4 incremented collab_chains.reserved_micro_usd, all
+		// partial reservation writes are rolled back before committing the failed-effect audit row.
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT sp_reserve6tier"); err != nil {
+			return fmt.Errorf("create reserve savepoint: %w", err)
+		}
 		if err := s.reserve6TierTx(ctx, tx, req, nowTime); err != nil {
+			if _, rbErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT sp_reserve6tier"); rbErr != nil {
+				return fmt.Errorf("%w (savepoint rollback error: %v)", err, rbErr)
+			}
+			if _, relErr := tx.ExecContext(ctx, "RELEASE SAVEPOINT sp_reserve6tier"); relErr != nil {
+				return fmt.Errorf("%w (savepoint release error: %v)", err, relErr)
+			}
+			// (#136) Non-budget DB errors propagate out so the outer WithWriteTx rolls back completely.
+			if !errors.Is(err, ErrBudgetExceeded) {
+				return err
+			}
 			// (#100, #131) Atomically mark unsent effect 'failed' with 0 usage_ledger rows and commit.
 			if !policy.CanFinalizeEffect("prepared", "failed") {
 				return fmt.Errorf("%w (illegal prepared->failed FSM transition)", err)
@@ -47,6 +64,9 @@ func (s *Store) PrepareReserveAndDispatchPeerAtomic(ctx context.Context, spec Pe
 			}
 			budgetErr = err
 			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT sp_reserve6tier"); err != nil {
+			return fmt.Errorf("release reserve savepoint: %w", err)
 		}
 
 		if !policy.CanFinalizeEffect("prepared", "dispatched_unknown") {

@@ -713,6 +713,10 @@ CREATE TABLE external_effects (
   status                  TEXT NOT NULL CHECK (status IN ('prepared','canceled_before_dispatch','dispatched_unknown','confirmed','failed','reconcile_required')),
   updated_at              INTEGER NOT NULL
 );
+-- (#138) Partial index for usage_ledger_joint_invariant_guard: O(log E) lookup instead of O(E) full scan.
+CREATE INDEX idx_external_effects_receipt_joint_guard
+  ON external_effects(external_receipt_id)
+  WHERE status IN ('confirmed', 'reconcile_required');
 
 -- (#39, #59, #78) 1:1 Approval <-> External Effect consumption binding + tainted external send guard in SQLite kernel
 CREATE TRIGGER external_effects_consume_approval
