@@ -114,8 +114,10 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 		obs.TreeCycled
 	stallWarn := (!useDefaultStall && nextStall >= cfg.StallWindowSteps) ||
 		(useDefaultStall && stallAct >= 1)
+	// (#128) Match LeanRein.AgentLoop.stall_halts_after_warning: halt when StallHaltSteps is reached
+	// OR when StallWarnSteps is reached on a run that already received a prior loop warning.
 	stallHalt := (!useDefaultStall && nextStall >= cfg.StallWindowSteps && st.WarnedOnce) ||
-		(useDefaultStall && stallAct == 2)
+		(useDefaultStall && (stallAct == 2 || (stallAct == 1 && st.WarnedOnce)))
 
 	st.TurnsUsed++
 	st.ToolCallsUsed += obs.NewToolCalls

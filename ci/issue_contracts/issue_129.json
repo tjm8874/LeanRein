@@ -1,0 +1,13 @@
+{
+  "issue": 129,
+  "base_commit": "1a39324",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v190_test.go",
+  "repro_test": "TestIssue129_RestartReconcilesExpiredDispatchedPeerReservation",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "external_receipt_id LIKE 'res:%'"
+    }
+  ]
+}

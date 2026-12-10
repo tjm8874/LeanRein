@@ -70,9 +70,9 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.8.0` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.9.0` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.8.0` (Lean SSOT IR Codegen for Go/SQL FSMs, 59-Enum Full-Schema Audit, Independent `leanchecker` Kernel Replay & Real Red→Green Issue Gate `#114`–`#126` — 70 Locked Lean 4 Theorems, 53 SQLite Triggers, Gates 0–5B Verified)
+### Current Release Status: `v1.9.0` (SSOT No-Duplicate Gate 2F, Go Behavioral Guard Mutation Gate 3, Post-Dispatch Egress Settlement, Lean↔Go Stall Parity & Crash-Safe Peer Recovery `#127`–`#130` — 70 Locked Lean 4 Theorems, 53 SQLite Triggers, Gates 0–5B Verified)
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |

@@ -457,6 +457,99 @@ def check_sql_schema_ssot_contract() -> None:
     )
 
 
+def check_go_behavioral_guard_mutations() -> None:
+    """Gate 3 Go Behavioral Guard Mutation Suite (#130, synced with lean-verified-factory v0.7.0).
+
+    Copies Go workspace into an isolated temp dir (never mutating the working tree), verifies
+    baseline PASS, mutates one Go policy/FSM/cliff guard at a time, and asserts the targeted
+    `go test` FAILS with the exact `expected_failure_line` diagnostic (100% kill rate)."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    mutants = [
+        (
+            "G01_stall_halt_cliff",
+            "internal/policy/constants_gen.go",
+            "StallHaltSteps         = 9",
+            "StallHaltSteps         = 50",
+            "./internal/api",
+            "TestIssue103_StallActionUnifiedAtStep9",
+            "#103 expected StallAction(7)=0, (8)=1, (9)=2",
+        ),
+        (
+            "G02_run_fsm_reconcile_cancel_only",
+            "internal/policy/machines_gen.go",
+            'if from == "reconcile_required" {',
+            'if from == "reconcile_required" {\n\t\treturn true',
+            "./internal/api",
+            "TestV111_ContainmentGate0RewindAndMinorAuditFixes",
+            "Gate 1G Bridge runtime parity failed for LeanRein.SSOTIr.run_reconcile_cancel_only",
+        ),
+        (
+            "G03_cancel_refund_guard",
+            "internal/policy/policy.go",
+            "return inFlightEffects == 0 && activeInferenceCalls == 0",
+            "return true",
+            "./internal/api",
+            "TestV111_ContainmentGate0RewindAndMinorAuditFixes",
+            "Gate 1G Bridge runtime parity failed for LeanRein.Bridge.canRefundOnCancel_refines",
+        ),
+    ]
+
+    with tempfile.TemporaryDirectory(prefix="leanrein_gomut_") as td:
+        tmp_root = pathlib.Path(td) / "repo"
+        tmp_root.mkdir()
+        for item in ("go.mod", "go.sum", "api", "ci", "db", "config", "internal", "web"):
+            src = ROOT / item
+            if src.is_dir():
+                shutil.copytree(src, tmp_root / item)
+            elif src.is_file():
+                shutil.copy2(src, tmp_root / item)
+        for go_file in ROOT.glob("*.go"):
+            shutil.copy2(go_file, tmp_root / go_file.name)
+
+        # Baseline check for each unique target test
+        seen_tests: set[tuple[str, str]] = set()
+        for _, _, _, _, pkg, test_name, _ in mutants:
+            key = (pkg, test_name)
+            if key in seen_tests:
+                continue
+            seen_tests.add(key)
+            r0 = subprocess.run(
+                ["go", "test", "-count=1", pkg, "-run", f"^{test_name}$"],
+                cwd=str(tmp_root),
+                capture_output=True,
+                text=True,
+            )
+            assert r0.returncode == 0, f"Go guard-mutation baseline failed for {test_name}:\n{r0.stdout}\n{r0.stderr}"
+
+        killed = 0
+        for name, rel_file, before, after, pkg, test_name, expected_line in mutants:
+            target = tmp_root / rel_file
+            orig = target.read_text(encoding="utf-8")
+            assert before in orig, f"Go guard-mutation anchor not found for {name} in {rel_file}"
+            try:
+                target.write_text(orig.replace(before, after, 1), encoding="utf-8")
+                rm = subprocess.run(
+                    ["go", "test", "-count=1", pkg, "-run", f"^{test_name}$"],
+                    cwd=str(tmp_root),
+                    capture_output=True,
+                    text=True,
+                )
+                combined = rm.stdout + "\n" + rm.stderr
+                assert rm.returncode != 0, f"SURVIVING GO MUTANT {name}: {test_name} still passed after mutating {rel_file}!"
+                assert expected_line in combined, (
+                    f"WEAK GO MUTANT KILL {name}: {test_name} failed without expected diagnostic {expected_line!r}:\n{combined}"
+                )
+                killed += 1
+            finally:
+                target.write_text(orig, encoding="utf-8")
+
+    assert killed == len(mutants)
+    print(f"[Gate 3 Go Guard Mutation] OK: {killed}/{len(mutants)} Go behavioral mutants killed (100%, expected_failure_line verified).")
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
@@ -464,6 +557,7 @@ def main() -> int:
     check_go_sql_prepare()
     check_sql_schema_ssot_contract()
     check_l4_leanrein_oracle_diff()
+    check_go_behavioral_guard_mutations()
     return 0
 
 

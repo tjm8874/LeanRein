@@ -1,4 +1,5 @@
 import LeanRein.ApprovalAcl
+import LeanRein.AgentLoop
 import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.SQLTriggerSpec
@@ -70,8 +71,32 @@ def main (args : List String) : IO UInt32 := do
   | ["is-external-target", tk] =>
     IO.println (if LeanRein.SSOTIr.isExternalApprovalTargetKind tk then "external" else "internal")
     return 0
+  | ["step-stall", warnedStr, stallStepsStr, treeCycledStr] =>
+    match stallStepsStr.toNat? with
+    | some swp =>
+      let b := fun s => s == "1" || s == "true"
+      let cfg : LeanRein.AgentLoop.LoopConfig :=
+        { maxTurns := 24, maxToolCalls := 64 }
+      let st : LeanRein.AgentLoop.LoopState :=
+        { turnsUsed := swp, toolCallsUsed := 0, consecutiveSameCall := 0, windowSameCall := 0
+        , stepsWithoutProgress := swp, treeCycleDetected := false, warnedOnce := b warnedStr
+        , humanTakeover := false, stop := .running }
+      let obs : LeanRein.AgentLoop.StepObs :=
+        { modelCompleted := false, newToolCalls := 0, sameAsPrevCall := false, windowMatches := 0
+        , madeProgress := false, treeCycled := b treeCycledStr, needsApproval := false, budgetOk := true }
+      let nxt := LeanRein.AgentLoop.stepTransition cfg st obs
+      let stopStr := match nxt.stop with
+        | .running => "running"
+        | .loopDetected => "loop_detected"
+        | .completed => "completed"
+        | _ => "other"
+      IO.println s!"{stopStr},{if nxt.warnedOnce then 1 else 0},{nxt.stepsWithoutProgress}"
+      return 0
+    | none =>
+      IO.eprintln "usage: leanrein-oracle step-stall <warned:0|1> <stepsWithoutProgress> <treeCycled:0|1>"
+      return 2
   | _ =>
-    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target> ..."
+    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall> ..."
     return 2
 
 end LeanRein.OracleCli

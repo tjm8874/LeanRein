@@ -771,7 +771,19 @@ END;
 
 CREATE TRIGGER peer_dispatch_egress_guard_upd
 BEFORE UPDATE OF status, connector_id, project_id, run_id ON external_effects
-WHEN NEW.target_kind = 'peer_dispatch' AND NEW.status NOT IN ('canceled_before_dispatch','failed')
+WHEN NEW.target_kind = 'peer_dispatch'
+  AND NEW.status NOT IN ('canceled_before_dispatch','failed')
+  AND NOT (
+    OLD.status IN ('dispatched_unknown','reconcile_required')
+    AND NEW.status IN ('confirmed','dispatched_unknown','reconcile_required')
+    AND NEW.project_id = OLD.project_id
+    AND NEW.target_kind = OLD.target_kind
+    AND NEW.target_ref = OLD.target_ref
+    AND COALESCE(NEW.connector_id, '') = COALESCE(OLD.connector_id, '')
+    AND COALESCE(NEW.run_id, '') = COALESCE(OLD.run_id, '')
+    AND COALESCE(NEW.run_id_audit, '') = COALESCE(OLD.run_id_audit, '')
+    AND NEW.canonical_req_sha256 = OLD.canonical_req_sha256
+  )
 BEGIN
   SELECT CASE
     WHEN NEW.connector_id IS NULL

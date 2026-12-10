@@ -345,14 +345,18 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 }
 
 // MarkEffectDispatched transitions an external_effects row from `prepared` to
-// `dispatched_unknown` BEFORE executing the upstream network call (#122), so a
-// concurrent run cancel cannot falsely mark an in-flight call as `canceled_before_dispatch`.
-func (s *Store) MarkEffectDispatched(ctx context.Context, effectID string) error {
+// `dispatched_unknown` BEFORE executing the upstream network call (#122), and binds
+// the reservation_id (`res:<id>`) durably for crash recovery (#129).
+func (s *Store) MarkEffectDispatched(ctx context.Context, effectID, reservationID string) error {
 	now := s.nowUnix()
+	var receipt any
+	if reservationID != "" {
+		receipt = "res:" + reservationID
+	}
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			"UPDATE external_effects SET status = 'dispatched_unknown', updated_at = ? WHERE effect_id = ? AND status = 'prepared'",
-			now, effectID,
+			"UPDATE external_effects SET status = 'dispatched_unknown', external_receipt_id = COALESCE(?, external_receipt_id), updated_at = ? WHERE effect_id = ? AND status = 'prepared'",
+			receipt, now, effectID,
 		)
 		if err != nil {
 			return err
@@ -433,12 +437,23 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			}
 		}
 		if effectID != "" {
+			var curStatus string
+			if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curStatus); err != nil {
+				return err
+			}
+			// (#130) Route effect status transition through Lean-generated policy.CanFinalizeEffect.
+			if curStatus != effStatus && !policy.CanFinalizeEffect(curStatus, effStatus) {
+				return fmt.Errorf("effect %s illegal FSM transition %s -> %s", effectID, curStatus, effStatus)
+			}
 			finalReceipt := receiptID
+			if finalReceipt == "" && effStatus == "dispatched_unknown" && resID != "" {
+				finalReceipt = "settled_unknown:" + resID
+			}
 			if overage > 0 {
-				finalReceipt = fmt.Sprintf("%s|overage_micro_usd=%d", receiptID, overage)
+				finalReceipt = fmt.Sprintf("%s|overage_micro_usd=%d", finalReceipt, overage)
 			}
 			if _, err := tx.ExecContext(ctx,
-				"UPDATE external_effects SET status = ?, external_receipt_id = ?, updated_at = ? WHERE effect_id = ? AND status != 'canceled_before_dispatch'",
+				"UPDATE external_effects SET status = ?, external_receipt_id = ?, updated_at = ? WHERE effect_id = ?",
 				effStatus, finalReceipt, now, effectID,
 			); err != nil {
 				return err

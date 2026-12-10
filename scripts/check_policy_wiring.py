@@ -20,11 +20,22 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 POLICY_DIR = ROOT / "internal/policy"
 MANIFEST_PATH = ROOT / "ci/policy_manifest.json"
 
-# Hardcoded cliff/TTL/schema patterns forbidden in production Go outside internal/policy (#117).
+# Hardcoded cliff/TTL/schema/stall/quota/compaction patterns forbidden in production Go outside internal/policy (#117, #130).
 FORBIDDEN_CLIFF_PATTERNS = [
     (re.compile(r"\b(?:bps|riskBps|usedBps|minConf)\s*(?:<=|>=|<|>|==|=)\s*(?:1500|2500|7500|9500)\b"), "risk/quota cliff bps literal (use policy.* constant)"),
     (re.compile(r"\bttlSec\s*(?:<=|>=|<|>|==|=)\s*(?:300|900|3600)\b"), "TTL cliff literal (use policy.MaxChallengeTTLSec/DefaultIdleTTLSec/DefaultHardTTLSec)"),
     (re.compile(r"\b(?:reg|trg)\s*==\s*(?:48|50|51|52|53)\b"), "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"),
+    (re.compile(r"\b(?:stallCount|nextStall|StepsWithoutProgress)\s*(?:<=|>=|<|>|==)\s*(?:8|9)\b"), "stall cliff literal (use policy.StallWarnSteps/StallHaltSteps)"),
+    (re.compile(r"\b(?:usedPct|quotaPct)\s*(?:<=|>=|<|>|==)\s*95\b"), "quota evacuate cliff literal (use policy.QuotaEvacuatePct)"),
+    (re.compile(r"\bpendingCount\s*(?:<=|>=|<|>|==)\s*20\b"), "compaction pending cliff literal (use policy.MaxCompactionPending)"),
+]
+
+# Required SSOT FSM guard callsites in production Go (#130: no handwritten FSM transition bypass).
+REQUIRED_FSM_CALLSITES = [
+    ("internal/api/v120_routes.go", re.compile(r"\bpolicy\.CanTransitionRunStatus\s*\("), "handleCancelRun must guard runs.status via policy.CanTransitionRunStatus"),
+    ("internal/api/v120_routes.go", re.compile(r"\bpolicy\.CanStepRunStatus\s*\("), "stepRun must guard runs.status via policy.CanStepRunStatus"),
+    ("internal/store/ledger.go", re.compile(r"\bpolicy\.CanFinalizeEffect\s*\("), "FinalizePeerDispatchAtomic/CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect"),
+    ("internal/store/ledger_usage.go", re.compile(r"\bpolicy\.CanFinalizeEffect\s*\("), "RecoverStaleRunsAndLeases must guard external_effects.status via policy.CanFinalizeEffect"),
 ]
 
 
@@ -111,6 +122,10 @@ def main() -> int:
     for c in policy_consts:
         if not (re.search(rf"\bpolicy\.{re.escape(c)}\b", all_prod_text) or re.search(rf"\b{re.escape(c)}\b", policy_non_gen)):
             unused_consts.append(c)
+
+    for rel, pat, desc in REQUIRED_FSM_CALLSITES:
+        if rel not in prod_corpus or not pat.search(prod_corpus[rel]):
+            cliff_violations.append(f"{rel}: missing required Lean SSOT FSM guard -> {desc}")
 
     if unused_funcs or unused_consts or cliff_violations:
         if unused_funcs:

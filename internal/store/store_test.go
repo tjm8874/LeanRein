@@ -225,6 +225,7 @@ func TestGoldenReleaseDBMigration_V110ToV140(t *testing.T) {
 		{"v1.3.2", 121},
 		{"v1.4.0", 140},
 		{"v1.7.0", 150},
+		{"v1.8.0", 180},
 	}
 	for _, tc := range cases {
 		sqlBytes, err := os.ReadFile(filepath.Join("..", "..", "tests", "golden_schemas", tc.tag+".sql"))

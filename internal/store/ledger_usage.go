@@ -3,12 +3,15 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
-// RecoverStaleRunsAndLeases marks timed-out running runs and expired prepared effects as reconcile_required (#30).
+// RecoverStaleRunsAndLeases marks timed-out running runs and expired prepared effects as
+// reconcile_required (#30), and atomically reconciles expired dispatched_unknown peer effects
+// with their linked unsettled usage_ledger reservations (#129).
 func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int64) (int64, int64, error) {
 	if staleAfterSec <= 0 {
 		staleAfterSec = policy.MaxChallengeTTLSec
@@ -35,6 +38,87 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 			return err
 		}
 		staleEff, _ = res2.RowsAffected()
+
+		// (#129) Reconcile expired dispatched_unknown effects linked to unsettled ('reserved') usage_ledger rows.
+		type stalePair struct {
+			effectID string
+			resID    string
+		}
+		rows, err := tx.QueryContext(ctx,
+			`SELECT e.effect_id, e.external_receipt_id
+			   FROM external_effects e
+			   JOIN usage_ledger u ON u.reservation_id = SUBSTR(e.external_receipt_id, 5)
+			  WHERE e.status = 'dispatched_unknown'
+			    AND e.lease_expires_at IS NOT NULL
+			    AND e.lease_expires_at < ?
+			    AND e.external_receipt_id LIKE 'res:%'
+			    AND u.state = 'reserved'`,
+			now,
+		)
+		if err != nil {
+			return err
+		}
+		var pairs []stalePair
+		for rows.Next() {
+			var effID, receipt string
+			if err := rows.Scan(&effID, &receipt); err != nil {
+				rows.Close()
+				return err
+			}
+			pairs = append(pairs, stalePair{effectID: effID, resID: strings.TrimPrefix(receipt, "res:")})
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, p := range pairs {
+			var reserved int64
+			var chainID sql.NullString
+			if err := tx.QueryRowContext(ctx,
+				"SELECT reserved_micro_usd, chain_id FROM usage_ledger WHERE reservation_id = ? AND state = 'reserved'",
+				p.resID,
+			).Scan(&reserved, &chainID); err != nil {
+				return err
+			}
+			settled := int64(policy.BoundedSettlement("settled_uncancelable_unknown", int(reserved), 0))
+			if chainID.Valid && chainID.String != "" {
+				var curRes int64
+				if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM collab_chains WHERE chain_id = ?", chainID.String).Scan(&curRes); err != nil {
+					return err
+				}
+				nextRes := int64(policy.NextChainReserved(int(curRes), int(reserved)))
+				if _, err := tx.ExecContext(ctx,
+					`UPDATE collab_chains
+					    SET reserved_micro_usd = ?, spent_micro_usd = spent_micro_usd + ?, updated_at = ?
+					  WHERE chain_id = ?`,
+					nextRes, settled, now, chainID.String,
+				); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE usage_ledger
+				    SET state = 'settled_uncancelable_unknown', settled_micro_usd = ?
+				  WHERE reservation_id = ? AND state = 'reserved'`,
+				settled, p.resID,
+			); err != nil {
+				return err
+			}
+			if policy.CanFinalizeEffect("dispatched_unknown", "reconcile_required") {
+				res3, err := tx.ExecContext(ctx,
+					`UPDATE external_effects
+					    SET status = 'reconcile_required', external_receipt_id = ?, updated_at = ?
+					  WHERE effect_id = ? AND status = 'dispatched_unknown'`,
+					"reconciled:"+p.resID, now, p.effectID,
+				)
+				if err != nil {
+					return err
+				}
+				if n, _ := res3.RowsAffected(); n > 0 {
+					staleEff += n
+				}
+			}
+		}
 		return nil
 	})
 	return staleRuns, staleEff, err

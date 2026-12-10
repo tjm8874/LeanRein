@@ -1,0 +1,13 @@
+{
+  "issue": 128,
+  "base_commit": "1a39324",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v190_test.go",
+  "repro_test": "TestIssue128_PriorWarnedRunHaltsAtStallStep8",
+  "required_production_callsites": [
+    {
+      "file": "internal/run/loop.go",
+      "pattern": "stallAct == 1 && st\\.WarnedOnce"
+    }
+  ]
+}

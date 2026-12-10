@@ -99,6 +99,30 @@ BEGIN
    WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
 END;`
 
+const legacyV180PeerDispatchEgressGuardUpd = `CREATE TRIGGER peer_dispatch_egress_guard_upd
+BEFORE UPDATE OF status, connector_id, project_id, run_id ON external_effects
+WHEN NEW.target_kind = 'peer_dispatch' AND NEW.status NOT IN ('canceled_before_dispatch','failed')
+BEGIN
+  SELECT CASE
+    WHEN NEW.connector_id IS NULL
+      OR (SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS NOT 1
+    THEN RAISE(ABORT, 'peer_dispatch requires an enabled peer_connector')
+    WHEN (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'external_cloud'
+      AND (
+        (SELECT inference_egress FROM projects WHERE id = NEW.project_id) IS NOT 'cloud_allowed'
+        OR (SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id) IS 'none'
+      )
+    THEN RAISE(ABORT, 'peer_dispatch violates project 2-axis egress policy')
+    WHEN (SELECT transport FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'official_harness_acp'
+      AND (
+        NEW.run_id IS NULL
+        OR (SELECT requester_principal_id FROM runs WHERE run_id = NEW.run_id)
+           IS NOT (SELECT owner_principal_id FROM peer_connectors WHERE connector_id = NEW.connector_id)
+      )
+    THEN RAISE(ABORT, 'official_harness_acp requires non-null run_id owned by the connector owner_principal_id')
+  END;
+END;`
+
 type canonicalSchemaObjects struct {
 	tables        map[string]string
 	triggers      map[string]string
@@ -216,21 +240,23 @@ func rebuildTableCanonical(ctx context.Context, tx *sql.Tx, tbl string, canon *c
 	return nil
 }
 
-// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.7.0 SQLite DBs
+// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.8.0 SQLite DBs
 // transactionally to the current Lean-governed schema (52/62/53) and verifies kernel integrity
-// INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92, #116, #117).
+// INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92, #116, #117, #127).
 func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
 	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers
 	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
-	if err != nil || !(isLegacyV110 || isLegacyV120To170) {
-		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d or %d/%d)",
+	isLegacyV180 := reg == policy.CanonicalRegularTables && trg == policy.CanonicalTriggers
+	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180) {
+		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, or %d/%d)",
 			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
-			policy.LegacyV120RegularTables, policy.LegacyV120Triggers)
+			policy.LegacyV120RegularTables, policy.LegacyV120Triggers,
+			policy.CanonicalRegularTables, policy.CanonicalTriggers)
 	}
 	var migVer string
 	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil ||
-		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150") {
+		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150" && migVer != "180") {
 		return fmt.Errorf("unrecognized legacy schema_migrations version %q", migVer)
 	}
 	canon, err := loadCanonicalSchemaObjects(ctx)
@@ -242,12 +268,14 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		normalizeSQL(legacyV121ConsumeApprovalTrigger): true,
 		normalizeSQL(legacyV140ConsumeApprovalTrigger): true,
 	}
+	knownLegacyEgressUpd := normalizeSQL(legacyV180PeerDispatchEgressGuardUpd)
 	rows, err := s.db.QueryContext(ctx, "SELECT name, sql FROM sqlite_master WHERE type='trigger'")
 	if err != nil {
 		return err
 	}
 	existingTrgs := map[string]string{}
 	upgradeConsumeTrg := false
+	upgradeEgressUpdTrg := false
 	for rows.Next() {
 		var name, sqlText string
 		if rows.Scan(&name, &sqlText) == nil {
@@ -255,6 +283,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			norm := normalizeSQL(sqlText)
 			if name == "external_effects_consume_approval" && knownConsume[norm] {
 				upgradeConsumeTrg = true
+			} else if name == "peer_dispatch_egress_guard_upd" && norm == knownLegacyEgressUpd {
+				upgradeEgressUpdTrg = true
 			} else if !ok || norm != normalizeSQL(want) {
 				rows.Close()
 				return fmt.Errorf("legacy trigger %q failed integrity verification prior to migration", name)
@@ -264,9 +294,12 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
-	if isLegacyV120To170 {
-		if len(existingTrgs) != policy.LegacyV120Triggers {
+	if isLegacyV120To170 || isLegacyV180 {
+		if isLegacyV120To170 && len(existingTrgs) != policy.LegacyV120Triggers {
 			return fmt.Errorf("v1.2.x-v1.7.x migration requires %d verified triggers, got %d", policy.LegacyV120Triggers, len(existingTrgs))
+		}
+		if isLegacyV180 && (len(existingTrgs) != policy.CanonicalTriggers || !upgradeEgressUpdTrg) {
+			return fmt.Errorf("v1.8.0 migration requires exact known peer_dispatch_egress_guard_upd definition")
 		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
@@ -281,6 +314,14 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				return err
 			}
 		}
+		if upgradeEgressUpdTrg {
+			if _, err := tx.ExecContext(ctx, "DROP TRIGGER peer_dispatch_egress_guard_upd"); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, canon.triggers["peer_dispatch_egress_guard_upd"]); err != nil {
+				return err
+			}
+		}
 		// Install newly added Lean-generated FSM triggers (#116).
 		for name, ddl := range canon.triggers {
 			if _, exists := existingTrgs[name]; !exists {
@@ -289,7 +330,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				}
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (180, ?)", time.Now().Unix()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (190, ?)", time.Now().Unix()); err != nil {
 			return err
 		}
 		if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {
