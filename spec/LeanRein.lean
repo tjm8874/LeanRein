@@ -2,6 +2,7 @@ import Lean
 import Lean.Util.CollectAxioms
 import LeanRein.ConfigSchema
 import LeanRein.Constants
+import LeanRein.SSOTIr
 import LeanRein.SQLSchemaSSOT
 import LeanRein.AgentLoop
 import LeanRein.CapabilityRouter
@@ -15,7 +16,7 @@ import LeanRein.SQLTriggerSpec
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy
 import LeanRein.Bridge.Policy
-import LeanRein.Emit
+import LeanRein.VerifyRoot
 
 namespace LeanRein
 
@@ -131,6 +132,12 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/SQLTriggerSpec.lean"
       declName := "LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval"
       summary := "SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.ClampTaintRank.correct"
+      summary := "Machine-extracted go2lean ClampTaintRank clamps out-of-range taint ranks fail-closed to external (2)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.IsTerminalRunStatus.correct"
+      summary := "Machine-extracted go2lean IsTerminalRunStatus identifies completed/cancelled/failed as absorbing terminals" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.verifyOriginExact_refines"
       summary := "Machine-extracted go2lean VerifyOriginExact refines strict exact non-empty WebAuthn origin equality with zero panics" }
@@ -166,10 +173,37 @@ def verifiedTheoremCatalog : List TheoremRef :=
       summary := "SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql" }
   , { file := "spec/LeanRein/SQLSchemaSSOT.lean"
       declName := "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty"
-      summary := "SQLSchemaSSOT locks 12 critical tables, 5 closed CHECK enums, and 6 security trigger contracts" }
+      summary := "SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 9 security trigger contracts" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.all_fsms_well_formed"
+      summary := "All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.run_reconcile_cancel_only"
+      summary := "runs.status reconcile_required may transition strictly and only to cancelled (#116)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.run_reconcile_cannot_step"
+      summary := "runs.status reconcile_required and terminal states cannot be stepped (#116)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.all_fsm_terminals_absorbing"
+      summary := "All terminal states across runs, approvals, and external_effects are strictly absorbing" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.approvals_pending_only_transitions"
+      summary := "approvals.status allows transitions strictly from pending to approved/rejected/expired" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.effect_terminal_and_reconcile_sound"
+      summary := "external_effects.status terminals are irreversible and reconcile_required resolves only to confirmed/failed" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.taint_domain_strictly_ranked"
+      summary := "Unified taint_class domain ranks none=0 < repo_pinned=1 < external=2 with fail-closed unknown=2" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.schema_enum_registry_complete"
+      summary := "Unified SSOTIr enum registry covers all 59 string CHECK columns and 9/11 external target_kind values" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.fsm_run_terminal_absorbing"
-      summary := "Machine-extracted go2lean CanTransitionRunStatus enforces terminal-state absorption" }
+      summary := "Machine-extracted go2lean CanTransitionRunStatus enforces Lean SSOTIr FSM absorption and reconcile_required->cancelled only" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_run_can_step_guard"
+      summary := "Machine-extracted go2lean CanStepRunStatus blocks stepping reconcile_required and terminal runs" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.fsm_approval_pending_only"
       summary := "Machine-extracted go2lean CanTransitionApprovalStatus restricts transitions strictly to pending approvals" }
@@ -178,7 +212,7 @@ def verifiedTheoremCatalog : List TheoremRef :=
       summary := "Machine-extracted go2lean CanFinalizeEffect forbids finalizing canceled_before_dispatch effects" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.fsm_stall_cliff_sound"
-      summary := "Machine-extracted go2lean StallAction enforces Lean-generated StallWarnSteps (8) and StallHaltSteps (10)" }
+      summary := "Machine-extracted go2lean StallAction enforces Lean-generated StallWarnSteps (8) and StallHaltSteps (9)" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.identity_human_role_guard"
       summary := "Machine-extracted go2lean CanDecideApprovalRole enforces human-only and owner-only protected scope approval" }

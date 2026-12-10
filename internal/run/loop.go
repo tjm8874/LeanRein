@@ -108,11 +108,14 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 		nextStall = 0
 	}
 	stallAct := policy.StallAction(nextStall)
-	triggered := nextConsec >= cfg.ConsecutiveLimit ||
+	useDefaultStall := cfg.StallWindowSteps == 0 || cfg.StallWindowSteps == policy.StallWarnSteps
+	otherLoop := nextConsec >= cfg.ConsecutiveLimit ||
 		obs.WindowMatches >= cfg.WindowRepeatLimit ||
-		nextStall >= cfg.StallWindowSteps ||
-		(cfg.StallWindowSteps == policy.StallWarnSteps && stallAct >= 1) ||
 		obs.TreeCycled
+	stallWarn := (!useDefaultStall && nextStall >= cfg.StallWindowSteps) ||
+		(useDefaultStall && stallAct >= 1)
+	stallHalt := (!useDefaultStall && nextStall >= cfg.StallWindowSteps && st.WarnedOnce) ||
+		(useDefaultStall && stallAct == 2)
 
 	st.TurnsUsed++
 	st.ToolCallsUsed += obs.NewToolCalls
@@ -121,11 +124,11 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 	st.StepsWithoutProgress = nextStall
 	st.TreeCycleDetected = obs.TreeCycled
 
-	if triggered && st.WarnedOnce {
+	if stallHalt || (otherLoop && st.WarnedOnce) {
 		st.Stop = StopLoopDetected
 		return st
 	}
-	st.WarnedOnce = st.WarnedOnce || triggered
+	st.WarnedOnce = st.WarnedOnce || otherLoop || stallWarn
 	return st
 }
 

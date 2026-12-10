@@ -57,51 +57,7 @@ abbrev ShouldEvacuateQuota.spec : Prop :=
   ∀ (usedPct : Int64),
     ⦃ usedPct.toInt ≥ 0 ⦄ ShouldEvacuateQuota usedPct ⦃ fun result => (result = true) ↔ (usedPct.toInt ≥ 95) ⦄
 
-/-- `func IsTerminalRunStatus(status string) bool` (fsm.go:6) -/
-def IsTerminalRunStatus (status : GoString) : GoM Bool := do
-  return decide (((status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100])))
-
-/-- The contract of `IsTerminalRunStatus`. -/
-abbrev IsTerminalRunStatus.spec : Prop :=
-  ∀ (status : GoString),
-    ⦃ True ⦄ IsTerminalRunStatus status ⦃ fun result => (result = true) ↔ (((status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100]))) ⦄
-
-/-- `func CanTransitionRunStatus(from string, to string) bool` (fsm.go:13) -/
-def CanTransitionRunStatus («from» : GoString) (to : GoString) : GoM Bool := do
-  if (← IsTerminalRunStatus «from») then
-    return false
-  if («from» = (default : GoString)) ∨ (to = (default : GoString)) then
-    return false
-  return decide ((((((((to = (GoString.ofList [113, 117, 101, 117, 101, 100])) ∨ (to = (GoString.ofList [114, 117, 110, 110, 105, 110, 103]))) ∨ (to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ (to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 98, 114, 111, 119, 115, 101, 114]))) ∨ (to = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∨ (to = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]))) ∨ (to = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (to = (GoString.ofList [102, 97, 105, 108, 101, 100])))
-
-/-- The contract of `CanTransitionRunStatus`. -/
-abbrev CanTransitionRunStatus.spec : Prop :=
-  ∀ («from» : GoString) (to : GoString),
-    ⦃ True ⦄ CanTransitionRunStatus «from» to ⦃ fun result => (((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ («from» = (GoString.ofList [102, 97, 105, 108, 101, 100]))) → (¬ (result = true)) ⦄
-
-/-- `func CanTransitionApprovalStatus(from string, to string) bool` (fsm.go:29) -/
-def CanTransitionApprovalStatus («from» : GoString) (to : GoString) : GoM Bool := do
-  if «from» ≠ (GoString.ofList [112, 101, 110, 100, 105, 110, 103]) then
-    return false
-  return decide (((to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∨ (to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]))) ∨ (to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100])))
-
-/-- The contract of `CanTransitionApprovalStatus`. -/
-abbrev CanTransitionApprovalStatus.spec : Prop :=
-  ∀ («from» : GoString) (to : GoString),
-    ⦃ True ⦄ CanTransitionApprovalStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [112, 101, 110, 100, 105, 110, 103])) ∧ (((to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∨ (to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]))) ∨ (to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100])))) ⦄
-
-/-- `func CanFinalizeEffect(currentStatus string, targetStatus string) bool` (fsm.go:41) -/
-def CanFinalizeEffect (currentStatus : GoString) (targetStatus : GoString) : GoM Bool := do
-  if currentStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]) then
-    return false
-  return decide ((((targetStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (targetStatus = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110]))) ∨ (targetStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ (targetStatus = (GoString.ofList [102, 97, 105, 108, 101, 100])))
-
-/-- The contract of `CanFinalizeEffect`. -/
-abbrev CanFinalizeEffect.spec : Prop :=
-  ∀ (currentStatus : GoString) (targetStatus : GoString),
-    ⦃ True ⦄ CanFinalizeEffect currentStatus targetStatus ⦃ fun result => (currentStatus = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])) → (¬ (result = true)) ⦄
-
-/-- `func StallAction(stallCount int) int` (fsm.go:57) -/
+/-- `func StallAction(stallCount int) int` (fsm.go:11) -/
 def StallAction (stallCount : Int64) : GoM Int64 := do
   if stallCount ≥ 9 then
     return 2
@@ -159,6 +115,107 @@ def CanRestoreTombstone (currentlyTombstoned : Bool) : GoM Bool := do
 abbrev CanRestoreTombstone.spec : Prop :=
   ∀ (currentlyTombstoned : Bool),
     ⦃ True ⦄ CanRestoreTombstone currentlyTombstoned ⦃ fun result => (currentlyTombstoned = true) → (¬ (result = true)) ⦄
+
+/-- `func IsTerminalRunStatus(status string) bool` (machines_gen.go:7) -/
+def IsTerminalRunStatus (status : GoString) : GoM Bool := do
+  return decide (((status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100])))
+
+/-- The contract of `IsTerminalRunStatus`. -/
+abbrev IsTerminalRunStatus.spec : Prop :=
+  ∀ (status : GoString),
+    ⦃ True ⦄ IsTerminalRunStatus status ⦃ fun result => (result = true) ↔ (((status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100]))) ⦄
+
+/-- `func CanStepRunStatus(status string) bool` (machines_gen.go:15) -/
+def CanStepRunStatus (status : GoString) : GoM Bool := do
+  return decide ((((status = (GoString.ofList [113, 117, 101, 117, 101, 100])) ∨ (status = (GoString.ofList [114, 117, 110, 110, 105, 110, 103]))) ∨ (status = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ (status = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 98, 114, 111, 119, 115, 101, 114])))
+
+/-- The contract of `CanStepRunStatus`. -/
+abbrev CanStepRunStatus.spec : Prop :=
+  ∀ (status : GoString),
+    ⦃ True ⦄ CanStepRunStatus status ⦃ fun result => ((((status = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100])) ∨ (status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]))) ∨ (status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (status = (GoString.ofList [102, 97, 105, 108, 101, 100]))) → (¬ (result = true)) ⦄
+
+/-- `func CanTransitionRunStatus(from string, to string) bool` (machines_gen.go:23) -/
+def CanTransitionRunStatus («from» : GoString) (to : GoString) : GoM Bool := do
+  if (((«from» = (GoString.ofList [113, 117, 101, 117, 101, 100])) ∨ («from» = (GoString.ofList [114, 117, 110, 110, 105, 110, 103]))) ∨ («from» = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ («from» = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 98, 114, 111, 119, 115, 101, 114])) then
+    if to = (GoString.ofList [114, 117, 110, 110, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 97, 112, 112, 114, 111, 118, 97, 108]) then
+      return true
+    if to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 98, 114, 111, 119, 115, 101, 114]) then
+      return true
+    if to = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]) then
+      return true
+    if to = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]) then
+      return true
+    if to = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]) then
+      return true
+    if to = (GoString.ofList [102, 97, 105, 108, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]) then
+    if to = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionRunStatus`. -/
+abbrev CanTransitionRunStatus.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionRunStatus «from» to ⦃ fun result => ((((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ («from» = (GoString.ofList [102, 97, 105, 108, 101, 100]))) → (¬ (result = true))) ∧ (((«from» = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100])) ∧ (to ≠ (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) → (¬ (result = true))) ⦄
+
+/-- `func CanTransitionApprovalStatus(from string, to string) bool` (machines_gen.go:60) -/
+def CanTransitionApprovalStatus («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [112, 101, 110, 100, 105, 110, 103]) then
+    if to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100]) then
+      return true
+    if to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]) then
+      return true
+    if to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionApprovalStatus`. -/
+abbrev CanTransitionApprovalStatus.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionApprovalStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [112, 101, 110, 100, 105, 110, 103])) ∧ (((to = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∨ (to = (GoString.ofList [114, 101, 106, 101, 99, 116, 101, 100]))) ∨ (to = (GoString.ofList [101, 120, 112, 105, 114, 101, 100])))) ⦄
+
+/-- `func CanFinalizeEffect(from string, to string) bool` (machines_gen.go:79) -/
+def CanFinalizeEffect («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [112, 114, 101, 112, 97, 114, 101, 100]) then
+    if to = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]) then
+      return true
+    if to = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110]) then
+      return true
+    if to = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100]) then
+      return true
+    if to = (GoString.ofList [102, 97, 105, 108, 101, 100]) then
+      return true
+    if to = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110]) then
+    if to = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100]) then
+      return true
+    if to = (GoString.ofList [102, 97, 105, 108, 101, 100]) then
+      return true
+    if to = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]) then
+      return true
+    if to = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]) then
+    if to = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100]) then
+      return true
+    if to = (GoString.ofList [102, 97, 105, 108, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanFinalizeEffect`. -/
+abbrev CanFinalizeEffect.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanFinalizeEffect «from» to ⦃ fun result => (((«from» = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])) ∨ («from» = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100]))) ∨ («from» = (GoString.ofList [102, 97, 105, 108, 101, 100]))) → (¬ (result = true)) ⦄
 
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do

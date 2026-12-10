@@ -6,7 +6,7 @@
   "base_commit": "d4affdf",
   "required_production_callsites": [
     {
-      "file": "internal/policy/fsm.go",
+      "file": "internal/policy/machines_gen.go",
       "pattern": "\"failed\""
     },
     {

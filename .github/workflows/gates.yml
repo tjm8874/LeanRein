@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
-      - name: Run Gates 0-3 (Trust Core Diff & CI Supply-Chain Pins, Lean 4 Proofs, 6-Doc Sync & SQLite 48 Triggers)
+      - name: Run Gates 0-3 (Trust Core Diff & CI Supply-Chain Pins, Lean 4 Proofs, 6-Doc Sync & SQLite Kernel Triggers)
         env:
           LEANREIN_PR_BASE_REF: ${{ github.base_ref }}
           LEANREIN_PR_TRUST_CORE_OVERRIDE: ${{ contains(github.event.pull_request.labels.*.name, 'human-core-override') }}

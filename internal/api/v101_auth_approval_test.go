@@ -65,7 +65,7 @@ func TestV101_AuthDNSRebindingWebAuthnChallengeIdleRiskAndBudget(t *testing.T) {
 	edPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: edDER}))
 
 	_, enrRes, _ := rig.callJSON(http.MethodPost, "/api/v1/devices/enroll", map[string]any{
-		"biometric_capable": true, "visual_diff_capable": true,
+		"device_kind": "smartphone_pwa", "biometric_capable": true, "visual_diff_capable": true,
 	}, nil)
 	if c, _, _ := rig.callJSON(http.MethodPost, "/api/v1/devices", map[string]any{
 		"enrollment_code": enrRes["enrollment_code"],

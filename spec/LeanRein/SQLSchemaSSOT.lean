@@ -1,11 +1,13 @@
 /-
-  LeanRein v1.6.0 — SQLSchemaSSOT
+  LeanRein v1.8.0 — SQLSchemaSSOT (#116, #118)
   Formal Lean 4 Single Source of Truth for SQLite kernel table/column contracts,
-  closed CHECK enum domains, and security-critical trigger invariants.
+  ALL closed string CHECK enum domains (derived from `LeanRein.SSOTIr`), and
+  security-critical trigger invariants (including Lean-generated FSM guards).
   Emitted to `config/sql_schema_contract.leanrein.json` by `lake exe leanrein-gen`
   and verified against live `db/schema.sql` (`PRAGMA table_info` + `sqlite_master`) in CI.
 -/
 import LeanRein.Constants
+import LeanRein.SSOTIr
 
 namespace LeanRein.SQLSchemaSSOT
 
@@ -27,13 +29,9 @@ structure TriggerGuardContract where
   mustContainSQL   : List String
   deriving DecidableEq, Repr
 
-/-- Closed list of all 9 external target_kind values requiring explicit approval
-    when triggered from an external-tainted run (#78, #95). -/
+/-- Derived directly from `LeanRein.SSOTIr.externalApprovalTargetKinds` (single source, #118). -/
 def externalApprovalTargetKinds : List String :=
-  [ "webhook_send", "connector_write", "channel_forward"
-  , "peer_dispatch", "scm_pr", "scm_push", "scm_issue"
-  , "channel_reply", "voice_send"
-  ]
+  LeanRein.SSOTIr.externalApprovalTargetKinds
 
 /-- Security-critical table & column contracts verified against `PRAGMA table_info` in CI. -/
 def criticalTableContracts : List TableContract :=
@@ -80,22 +78,12 @@ def criticalTableContracts : List TableContract :=
       requiredColumns := ["release_id", "target_platform", "asset_sha256", "upload_status"] }
   ]
 
-/-- Closed CHECK enum domains synced across Lean, SQLite CHECK constraints, and Go. -/
+/-- Full registry of all 59 string CHECK enum domains derived directly from `LeanRein.SSOTIr` (#118). -/
 def closedEnumContracts : List EnumDomainContract :=
-  [ { tableName := "runs", columnName := "taint_class"
-      allowedValues := ["none", "repo_pinned", "external"] }
-  , { tableName := "runs", columnName := "status"
-      allowedValues := ["queued", "running", "waiting_approval", "waiting_human_browser",
-                        "reconcile_required", "completed", "cancelled", "failed"] }
-  , { tableName := "approvals", columnName := "status"
-      allowedValues := ["pending", "approved", "rejected", "expired"] }
-  , { tableName := "approvals", columnName := "action_scope"
-      allowedValues := ["tool_call", "channel_forward", "peer_egress",
-                        "scm_issue", "scm_push", "scm_pr", "scm_merge",
-                        "scm_release", "trust_core_override", "memory_quarantine"] }
-  , { tableName := "merge_policies", columnName := "allowed_actions"
-      allowedValues := ["merge_only", "merge_and_release"] }
-  ]
+  LeanRein.SSOTIr.allSchemaEnumDomains.map (fun d =>
+    { tableName := d.tableName
+      columnName := d.columnName
+      allowedValues := d.allowedValues })
 
 /-- Security-critical SQLite trigger guard contracts verified against live `sqlite_master`. -/
 def criticalTriggerContracts : List TriggerGuardContract :=
@@ -130,6 +118,18 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "release_rechecks"
       timing := "AFTER INSERT"
       mustContainSQL := ["release_stage = 'yanked'", "post_release_smoke_status = 'yanked'"] }
+  , { triggerName := "runs_status_fsm_guard"
+      tableName := "runs"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"] }
+  , { triggerName := "approvals_status_fsm_guard"
+      tableName := "approvals"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.status != NEW.status", "pending", "RAISE(ABORT"] }
+  , { triggerName := "external_effects_status_fsm_guard"
+      tableName := "external_effects"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"] }
   ]
 
 /-! ## Formal SQL Schema SSOT Theorems -/
@@ -145,8 +145,8 @@ theorem sql_ssot_external_kinds_complete :
 
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
-    closedEnumContracts.length = 5 ∧
-    criticalTriggerContracts.length = 6 ∧
+    closedEnumContracts.length = 59 ∧
+    criticalTriggerContracts.length = 9 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

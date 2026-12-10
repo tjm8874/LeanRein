@@ -79,33 +79,24 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		).Scan(&activeInf); err != nil {
 			return fmt.Errorf("check active collab hops: %w", err)
 		}
-		if policy.CanRefundOnCancel(inFlight, activeInf) {
-			if canceledEffects > 0 {
-				if _, err = tx.ExecContext(r.Context(),
-					`UPDATE collab_chains
-					    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
-					      SELECT SUM(reserved_micro_usd) FROM usage_ledger
-					       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
-					    ), 0))
-					  WHERE chain_id IN (
-					    SELECT DISTINCT chain_id FROM usage_ledger
-					     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
-					  )`, runID, runID,
-				); err != nil {
-					return err
-				}
-				_, err = tx.ExecContext(r.Context(),
-					"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
-					runID,
-				)
-			} else {
-				// (#111) Without a canceled prepared effect, keep chain-bound reservations active so in-flight
-				// inference calls can settle actual cost; refund only non-chain reservations.
-				_, err = tx.ExecContext(r.Context(),
-					"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved' AND chain_id IS NULL",
-					runID,
-				)
+		if policy.CanRefundOnCancel(inFlight, activeInf) && canceledEffects > 0 {
+			if _, err = tx.ExecContext(r.Context(),
+				`UPDATE collab_chains
+				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
+				      SELECT SUM(reserved_micro_usd) FROM usage_ledger
+				       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
+				    ), 0))
+				  WHERE chain_id IN (
+				    SELECT DISTINCT chain_id FROM usage_ledger
+				     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
+				  )`, runID, runID,
+			); err != nil {
+				return err
 			}
+			_, err = tx.ExecContext(r.Context(),
+				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
+				runID,
+			)
 		}
 		return err
 	}); err != nil {
@@ -292,7 +283,7 @@ func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.Lo
 		).Scan(&curStatus, &takeover, &rawState); err != nil {
 			return err
 		}
-		if curStatus == "cancelled" || curStatus == "completed" || curStatus == "failed" || curStatus == "reconcile_required" {
+		if !policy.CanStepRunStatus(curStatus) {
 			return fmt.Errorf("%w: %s", errRunTerminal, curStatus)
 		}
 		st := run.LoopState{Stop: run.StopRunning}

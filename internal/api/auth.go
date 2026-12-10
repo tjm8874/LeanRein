@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 type authPrincipalKey struct{}
@@ -29,6 +31,7 @@ type sessionEntry struct {
 
 type enrollmentTicket struct {
 	PrincipalID       string
+	DeviceKind        string // Server-bound device kind so client cannot self-upgrade (#121)
 	BiometricCapable  bool
 	VisualDiffCapable bool
 	ExpiresAt         int64
@@ -83,7 +86,7 @@ func (a *AuthManager) AdminToken() string {
 
 func (a *AuthManager) IssueSessionToken(principalID string, ttlSec int64) string {
 	if ttlSec <= 0 || ttlSec > 86400 {
-		ttlSec = 3600
+		ttlSec = policy.DefaultHardTTLSec
 	}
 	tok := "lrs_" + randomHexToken(24)
 	a.mu.Lock()
@@ -95,15 +98,19 @@ func (a *AuthManager) IssueSessionToken(principalID string, ttlSec int64) string
 	return tok
 }
 
-func (a *AuthManager) IssueEnrollmentCode(principalID string, biometricCapable, visualDiffCapable bool, ttlSec int64) string {
-	if ttlSec <= 0 || ttlSec > 900 {
-		ttlSec = 300
+func (a *AuthManager) IssueEnrollmentCode(principalID, deviceKind string, biometricCapable, visualDiffCapable bool, ttlSec int64) string {
+	if ttlSec <= 0 || ttlSec > policy.DefaultIdleTTLSec {
+		ttlSec = policy.MaxChallengeTTLSec
+	}
+	if strings.TrimSpace(deviceKind) == "" {
+		deviceKind = "desktop_cli"
 	}
 	code := "lre_" + randomHexToken(16)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.enrollments[code] = enrollmentTicket{
 		PrincipalID:       principalID,
+		DeviceKind:        deviceKind,
 		BiometricCapable:  biometricCapable,
 		VisualDiffCapable: visualDiffCapable,
 		ExpiresAt:         time.Now().Unix() + ttlSec,

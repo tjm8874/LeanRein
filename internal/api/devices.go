@@ -16,6 +16,7 @@ func (s *Server) handleIssueEnrollmentCode(w http.ResponseWriter, r *http.Reques
 	}
 	var body struct {
 		PrincipalID       string `json:"principal_id"`
+		DeviceKind        string `json:"device_kind"`
 		BiometricCapable  bool   `json:"biometric_capable"`
 		VisualDiffCapable bool   `json:"visual_diff_capable"`
 		TTLSec            int64  `json:"ttl_sec"`
@@ -24,10 +25,14 @@ func (s *Server) handleIssueEnrollmentCode(w http.ResponseWriter, r *http.Reques
 	if body.PrincipalID == "" {
 		body.PrincipalID = authedPrincipal
 	}
-	code := s.EnsureAuth().IssueEnrollmentCode(body.PrincipalID, body.BiometricCapable, body.VisualDiffCapable, body.TTLSec)
+	if body.DeviceKind == "" {
+		body.DeviceKind = "desktop_cli"
+	}
+	code := s.EnsureAuth().IssueEnrollmentCode(body.PrincipalID, body.DeviceKind, body.BiometricCapable, body.VisualDiffCapable, body.TTLSec)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"enrollment_code":     code,
 		"principal_id":        body.PrincipalID,
+		"device_kind":         body.DeviceKind,
 		"biometric_capable":   body.BiometricCapable,
 		"visual_diff_capable": body.VisualDiffCapable,
 	})
@@ -81,7 +86,7 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var targetPrincipal string
+	var targetPrincipal, deviceKind string
 	var bioCap, visCap bool
 	if body.EnrollmentCode != "" {
 		ticket, ok := s.EnsureAuth().ConsumeEnrollmentCode(body.EnrollmentCode)
@@ -89,7 +94,13 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "invalid or expired 1-time enrollment_code"})
 			return
 		}
+		// (#121) Enforce server-bound device_kind from enrollment ticket; forbid client self-upgrade!
+		if body.DeviceKind != "" && body.DeviceKind != ticket.DeviceKind {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "device_kind mismatch with server-issued enrollment ticket"})
+			return
+		}
 		targetPrincipal = ticket.PrincipalID
+		deviceKind = ticket.DeviceKind
 		bioCap = ticket.BiometricCapable
 		visCap = ticket.VisualDiffCapable
 	} else if authKind == AuthKindAdminToken {
@@ -97,6 +108,7 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 		if targetPrincipal == "" {
 			targetPrincipal = authedPrincipal
 		}
+		deviceKind = body.DeviceKind
 		bioCap = body.BiometricCapable
 		visCap = body.VisualDiffCapable
 	} else {
@@ -110,7 +122,7 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.PairDevice(r.Context(), store.DeviceRegistration{
 		DeviceID:          body.DeviceID,
 		PrincipalID:       targetPrincipal,
-		DeviceKind:        body.DeviceKind,
+		DeviceKind:        deviceKind,
 		DeviceLabel:       body.DeviceLabel,
 		PublicKeyPEM:      body.PublicKeyPEM,
 		BiometricCapable:  bioCap,

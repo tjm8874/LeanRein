@@ -39,7 +39,7 @@ func (r *JevRouter) Decide(ctx context.Context, prompt string, egress config.Inf
 	if egress != config.InferenceCloudAllowed {
 		return RouteDecision{
 			Target:        TargetLocalWorker,
-			ConfidenceBps: 10000,
+			ConfidenceBps: policy.MaxRiskBps,
 			Reason:        "sovereign_egress_lock:" + string(egress),
 		}, nil
 	}
@@ -48,7 +48,7 @@ func (r *JevRouter) Decide(ctx context.Context, prompt string, egress config.Inf
 	if policy.ShouldEvacuateQuota(cloudQuotaUsedBps / 100) {
 		return RouteDecision{
 			Target:        TargetLocalWorker,
-			ConfidenceBps: 10000,
+			ConfidenceBps: policy.MaxRiskBps,
 			Reason:        "quota_evacuation_95pct",
 		}, nil
 	}
@@ -56,7 +56,7 @@ func (r *JevRouter) Decide(ctx context.Context, prompt string, egress config.Inf
 	if r.Client == nil || !r.Client.ProbeReachable(r.DecisionEndpoint.BaseURL) {
 		return RouteDecision{
 			Target:        TargetLocalWorker,
-			ConfidenceBps: 10000,
+			ConfidenceBps: policy.MaxRiskBps,
 			Reason:        "decision_endpoint_offline_fallback_local",
 		}, nil
 	}
@@ -82,7 +82,7 @@ func (r *JevRouter) Decide(ctx context.Context, prompt string, egress config.Inf
 	if err != nil {
 		return RouteDecision{
 			Target:        TargetLocalWorker,
-			ConfidenceBps: 10000,
+			ConfidenceBps: policy.MaxRiskBps,
 			Reason:        "decision_call_error_fallback_local",
 		}, nil
 	}
@@ -90,7 +90,7 @@ func (r *JevRouter) Decide(ctx context.Context, prompt string, egress config.Inf
 	target, confBps := calibrateBinaryLogprobs(resp.Content, resp.Logprobs)
 	minConf := r.MinDecisionConfBps
 	if minConf <= 0 {
-		minConf = 7500
+		minConf = policy.HighRiskBiometricBps
 	}
 	if target == TargetLocalWorker && confBps < minConf {
 		return RouteDecision{

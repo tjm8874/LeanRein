@@ -97,6 +97,7 @@ def _seed_base(con: sqlite3.Connection) -> None:
         """
         INSERT INTO principals VALUES ('human:owner','human','Owner',NULL,'loopback',1);
         INSERT INTO projects VALUES ('p1','p1','/tmp/p1','loopback_only','none',5000000,3,5,'cfg_sha1',1);
+        INSERT INTO project_members(project_id, principal_id, role, joined_at) VALUES ('p1','human:owner','owner',1);
         INSERT INTO agent_profiles VALUES ('default',1,'Default','sys','profile_project','{}','[]',1);
         INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, title, created_at, updated_at)
           VALUES ('s1', 'p1', 'personal_dm', 'human:owner', 'default', 1, 's1', 1, 1);
@@ -209,14 +210,20 @@ def check_go_sql_prepare() -> None:
 
 
 def check_l4_leanrein_oracle_diff() -> None:
-    """Gate 1G L4 (#91): differential test between executable `lake exe leanrein-oracle`
-    and live SQLite schema/triggers/CTE behavior across fork depths 1..128, all 9 external
-    target kinds (#95), and compaction pending approval slicing (#90)."""
+    """Gate 1G L4 (#91, #116, #118): real 3-way differential test between executable
+    `lake exe leanrein-oracle` and live SQLite schema/triggers/CTE behavior across:
+    1. Fork chains depth 1, 16, 65, 128 x taint (0, 1, 2) via live SQLite recursive CTE.
+    2. All 11 target_kind values (9 external + 2 internal) + run_id != run_id_audit.
+    3. Compaction pending approval slicing 0, 1, 20, 21 in live SQLite.
+    4. Full FSM transition matrices (runs 8x8, approvals 4x4, external_effects 6x6 = 116 pairs)."""
     import subprocess
 
+    oracle_bin = ROOT / "spec/.lake/build/bin/leanrein-oracle"
+
     def run_oracle(*args: str) -> str:
+        cmd = [str(oracle_bin), *args] if oracle_bin.is_file() else ["lake", "exe", "leanrein-oracle", *args]
         r = subprocess.run(
-            ["lake", "exe", "leanrein-oracle", *args],
+            cmd,
             cwd=str(ROOT / "spec"),
             capture_output=True,
             text=True,
@@ -224,25 +231,63 @@ def check_l4_leanrein_oracle_diff() -> None:
         )
         return r.stdout.strip()
 
-    # 1. Fork taint propagation depth 1, 16, 65, 128 vs Lean oracle
-    for depth in (1, 16, 65, 128):
-        oracle_out = run_oracle("fork-taint", str(depth), "2")
-        assert oracle_out == "2", f"leanrein-oracle fork-taint depth={depth}: expected 2, got {oracle_out}"
-
-    # 2. All 9 external target_kind values (#95) + run_id != run_id_audit vs Lean oracle
     schema = (ROOT / "db/schema.sql").read_text(encoding="utf-8")
+
+    # 1. Live SQLite recursive fork taint CTE vs Lean oracle across depth x rootTaint
+    taint_names = {0: "none", 1: "repo_pinned", 2: "external"}
+    for depth in (1, 16, 65, 128):
+        for rt in (0, 1, 2):
+            oracle_out = run_oracle("fork-taint", str(depth), str(rt))
+            con = sqlite3.connect(":memory:")
+            con.executescript(schema)
+            _seed_base(con)
+            con.execute(
+                "INSERT INTO events(event_id, session_id, run_id, turn_seq, kind, taint_class, parts_json, text_content, created_at) "
+                "VALUES (1, 's1', NULL, 1, 'user_msg', ?, '[]', 'root', 1)",
+                (taint_names[rt],),
+            )
+            parent = "s1"
+            for step in range(1, depth + 1):
+                sid = f"s-fork-{step}"
+                con.execute(
+                    "INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, parent_session_id, forked_at_event_id, title, created_at, updated_at) "
+                    "VALUES (?, 'p1', 'personal_dm', 'human:owner', 'default', 1, ?, 1, ?, 1, 1)",
+                    (sid, parent, sid),
+                )
+                parent = sid
+            sql_rank = con.execute(
+                """
+                WITH RECURSIVE anc(sid, max_seq, d) AS (
+                  SELECT id, 9223372036854775807, 0 FROM sessions WHERE id = ?
+                  UNION ALL
+                  SELECT s.parent_session_id, MIN(anc.max_seq, COALESCE(s.forked_at_event_id, 9223372036854775807)), anc.d + 1
+                    FROM sessions s JOIN anc ON s.id = anc.sid
+                   WHERE s.parent_session_id IS NOT NULL AND anc.d < 256
+                )
+                SELECT COALESCE(MAX(CASE e.taint_class WHEN 'none' THEN 0 WHEN 'repo_pinned' THEN 1 ELSE 2 END), 0)
+                  FROM events e JOIN anc ON e.session_id = anc.sid
+                 WHERE e.event_id <= anc.max_seq
+                """,
+                (parent,),
+            ).fetchone()[0]
+            con.close()
+            assert str(sql_rank) == oracle_out, (
+                f"L4 fork-taint diff mismatch depth={depth} root={rt}: sqlite={sql_rank} vs lean={oracle_out}"
+            )
+
+    # 2. All 11 target_kind values (9 external + 2 internal) + run_id != run_id_audit vs Lean oracle
     con = sqlite3.connect(":memory:")
     con.executescript(schema)
     _seed_base(con)
     con.execute("INSERT INTO peer_connectors(connector_id, vendor, transport, auth_kind, credential_ref, model_family, trust_zone, tos_review_ref, enabled, created_at) VALUES ('pc1', 'openrouter', 'vendor_api', 'api_key', 'env:OR', 'grok', 'external_cloud', 'tos-1', 1, 1)")
-    external_kinds = [
+    all_target_kinds = [
         "webhook_send", "connector_write", "channel_forward",
         "peer_dispatch", "scm_pr", "scm_push", "scm_issue",
-        "channel_reply", "voice_send",
+        "channel_reply", "voice_send", "scm_merge", "scm_release",
     ]
-    for idx, tk in enumerate(external_kinds):
-        want = run_oracle("effect-abort", "1", "1", "0", "0", "0", "1")
-        assert want == "abort"
+    for idx, tk in enumerate(all_target_kinds):
+        is_ext = run_oracle("is-external-target", tk) == "external"
+        want = run_oracle("effect-abort", "1", "1" if is_ext else "0", "0", "0", "0", "1")
         aborted = False
         try:
             con.execute(
@@ -252,7 +297,9 @@ def check_l4_leanrein_oracle_diff() -> None:
             )
         except sqlite3.DatabaseError:
             aborted = True
-        assert aborted, f"L4 diff mismatch (#95): SQLite allowed unapproved external-tainted {tk} while Lean oracle said abort!"
+        assert aborted == (want == "abort"), (
+            f"L4 diff mismatch (#95/#118) on {tk}: sqlite_aborted={aborted} vs lean_oracle={want}"
+        )
 
     # Also verify run_id != run_id_audit mismatch is aborted (#95)
     con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-clean', 's1', 'human:owner', 'p1', 'ik-clean', 'sha-c', 'default', 1, 0, 'none', 'running', 1)")
@@ -267,12 +314,81 @@ def check_l4_leanrein_oracle_diff() -> None:
     assert mismatch_aborted, "L4 diff mismatch (#95): SQLite allowed run_id != run_id_audit!"
     con.close()
 
-    # 3. Compaction pending approval slicing 0, 1, 20, 21 (#90) vs Lean oracle
-    for cnt, expect_len in ((0, 0), (1, 1), (20, 20), (21, 20)):
+    # 3. Live SQLite compaction pending approval slicing 0, 1, 20, 21 (#90) vs Lean oracle
+    for cnt in (0, 1, 20, 21):
         out = run_oracle("compact-pending", str(cnt))
-        got = [x for x in out.split(",") if x]
-        assert len(got) == expect_len, f"L4 compact-pending({cnt}): expected {expect_len}, got {len(got)}"
-    print("[Gate 1G L4 Oracle Diff] OK: fork depths 1..128, 9/9 external target_kinds + run_id_audit mismatch, and compaction 0/1/20/21 match leanrein-oracle.")
+        want_ids = [x for x in out.split(",") if x]
+        con = sqlite3.connect(":memory:")
+        con.executescript(schema)
+        _seed_base(con)
+        for i in range(cnt):
+            con.execute(
+                "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status) "
+                "VALUES (?, 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 5000, ?, 9999999999, 'pending')",
+                (f"appr-{i}", 1000 + i),
+            )
+        sql_ids = [
+            r[0]
+            for r in con.execute(
+                "SELECT approval_id FROM approvals WHERE project_id='p1' AND status='pending' ORDER BY idle_expires_at ASC, approval_id ASC LIMIT 20"
+            ).fetchall()
+        ]
+        con.close()
+        assert sql_ids == want_ids, f"L4 compact-pending({cnt}) mismatch: sqlite={sql_ids} vs lean={want_ids}"
+
+    # 4. Full FSM transition matrices (runs 8x8, approvals 4x4, external_effects 6x6) vs Lean oracle (#116, #118)
+    fsm_cases = [
+        ("runs", ["queued", "running", "waiting_approval", "waiting_human_browser", "reconcile_required", "completed", "cancelled", "failed"]),
+        ("approvals", ["pending", "approved", "rejected", "expired"]),
+        ("external_effects", ["prepared", "canceled_before_dispatch", "dispatched_unknown", "confirmed", "failed", "reconcile_required"]),
+    ]
+    fsm_checked = 0
+    for machine, states in fsm_cases:
+        for fr in states:
+            for to in states:
+                if fr == to:
+                    continue
+                want_allow = run_oracle("fsm-transition", machine, fr, to) == "allow"
+                con = sqlite3.connect(":memory:")
+                con.executescript(schema)
+                _seed_base(con)
+                if machine == "runs":
+                    con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-fsm', 's1', 'human:owner', 'p1', 'ik-fsm', 'sha-fsm', 'default', 1, 0, 'none', ?, 1)", (fr,))
+                    stmt = ("UPDATE runs SET status = ? WHERE run_id = 'r-fsm'", (to,))
+                elif machine == "approvals":
+                    con.execute(
+                        "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
+                        "VALUES ('a-fsm', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 5000, 9999999998, 9999999999, ?, ?, ?, ?)",
+                        (fr, "session_token" if fr == "approved" else None, "human:owner" if fr in ("approved", "rejected") else None, 1 if fr in ("approved", "rejected") else None),
+                    )
+                    if to == "approved":
+                        stmt = ("UPDATE approvals SET status = ?, auth_assurance = 'session_token', decided_by_principal = 'human:owner', decided_at = 2 WHERE approval_id = 'a-fsm'", (to,))
+                    elif to == "rejected":
+                        stmt = ("UPDATE approvals SET status = ?, decided_by_principal = 'human:owner', decided_at = 2 WHERE approval_id = 'a-fsm'", (to,))
+                    else:
+                        stmt = ("UPDATE approvals SET status = ? WHERE approval_id = 'a-fsm'", (to,))
+                else:
+                    con.execute(
+                        "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
+                        "VALUES ('e-fsm', 'p1', NULL, 'r-clean', 's1', 'scm_merge', 'main', 'ik-efsm', 'sha1', ?, 1)",
+                        (fr,),
+                    )
+                    stmt = ("UPDATE external_effects SET status = ? WHERE effect_id = 'e-fsm'", (to,))
+                sql_allowed = True
+                try:
+                    con.execute(stmt[0], stmt[1])
+                except sqlite3.DatabaseError:
+                    sql_allowed = False
+                con.close()
+                assert sql_allowed == want_allow, (
+                    f"L4 FSM diff mismatch ({machine} {fr}->{to}): sqlite_allowed={sql_allowed} vs lean_oracle={want_allow}"
+                )
+                fsm_checked += 1
+
+    print(
+        f"[Gate 1G L4 Oracle Diff] OK: live SQLite matches leanrein-oracle across fork depths 1..128 x 3 taints, "
+        f"11/11 target_kinds + run_id_audit mismatch, compaction 0/1/20/21, and {fsm_checked} FSM matrix transitions."
+    )
 
 
 def check_sql_schema_ssot_contract() -> None:
@@ -299,11 +415,13 @@ def check_sql_schema_ssot_contract() -> None:
         missing = [c for c in tc["required_columns"] if c not in cols]
         assert not missing, f"SQLSchemaSSOT table {tbl} missing required columns: {missing}"
 
+    contract_enum_keys: set[tuple[str, str]] = set()
     for ec in contract["closed_enums"]:
+        contract_enum_keys.add((ec["table"], ec["column"]))
         row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (ec["table"],)).fetchone()
         assert row and row[0], f"SQLSchemaSSOT enum table {ec['table']} missing"
         ddl = row[0]
-        # (#105) Parse the exact CHECK (<col> IN (...)) constraint for this column and assert exact set equality
+        # (#105, #118) Parse the exact CHECK (<col> IN (...)) constraint for this column and assert exact set equality
         col_re = re.compile(rf"\b{re.escape(ec['column'])}\b[^\n]*?CHECK\s*\(\s*{re.escape(ec['column'])}\s+IN\s*\(([^)]+)\)", re.IGNORECASE)
         m = col_re.search(ddl)
         assert m, f"SQLSchemaSSOT enum {ec['table']}.{ec['column']} missing column-scoped CHECK(... IN (...)) in db/schema.sql"
@@ -313,6 +431,16 @@ def check_sql_schema_ssot_contract() -> None:
             f"SQLSchemaSSOT enum drift on {ec['table']}.{ec['column']}: "
             f"extra={sorted(parsed_vals - want_vals)} missing={sorted(want_vals - parsed_vals)}"
         )
+
+    # (#118) Verify 100% coverage: every string CHECK (col IN (...)) column in db/schema.sql MUST be in Lean SSOT!
+    schema_enum_keys: set[tuple[str, str]] = set()
+    for tbl, ddl in con.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL").fetchall():
+        for cm in re.finditer(r"([a-zA-Z0-9_]+)\s+[^,\n]*?CHECK\s*\(\s*\1\s+IN\s*\(([^)]+)\)", ddl, re.IGNORECASE):
+            vals = re.findall(r"'([^']+)'", cm.group(2))
+            if vals:
+                schema_enum_keys.add((tbl, cm.group(1)))
+    uncovered = sorted(schema_enum_keys - contract_enum_keys)
+    assert not uncovered, f"SQLSchemaSSOT (#118) uncovered string CHECK(col IN (...)) columns in db/schema.sql: {uncovered}"
 
     for trc in contract["critical_triggers"]:
         row = con.execute("SELECT tbl_name, sql FROM sqlite_master WHERE type='trigger' AND name=?", (trc["trigger"],)).fetchone()

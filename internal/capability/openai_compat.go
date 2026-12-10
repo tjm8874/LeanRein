@@ -54,6 +54,17 @@ type oaiResponse struct {
 	} `json:"usage"`
 }
 
+// isPreSendDialError reports whether err is guaranteed to have failed at DNS/TCP dial
+// before any request bytes were written to the upstream provider (#67-5, #115).
+func isPreSendDialError(err error) bool {
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return true
+	}
+	var opErr *net.OpError
+	return errors.As(err, &opErr) && opErr.Op == "dial"
+}
+
 func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey string, req ChatRequest) (ChatResponse, error) {
 	payload := oaiRequest{
 		Model:       req.Model,
@@ -105,10 +116,8 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 	t0 := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		// (#67-5) Classify dial/DNS failures as ErrPreSend so pre-connect errors refund instead of billing
-		var opErr *net.OpError
-		var dnsErr *net.DNSError
-		if errors.As(err, &dnsErr) || (errors.As(err, &opErr) && opErr.Op == "dial") {
+		// (#67-5, #115) Classify dial/DNS failures as ErrPreSend so pre-connect errors refund instead of billing
+		if isPreSendDialError(err) {
 			return ChatResponse{}, fmt.Errorf("%w: openai_compat %s dial failed: %v", ErrPreSend, ep.ID, err)
 		}
 		return ChatResponse{}, fmt.Errorf("openai_compat request to %s failed: %w", ep.ID, err)

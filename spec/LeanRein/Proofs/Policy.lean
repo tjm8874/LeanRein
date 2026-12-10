@@ -82,7 +82,12 @@ go_spec IsTerminalRunStatus.correct
 
 theorem CanTransitionRunStatus.correct : CanTransitionRunStatus.spec := by
   intro «from» to
-  go_verify [CanTransitionRunStatus]
+  vcgen [CanTransitionRunStatus]
+  all_goals try go_auto
+  all_goals (
+    try (rcases ‹_ ∨ _› with h | h <;> try (rcases h with h | h) <;> try (rcases h with h | h))
+    all_goals (simp_all [GoString.ofList, GoString.mk.injEq]; try decide)
+  )
 go_spec CanTransitionRunStatus.correct
 
 theorem CanTransitionApprovalStatus.correct : CanTransitionApprovalStatus.spec := by
@@ -92,7 +97,9 @@ go_spec CanTransitionApprovalStatus.correct
 
 theorem CanFinalizeEffect.correct : CanFinalizeEffect.spec := by
   intro currentStatus targetStatus
-  go_verify [CanFinalizeEffect]
+  vcgen [CanFinalizeEffect]
+  all_goals try go_auto
+  all_goals (rcases ‹_› with h | h <;> try (rcases h with h | h) <;> simp_all [GoString.ofList] <;> decide)
 go_spec CanFinalizeEffect.correct
 
 theorem StallAction.correct : StallAction.spec := by
@@ -119,5 +126,15 @@ theorem CanRestoreTombstone.correct : CanRestoreTombstone.spec := by
   intro currentlyTombstoned
   go_verify [CanRestoreTombstone]
 go_spec CanRestoreTombstone.correct
+
+theorem CanStepRunStatus.correct : CanStepRunStatus.spec := by
+  intro status
+  vcgen [CanStepRunStatus]
+  all_goals try go_auto
+  all_goals (
+    rcases ‹_ ∨ _› with h | h <;> try (rcases h with h | h) <;> try (rcases h with h | h)
+    all_goals simp_all [GoString.ofList, GoString.mk.injEq]
+  )
+go_spec CanStepRunStatus.correct
 
 end LeanRein.Policy

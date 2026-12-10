@@ -2,6 +2,7 @@ import LeanRein.ApprovalAcl
 import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.SQLTriggerSpec
+import LeanRein.SSOTIr
 
 /-!
 # LeanRein Executable Oracle CLI (Gate 1G Layer 4 / #91)
@@ -57,8 +58,20 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       IO.eprintln "usage: leanrein-oracle compact-pending <count>"
       return 2
+  | ["fsm-transition", machine, fromS, toS] =>
+    let m? := LeanRein.SSOTIr.allStateMachines.find? (fun m => m.name == machine)
+    match m? with
+    | some m =>
+      IO.println (if m.canTransition fromS toS then "allow" else "deny")
+      return 0
+    | none =>
+      IO.eprintln s!"unknown FSM machine: {machine}"
+      return 2
+  | ["is-external-target", tk] =>
+    IO.println (if LeanRein.SSOTIr.isExternalApprovalTargetKind tk then "external" else "internal")
+    return 0
   | _ =>
-    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending> ..."
+    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target> ..."
     return 2
 
 end LeanRein.OracleCli

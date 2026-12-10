@@ -382,7 +382,9 @@ def main() -> None:
             text=True,
             check=True,
         )
-        assert "tables=52/62, triggers=50" in init_proc.stdout, f"Unexpected init output: {init_proc.stdout}"
+        cc = json.loads((ROOT_DIR / "config/sql_schema_contract.leanrein.json").read_text(encoding="utf-8"))["canonical_counts"]
+        want_init = f"tables={cc['regular_tables']}/{cc['total_tables']}, triggers={cc['triggers']}"
+        assert want_init in init_proc.stdout, f"Unexpected init output (expected {want_init}): {init_proc.stdout}"
         expected_db = xdg_state / "leanrein/e2e/state.db"
         assert expected_db.is_file(), f"Expected out-of-workspace state.db at {expected_db}"
         assert not (ws_dir / ".leanrein").exists(), "state.db must not be created inside workspace!"
@@ -422,7 +424,11 @@ def main() -> None:
             assert st_code == 200, f"health returned {st_code}: {raw}"
             health = json.loads(raw)
             check_keys("GET", "/api/v1/health", health)
-            assert health["regular_tables"] == 52 and health["total_tables"] == 62 and health["triggers"] == 50
+            assert (
+                health["regular_tables"] == cc["regular_tables"]
+                and health["total_tables"] == cc["total_tables"]
+                and health["triggers"] == cc["triggers"]
+            )
             assert health["version"] == ast_bundle["api_version"]
             assert len(health["trigger_digest_sha256"]) == 64
             assert "script-src 'self'" in hdrs.get("content-security-policy", "")
@@ -531,7 +537,7 @@ def main() -> None:
             # 3.2 Enrollment, Ed25519 Biometric Visual-Diff Device Pairing, List & Revoke
             sc, _, r = http_call(
                 base_url, "POST", "/api/v1/devices/enroll", admin_token,
-                {"biometric_capable": True, "visual_diff_capable": True, "ttl_sec": 300},
+                {"device_kind": "smartphone_pwa", "biometric_capable": True, "visual_diff_capable": True, "ttl_sec": 300},
             )
             assert sc == 201
             enroll1 = json.loads(r)
@@ -1295,7 +1301,7 @@ def main() -> None:
             if shutil.which("node"):
                 sc_e2, _, r_e2 = http_call(
                     base_url, "POST", "/api/v1/devices/enroll", admin_token,
-                    {"biometric_capable": False, "visual_diff_capable": True, "ttl_sec": 300},
+                    {"device_kind": "web_browser", "biometric_capable": False, "visual_diff_capable": True, "ttl_sec": 300},
                 )
                 assert sc_e2 == 201
                 pwa_enroll = json.loads(r_e2)["enrollment_code"]

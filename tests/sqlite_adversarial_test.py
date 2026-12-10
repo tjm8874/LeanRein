@@ -56,8 +56,11 @@ def main() -> int:
     triggers = con.execute(
         "SELECT count(*) FROM sqlite_master WHERE type='trigger'"
     ).fetchone()[0]
-    assert (reg_tables, tot_tables, triggers) == (52, 62, 50), (
-        f"Schema count mismatch: got {(reg_tables, tot_tables, triggers)}, expected (52, 62, 50)"
+    import json
+    cc = json.loads((ROOT / "config/sql_schema_contract.leanrein.json").read_text(encoding="utf-8"))["canonical_counts"]
+    want = (cc["regular_tables"], cc["total_tables"], cc["triggers"])
+    assert (reg_tables, tot_tables, triggers) == want, (
+        f"Schema count mismatch: got {(reg_tables, tot_tables, triggers)}, expected {want}"
     )
     assertions = 1
 

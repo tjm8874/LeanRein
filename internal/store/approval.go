@@ -415,7 +415,7 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 			if err := verifySignature(pubKey, cp.SigningMessage(), rawSignature); err != nil {
 				return fmt.Errorf("cryptographic signature verification failed: %w", err)
 			}
-			if riskBps >= 7500 || apprScope == "scm_merge" || apprScope == "scm_release" || apprScope == "trust_core_override" {
+			if riskBps >= policy.HighRiskBiometricBps || apprScope == "scm_merge" || apprScope == "scm_release" || apprScope == "trust_core_override" {
 				return ErrWebAuthnUVRequired
 			}
 			derivedAssurance = "device_key"

@@ -10,8 +10,20 @@ import fnmatch, json, os, pathlib, re, subprocess
 
 root = pathlib.Path(".")
 manifest = json.loads((root / "ci/gates_manifest.json").read_text(encoding="utf-8"))
+receipt = json.loads((root / "ci/verification_receipt.json").read_text(encoding="utf-8"))
+const_go = (root / "internal/policy/constants_gen.go").read_text(encoding="utf-8")
 assert manifest["product"] == "LeanRein"
-assert manifest["schema_version"] == "0.9.5"
+assert manifest["schema_version"] == receipt["schema_version"], (
+    f"gates_manifest.json schema_version {manifest['schema_version']} != verification_receipt.json {receipt['schema_version']}"
+)
+g3 = manifest["gates"]["gate3_differential_and_sqlite_kernel"]
+def _go_const(name: str) -> int:
+    m = re.search(rf"\b{name}\s*=\s*(\d+)", const_go)
+    assert m, f"missing {name} in constants_gen.go"
+    return int(m.group(1))
+assert g3["expected_regular_tables"] == _go_const("CanonicalRegularTables"), "gates_manifest expected_regular_tables drift"
+assert g3["expected_sqlite_master_tables"] == _go_const("CanonicalTotalTables"), "gates_manifest expected_sqlite_master_tables drift"
+assert g3["expected_triggers"] == _go_const("CanonicalTriggers"), "gates_manifest expected_triggers drift"
 assert (root / "ci/trust_core.paths").is_file()
 assert (root / "api/openapi.v1.yaml").is_file()
 assert (root / "doc/LeanRein_CoreAPI_Reference.md").is_file()
@@ -82,15 +94,18 @@ if diff_range:
             f"[Gate 0] BLOCKED: PR touches protected trust_core.paths {touched_core} without human-core-override approval!"
         )
 
-print("[Gate 0] OK: trust_core.paths, 40-char CI action SHA pins & gates_manifest.json (LeanRein v0.9.5) verified.")
+print(f"[Gate 0] OK: trust_core.paths, 40-char CI action SHA pins & gates_manifest.json (LeanRein v{manifest['schema_version']}, {g3['expected_regular_tables']}T/{g3['expected_triggers']}trg) verified.")
 PY
 
-echo "=== [Gate 1] Lean 4 Formal Proofs, Axiom Audit & Self-Documented JSON Drift Check ==="
+echo "=== [Gate 1] Lean 4 Formal Proofs, Independent Kernel Replay, Axiom Audit & SSOT Drift Checks ==="
 (cd "$ROOT_DIR/spec" && lake build)
+python3 "$ROOT_DIR/ci/check_lean_independent.py"
 python3 "$ROOT_DIR/ci/check_lean_axioms.py"
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check ../config/default.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-oracle ../config/oracle_vectors.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-go-constants ../internal/policy/constants_gen.go)
+(cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-go-machines ../internal/policy/machines_gen.go)
+(cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-triggers ../db/schema.sql)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-contract ../config/sql_schema_contract.leanrein.json)
 
 echo "=== [Gate 2] 6-Document Sync (README EN/JA + ARCHITECTURE JP/EN x MD/HTML), Theorem Reference & Slimness Check ==="
@@ -217,4 +232,4 @@ echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite & Guard Mutati
 python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 
-echo "=== ALL LEANREIN v1.7.0 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.8.0 GATES PASSED ==="

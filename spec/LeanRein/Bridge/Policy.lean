@@ -141,6 +141,9 @@ theorem isSafeTargetRef_refines : RefinesTargetRef LeanRein.Policy.IsSafeTargetR
 theorem fsm_run_terminal_absorbing : LeanRein.Policy.CanTransitionRunStatus.spec :=
   LeanRein.Policy.CanTransitionRunStatus.correct
 
+theorem fsm_run_can_step_guard : LeanRein.Policy.CanStepRunStatus.spec :=
+  LeanRein.Policy.CanStepRunStatus.correct
+
 theorem fsm_approval_pending_only : LeanRein.Policy.CanTransitionApprovalStatus.spec :=
   LeanRein.Policy.CanTransitionApprovalStatus.correct
 

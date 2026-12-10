@@ -10,6 +10,7 @@ import LeanRein.ApprovalAcl
 import LeanRein.CapabilityRouter
 import LeanRein.Constants
 import LeanRein.SQLSchemaSSOT
+import LeanRein.SSOTIr
 
 namespace LeanRein.Emit
 
@@ -146,9 +147,13 @@ def renderGoConstants : String :=
   "\tMaxChallengeTTLSec     = " ++ toString LeanRein.Constants.maxChallengeTTLSec ++ "\n" ++
   "\tDefaultIdleTTLSec      = " ++ toString LeanRein.Constants.defaultIdleTTLSec ++ "\n" ++
   "\tDefaultHardTTLSec      = " ++ toString LeanRein.Constants.defaultHardTTLSec ++ "\n" ++
-  "\tCanonicalRegularTables = " ++ toString LeanRein.Constants.canonicalRegularTables ++ "\n" ++
-  "\tCanonicalTotalTables   = " ++ toString LeanRein.Constants.canonicalTotalTables ++ "\n" ++
-  "\tCanonicalTriggers      = " ++ toString LeanRein.Constants.canonicalTriggers ++ "\n" ++
+  "\tCanonicalRegularTables  = " ++ toString LeanRein.Constants.canonicalRegularTables ++ "\n" ++
+  "\tCanonicalTotalTables    = " ++ toString LeanRein.Constants.canonicalTotalTables ++ "\n" ++
+  "\tCanonicalTriggers       = " ++ toString LeanRein.Constants.canonicalTriggers ++ "\n" ++
+  "\tLegacyV110RegularTables = " ++ toString LeanRein.Constants.legacyV110RegularTables ++ "\n" ++
+  "\tLegacyV110Triggers      = " ++ toString LeanRein.Constants.legacyV110Triggers ++ "\n" ++
+  "\tLegacyV120RegularTables = " ++ toString LeanRein.Constants.legacyV120RegularTables ++ "\n" ++
+  "\tLegacyV120Triggers      = " ++ toString LeanRein.Constants.legacyV120Triggers ++ "\n" ++
   ")\n"
 
 private def renderStrArray (xs : List String) : String :=
@@ -168,7 +173,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.6.0\",\n" ++
+  "  \"schema_version\": \"1.8.0\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++
@@ -221,10 +226,45 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderGoConstants
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.Constants SSOT (16 cliff constants)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.Constants SSOT (20 cliff/schema constants)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] GO CONSTANTS DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-go-constants {targetPath}`"
+      return 1
+  | ["--emit-go-machines", outPath] =>
+    let expected := LeanRein.SSOTIr.renderGoMachines
+    IO.FS.writeFile outPath expected
+    IO.println s!"[leanrein-gen] emitted Lean SSOT FSM Go policy {outPath}"
+    return 0
+  | ["--check-go-machines", targetPath] =>
+    let expected := LeanRein.SSOTIr.renderGoMachines
+    let actual ← IO.FS.readFile targetPath
+    if actual == expected then
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SSOTIr FSMs (3 state machines)"
+      return 0
+    else
+      IO.eprintln s!"[leanrein-gen] GO MACHINES DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-go-machines {targetPath}`"
+      return 1
+  | ["--emit-sql-triggers", outPath] =>
+    let expected := LeanRein.SSOTIr.renderAllSQLTriggersBlock
+    IO.FS.writeFile outPath expected
+    IO.println s!"[leanrein-gen] emitted Lean SSOT SQL triggers {outPath}"
+    return 0
+  | ["--check-sql-triggers", schemaPath] =>
+    let expected := LeanRein.SSOTIr.renderAllSQLTriggersBlock
+    let actual ← IO.FS.readFile schemaPath
+    let marker := "-- BEGIN LEAN-GENERATED SSOT TRIGGERS"
+    match actual.splitOn marker with
+    | [_, rest] =>
+      let found := marker ++ rest
+      if found == expected then
+        IO.println s!"[leanrein-gen] OK: {schemaPath} Lean-generated FSM trigger block matches LeanRein.SSOTIr byte-for-byte"
+        return 0
+      else
+        IO.eprintln s!"[leanrein-gen] SQL TRIGGERS DRIFT DETECTED in {schemaPath}; re-sync from `lake exe leanrein-gen --emit-sql-triggers`"
+        return 1
+    | _ =>
+      IO.eprintln s!"[leanrein-gen] MISSING Lean-generated trigger block marker in {schemaPath}"
       return 1
   | ["--emit-sql-contract", outPath] =>
     let expected := LeanRein.Emit.renderSqlSchemaContractJson
@@ -235,7 +275,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderSqlSchemaContractJson
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SQLSchemaSSOT (12 tables, 5 closed enums, 6 critical triggers)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SQLSchemaSSOT (12 tables, 59 closed enums, 9 critical triggers)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] SQL CONTRACT DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-sql-contract {targetPath}`"

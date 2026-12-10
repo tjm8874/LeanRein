@@ -304,13 +304,29 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 		if spec.ApprovalID != "" {
 			nullAppr = spec.ApprovalID
 		}
-		// Pre-check external-tainted run approval guard via machine-verified policy.AllowExternalEffect (#95, #106)
+		// Pre-check external-tainted run approval guard via machine-verified policy.AllowExternalEffect (#95, #106, #123)
 		if spec.RunID != "" {
 			var rTaint string
-			if err := tx.QueryRowContext(ctx, "SELECT taint_class FROM runs WHERE run_id = ?", spec.RunID).Scan(&rTaint); err == nil {
-				if !policy.AllowExternalEffect(rTaint == "external", true, false, false, false, false, true) {
-					return fmt.Errorf("external-tainted run %s requires explicit approval_id for peer_dispatch", spec.RunID)
+			if err := tx.QueryRowContext(ctx, "SELECT taint_class FROM runs WHERE run_id = ?", spec.RunID).Scan(&rTaint); err != nil {
+				return fmt.Errorf("run %q lookup failed for peer_dispatch: %w", spec.RunID, err)
+			}
+			hasAppr := spec.ApprovalID != ""
+			statusAppr, hashNonEmpty, hashMatch, runMatch := false, false, false, true
+			if hasAppr {
+				var aStatus, aHash string
+				var aRun sql.NullString
+				if err := tx.QueryRowContext(ctx,
+					"SELECT status, COALESCE(canonical_args_hash, ''), run_id FROM approvals WHERE approval_id = ? AND project_id = ?",
+					spec.ApprovalID, spec.ProjectID,
+				).Scan(&aStatus, &aHash, &aRun); err == nil {
+					statusAppr = aStatus == "approved"
+					hashNonEmpty = aHash != ""
+					hashMatch = aHash == packetSHA
+					runMatch = !aRun.Valid || aRun.String == spec.RunID
 				}
+			}
+			if !policy.AllowExternalEffect(rTaint == "external", true, hasAppr, statusAppr, hashNonEmpty, hashMatch, runMatch) {
+				return fmt.Errorf("external-tainted run %s requires valid matching approval_id for peer_dispatch", spec.RunID)
 			}
 		}
 		_, err := tx.ExecContext(ctx,
@@ -326,6 +342,26 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 		return err
 	})
 	return packetSHA, err
+}
+
+// MarkEffectDispatched transitions an external_effects row from `prepared` to
+// `dispatched_unknown` BEFORE executing the upstream network call (#122), so a
+// concurrent run cancel cannot falsely mark an in-flight call as `canceled_before_dispatch`.
+func (s *Store) MarkEffectDispatched(ctx context.Context, effectID string) error {
+	now := s.nowUnix()
+	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE external_effects SET status = 'dispatched_unknown', updated_at = ? WHERE effect_id = ? AND status = 'prepared'",
+			now, effectID,
+		)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return fmt.Errorf("effect %s is no longer prepared (cancelled or already dispatched)", effectID)
+		}
+		return nil
+	})
 }
 
 func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, ok bool) error {
@@ -410,77 +446,4 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		}
 		return nil
 	})
-}
-
-// RecoverStaleRunsAndLeases marks timed-out running runs and expired prepared effects as reconcile_required (#30).
-func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int64) (int64, int64, error) {
-	if staleAfterSec <= 0 {
-		staleAfterSec = 300
-	}
-	now := s.nowUnix()
-	cutoff := now - staleAfterSec
-	var staleRuns, staleEff int64
-	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		res1, err := tx.ExecContext(ctx,
-			`UPDATE runs SET status = 'reconcile_required', stop_reason = 'stale_heartbeat_timeout', finished_at = ?
-			  WHERE status = 'running' AND COALESCE(last_heartbeat_at, started_at) < ?`,
-			now, cutoff,
-		)
-		if err != nil {
-			return err
-		}
-		staleRuns, _ = res1.RowsAffected()
-		res2, err := tx.ExecContext(ctx,
-			`UPDATE external_effects SET status = 'reconcile_required', updated_at = ?
-			  WHERE status = 'prepared' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?`,
-			now, now,
-		)
-		if err != nil {
-			return err
-		}
-		staleEff, _ = res2.RowsAffected()
-		return nil
-	})
-	return staleRuns, staleEff, err
-}
-
-// CountStaleRuns returns the count of runs requiring reconciliation or past heartbeat timeout (#30).
-func (s *Store) CountStaleRuns(ctx context.Context, staleAfterSec int64) int {
-	if staleAfterSec <= 0 {
-		staleAfterSec = 300
-	}
-	cutoff := s.nowUnix() - staleAfterSec
-	var n int
-	_ = s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM runs WHERE status = 'reconcile_required' OR (status = 'running' AND COALESCE(last_heartbeat_at, started_at) < ?)`,
-		cutoff,
-	).Scan(&n)
-	return n
-}
-
-type UsageReport struct {
-	DayUTC          string `json:"accounting_day_utc"`
-	SettledMicroUSD int64  `json:"settled_micro_usd"`
-	ReservedMicro   int64  `json:"reserved_micro_usd"`
-	InputTokens     int64  `json:"input_tokens"`
-	OutputTokens    int64  `json:"output_tokens"`
-}
-
-func (s *Store) GetUsageReport(ctx context.Context, projectID string) (UsageReport, error) {
-	now := time.Now().UTC()
-	if s.NowFunc != nil {
-		now = s.NowFunc().UTC()
-	}
-	day := now.Format("2006-01-02")
-	rep := UsageReport{DayUTC: day}
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(CASE WHEN state IN ('settled','settled_uncancelable_unknown') THEN settled_micro_usd ELSE 0 END), 0),
-		        COALESCE(SUM(CASE WHEN state = 'reserved' THEN reserved_micro_usd ELSE 0 END), 0),
-		        COALESCE(SUM(input_units), 0),
-		        COALESCE(SUM(output_units), 0)
-		   FROM usage_ledger
-		  WHERE accounting_day_utc = ? AND (? = '' OR project_id = ?)`,
-		day, projectID, projectID,
-	).Scan(&rep.SettledMicroUSD, &rep.ReservedMicro, &rep.InputTokens, &rep.OutputTokens)
-	return rep, err
 }

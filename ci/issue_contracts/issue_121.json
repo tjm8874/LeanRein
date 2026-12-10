@@ -1,0 +1,13 @@
+{
+  "issue": 121,
+  "base_commit": "82466f3",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v180_test.go",
+  "repro_test": "TestIssue121_EnrollmentTicketBindsDeviceKind",
+  "required_production_callsites": [
+    {
+      "file": "internal/api/devices.go",
+      "pattern": "ticket\\.DeviceKind"
+    }
+  ]
+}

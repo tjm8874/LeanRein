@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -147,7 +148,7 @@ func TestIssue107_SoftwareKeyCannotClaimHardwareVisualDiff(t *testing.T) {
 	}, nil)
 	_, chResp, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-107/challenge", map[string]any{"device_id": "dev-sw-107"}, nil)
 	chObj := chResp["challenge"].(map[string]any)
-	ad, cd, _ := store.BuildWebAuthnAssertion("example.com", "http://example.com", 1, true, true, []byte(chResp["signing_message"].(string)))
+	ad, cd, _ := store.BuildWebAuthnAssertion("127.0.0.1", rig.ts.URL, 1, true, true, []byte(chResp["signing_message"].(string)))
 	ad[32] |= 0x40 // Spoofed AT bit
 	cdHash := sha256.Sum256(cd)
 	signed := append(append([]byte(nil), ad...), cdHash[:]...)
@@ -157,7 +158,7 @@ func TestIssue107_SoftwareKeyCannotClaimHardwareVisualDiff(t *testing.T) {
 	cDec, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-107", map[string]any{
 		"device_id": "dev-sw-107", "challenge_id": chObj["challenge_id"],
 		"webauthn_assertion": map[string]any{
-			"rp_id": "example.com", "authenticator_data_b64": base64.StdEncoding.EncodeToString(ad),
+			"rp_id": "127.0.0.1", "authenticator_data_b64": base64.StdEncoding.EncodeToString(ad),
 			"client_data_json_b64": base64.StdEncoding.EncodeToString(cd),
 			"attestation_object_b64": "AA", "signature_b64": base64.StdEncoding.EncodeToString(sig),
 			"displayed_diff_sha256": "deadbeef",
@@ -202,7 +203,7 @@ func TestIssue109_ConfinedReadRejectsSymlinkDir(t *testing.T) {
 }
 
 // TestIssue110_ConsultPeerRequiresValidRunIDAndEnforcesTrigger proves #110:
-// ConsultPeer rejects bogus run_id and passes real external-tainted run_id to peer_dispatch trigger.
+// ConsultPeer rejects bogus run_id against a reachable local mock server (not missing API key).
 func TestIssue110_ConsultPeerRequiresValidRunIDAndEnforcesTrigger(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
@@ -216,20 +217,29 @@ func TestIssue110_ConsultPeerRequiresValidRunIDAndEnforcesTrigger(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
+	mockPeer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"model":"qwen4","choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
+	}))
+	defer mockPeer.Close()
 	peers := run.DefaultPeerRegistry()
+	p := peers["local-qwen4"]
+	p.Endpoint.BaseURL = mockPeer.URL + "/v1"
+	peers["local-qwen4"] = p
 	if _, err := run.ConsultPeer(ctx, st, capability.NewClient(5*time.Second, 5*time.Second), peers, run.ConsultRequest{
-		ProjectID: "p110", RunID: "bogus-run-110", PeerKey: "grok", Prompt: "hi",
+		ProjectID: "p110", RunID: "bogus-run-110", PeerKey: "local-qwen4", Prompt: "hi",
 	}); err == nil {
 		t.Fatal("#110 expected bogus run_id to be rejected by ConsultPeer")
 	}
 }
 
 // TestIssue113_ReturnControlPreservesCancelledStopReason proves #113-4:
-// return-control on a cancelled run must NOT overwrite stop_reason with 'running'.
+// return-control on a cancelled run (that entered paused_takeover via /step) must NOT overwrite stop_reason.
 func TestIssue113_ReturnControlPreservesCancelledStopReason(t *testing.T) {
 	rig := newAPITestRig(t)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{"run_id": "r-113", "prompt": "hi"}, nil)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/takeover", nil, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/step", map[string]any{"budget_ok": true}, nil)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/cancel", map[string]any{"reason": "user_stop"}, nil)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/return-control", nil, nil)
 	_, getResp, _ := rig.callJSON(http.MethodGet, "/api/v1/runs/r-113", nil, nil)

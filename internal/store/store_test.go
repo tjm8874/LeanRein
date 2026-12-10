@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/principal"
 )
 
@@ -38,7 +39,7 @@ func TestKernelDDLTrigramBudgetAndBiometricChallenge(t *testing.T) {
 	defer st.Close()
 
 	reg, tot, trg, err := st.SchemaCounts(ctx)
-	if err != nil || reg != 52 || tot != 62 || trg != 50 {
+	if err != nil || reg != policy.CanonicalRegularTables || tot != policy.CanonicalTotalTables || trg != policy.CanonicalTriggers {
 		t.Fatalf("unexpected counts (%d, %d, %d), err=%v", reg, tot, trg, err)
 	}
 
@@ -223,6 +224,7 @@ func TestGoldenReleaseDBMigration_V110ToV140(t *testing.T) {
 		{"v1.2.0", 120},
 		{"v1.3.2", 121},
 		{"v1.4.0", 140},
+		{"v1.7.0", 150},
 	}
 	for _, tc := range cases {
 		sqlBytes, err := os.ReadFile(filepath.Join("..", "..", "tests", "golden_schemas", tc.tag+".sql"))
@@ -250,7 +252,7 @@ func TestGoldenReleaseDBMigration_V110ToV140(t *testing.T) {
 			t.Fatalf("[%s] 1st Open failed: %v", tc.tag, err)
 		}
 		reg, tot, trg, _, err := st1.VerifyKernelIntegrity(ctx)
-		if err != nil || reg != 52 || tot != 62 || trg != 50 {
+		if err != nil || reg != policy.CanonicalRegularTables || tot != policy.CanonicalTotalTables || trg != policy.CanonicalTriggers {
 			_ = st1.Close()
 			t.Fatalf("[%s] post-migration integrity failed: (%d,%d,%d) err=%v", tc.tag, reg, tot, trg, err)
 		}

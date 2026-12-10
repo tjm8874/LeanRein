@@ -9,6 +9,7 @@ import (
 	"time"
 
 	leanrein "github.com/tjm8874/LeanRein"
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 func canonicalWorkspacePath(p string) string {
@@ -215,17 +216,21 @@ func rebuildTableCanonical(ctx context.Context, tx *sql.Tx, tbl string, canon *c
 	return nil
 }
 
-// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.4.2 SQLite DBs
-// transactionally to the current schema (52/62/50) and verifies kernel integrity
-// INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92).
+// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.7.0 SQLite DBs
+// transactionally to the current Lean-governed schema (52/62/53) and verifies kernel integrity
+// INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92, #116, #117).
 func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
-	if err != nil || !((reg == 51 && trg == 48) || (reg == 52 && trg == 50)) {
-		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected 51/48 or 52/50)", reg, trg)
+	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers
+	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
+	if err != nil || !(isLegacyV110 || isLegacyV120To170) {
+		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d or %d/%d)",
+			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
+			policy.LegacyV120RegularTables, policy.LegacyV120Triggers)
 	}
 	var migVer string
 	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil ||
-		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140") {
+		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150") {
 		return fmt.Errorf("unrecognized legacy schema_migrations version %q", migVer)
 	}
 	canon, err := loadCanonicalSchemaObjects(ctx)
@@ -259,22 +264,32 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
-	if reg == 52 && trg == 50 {
-		if len(existingTrgs) != 50 || !upgradeConsumeTrg {
-			return fmt.Errorf("v1.2.x/v1.4.x migration requires exact known external_effects_consume_approval definition")
+	if isLegacyV120To170 {
+		if len(existingTrgs) != policy.LegacyV120Triggers {
+			return fmt.Errorf("v1.2.x-v1.7.x migration requires %d verified triggers, got %d", policy.LegacyV120Triggers, len(existingTrgs))
 		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.ExecContext(ctx, "DROP TRIGGER external_effects_consume_approval"); err != nil {
-			return err
+		if upgradeConsumeTrg {
+			if _, err := tx.ExecContext(ctx, "DROP TRIGGER external_effects_consume_approval"); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, canon.triggers["external_effects_consume_approval"]); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.ExecContext(ctx, canon.triggers["external_effects_consume_approval"]); err != nil {
-			return err
+		// Install newly added Lean-generated FSM triggers (#116).
+		for name, ddl := range canon.triggers {
+			if _, exists := existingTrgs[name]; !exists {
+				if _, err := tx.ExecContext(ctx, ddl); err != nil {
+					return fmt.Errorf("create canonical trigger %s: %w", name, err)
+				}
+			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (150, ?)", time.Now().Unix()); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (180, ?)", time.Now().Unix()); err != nil {
 			return err
 		}
 		if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {
@@ -283,8 +298,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		return tx.Commit()
 	}
 
-	if len(existingTrgs) != 48 {
-		return fmt.Errorf("expected 48 verified legacy triggers, got %d", len(existingTrgs))
+	if len(existingTrgs) != policy.LegacyV110Triggers {
+		return fmt.Errorf("expected %d verified legacy triggers, got %d", policy.LegacyV110Triggers, len(existingTrgs))
 	}
 
 	// Disable FK enforcement and enable legacy_alter_table only for the atomic 12-step table rebuild,
@@ -357,18 +372,28 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			return fmt.Errorf("create canonical trigger %s: %w", name, err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (150, ?)", time.Now().Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (180, ?)", time.Now().Unix()); err != nil {
 		return err
 	}
-	// (#112) Verify foreign key consistency after table rebuilds before commit
+	// (#112, #126) Verify foreign key consistency after table rebuilds before commit and report offending rows.
 	fkRows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
 	if err != nil {
 		return fmt.Errorf("post-migration foreign_key_check: %w", err)
 	}
-	hasFKViolation := fkRows.Next()
+	var fkViolations []string
+	for fkRows.Next() {
+		var tbl, parent string
+		var rowid sql.NullInt64
+		var fkid int
+		if scanErr := fkRows.Scan(&tbl, &rowid, &parent, &fkid); scanErr == nil {
+			fkViolations = append(fkViolations, fmt.Sprintf("%s(rowid=%d)->%s", tbl, rowid.Int64, parent))
+		} else {
+			fkViolations = append(fkViolations, "unknown_fk_row")
+		}
+	}
 	fkRows.Close()
-	if hasFKViolation {
-		return fmt.Errorf("post-migration foreign_key_check detected integrity violation (rolled back)")
+	if len(fkViolations) > 0 {
+		return fmt.Errorf("post-migration foreign_key_check detected integrity violation [%s] (rolled back)", strings.Join(fkViolations, ", "))
 	}
 	// Verify full kernel integrity BEFORE committing so failed migrations roll back cleanly (#92).
 	if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {

@@ -215,6 +215,13 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 		return ConsultResult{}, err
 	}
 
+	// 2b. Mark effect in-flight (`dispatched_unknown`) BEFORE network call so concurrent
+	// cancel cannot falsely mark an in-flight dispatch as `canceled_before_dispatch` (#122).
+	if err := st.MarkEffectDispatched(ctx, effID); err != nil {
+		_ = st.SettleReservation(ctx, resID, 0, 0, 0, 0, true)
+		return ConsultResult{}, fmt.Errorf("peer_dispatch aborted before wire send: %w", err)
+	}
+
 	// 3. Execute wire call
 	maxTok := req.MaxTokens
 	if maxTok <= 0 {

@@ -227,8 +227,7 @@ def main() -> int:
 
     for f_entry in policy_manifest["functions"]:
         bthm = f_entry["bridge_theorem"]
-        if bthm.startswith("LeanRein.Bridge."):
-            assert bthm in locks, f"GATE1G (#104): policy_manifest bridge_theorem {bthm} is not locked in ci/theorem_locks.json!"
+        assert bthm in locks, f"GATE1G (#104, #126): policy_manifest bridge_theorem {bthm} is not locked in ci/theorem_locks.json!"
 
     if update_locks or not LOCKS_PATH.exists():
         LOCKS_PATH.write_text(json.dumps(locks, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -240,7 +239,7 @@ def main() -> int:
             return 1
 
     receipt = {
-        "schema_version": "1.7.0",
+        "schema_version": "1.8.0",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
         "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],
@@ -251,11 +250,12 @@ def main() -> int:
         "go2lean_rev": policy_manifest["go2lean_rev"],
         "tcb_components": [
             "Lean 4 Kernel (spec/lean-toolchain)",
+            "Lean 4 independent kernel replayer (lake env leanchecker LeanRein, ci/check_lean_independent.py)",
             f"kitproj/go2lean {policy_manifest['go2lean_version']} ({policy_manifest['go2lean_rev']})",
             "Go2Lean Lean runtime allowlist (" + ", ".join(policy_manifest["tcb_allowlist"]) + ")",
             "ci/check_lean_axioms.py",
             "ci/check_guard_mutation.py",
-            "db/schema.sql (52 tables / 50 triggers)",
+            "db/schema.sql (52 tables / 53 triggers)",
         ],
     }
     receipt_txt = json.dumps(receipt, indent=2, sort_keys=True) + "\n"

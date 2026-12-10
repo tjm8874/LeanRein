@@ -239,7 +239,7 @@ func ListShareItems(ctx context.Context, st *store.Store, shareID string) ([]Sha
 		if err := rows.Scan(&it.ItemID, &it.ShareID, &it.ProjectID, &it.SourceEventID, &it.ExcerptText, &it.ScrubbedTombstone); err != nil {
 			return nil, err
 		}
-		if it.ScrubbedTombstone == 1 && !policy.CanRestoreTombstone(true) {
+		if !policy.CanRestoreTombstone(it.ScrubbedTombstone == 1) {
 			it.ExcerptText = "[deleted_by_author]"
 		}
 		items = append(items, it)

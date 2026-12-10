@@ -1,0 +1,22 @@
+/-
+  LeanRein v1.8.0 — VerifyRoot (#119)
+  Pure proof-module root (no `import Lean` compiler metaprogramming library)
+  replayed end-to-end by `lake env leanchecker LeanRein.VerifyRoot`.
+-/
+import LeanRein.ConfigSchema
+import LeanRein.Constants
+import LeanRein.SSOTIr
+import LeanRein.SQLSchemaSSOT
+import LeanRein.AgentLoop
+import LeanRein.CapabilityRouter
+import LeanRein.BudgetLedger
+import LeanRein.SessionRun
+import LeanRein.ApprovalAcl
+import LeanRein.HashEdit
+import LeanRein.OracleKernel
+import LeanRein.GoRefinement
+import LeanRein.SQLTriggerSpec
+import LeanRein.Gen.Policy
+import LeanRein.Proofs.Policy
+import LeanRein.Bridge.Policy
+import LeanRein.Emit

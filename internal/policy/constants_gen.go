@@ -15,7 +15,11 @@ const (
 	MaxChallengeTTLSec     = 300
 	DefaultIdleTTLSec      = 900
 	DefaultHardTTLSec      = 3600
-	CanonicalRegularTables = 52
-	CanonicalTotalTables   = 62
-	CanonicalTriggers      = 50
+	CanonicalRegularTables  = 52
+	CanonicalTotalTables    = 62
+	CanonicalTriggers       = 53
+	LegacyV110RegularTables = 51
+	LegacyV110Triggers      = 48
+	LegacyV120RegularTables = 52
+	LegacyV120Triggers      = 50
 )

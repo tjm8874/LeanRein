@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "1.7.0"
+const Version = "1.8.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -111,7 +111,7 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		cwd, _ := os.Getwd()
 		agentsRaw, _ := os.ReadFile(filepath.Join(cwd, "AGENTS.md"))
 		slots, total := session.AssemblePromptPrefix(session.PrefixSlots{
-			System:       "LeanRein v1.7.0 Sovereign Multi-LLM Control Plane",
+			System:       "LeanRein v1.8.0 Sovereign Multi-LLM Control Plane",
 			AgentProfile: "Follow Deterministic First, Prose Last.",
 			AgentsMD:     string(agentsRaw),
 		})
@@ -339,10 +339,12 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
+		authMgr := api.NewAuthManager(adminTok)
+		authMgr.BindAddr = bind
 		srv := &api.Server{
 			ProjectID: *proj, WorkspaceRoot: rt.WorkspaceRoot, Cfg: rt.Cfg,
 			Store: rt.Store, Client: rt.Client, Broker: broker,
-			Auth: api.NewAuthManager(adminTok), StartedAt: time.Now(),
+			Auth: authMgr, StartedAt: time.Now(),
 		}
 		fmt.Fprintf(os.Stderr, "[LeanRein v%s] Public API v1 listening on http://%s (0600 auth token: %s)\n", Version, bind, tokenPath)
 		return http.ListenAndServe(bind, srv.Handler())
@@ -435,7 +437,7 @@ func printJSON(v any) error {
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, `LeanRein v1.7.0 — Pure-Go Sovereign Multi-LLM Control Plane
+	fmt.Fprintln(os.Stderr, `LeanRein v1.8.0 — Pure-Go Sovereign Multi-LLM Control Plane
 Usage:
   leanrein version
   leanrein init        [--project <id>] [--egress loopback_only|trusted_lan_only|cloud_allowed]

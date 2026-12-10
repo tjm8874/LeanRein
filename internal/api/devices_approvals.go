@@ -65,8 +65,8 @@ func (s *Server) handleEvaluateRisk(w http.ResponseWriter, r *http.Request) {
 	bps := principal.ComputeRiskBps(body.ActionScope, body.SideEffectClass, body.TaintClass, body.IsolatedWorktree, body.SensitiveTarget)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"risk_score_bps":     bps,
-		"auto_allow":         bps < 2500,
-		"requires_biometric": bps >= 7500,
+		"auto_allow":         bps < policy.AutoAllowMaxBps,
+		"requires_biometric": bps >= policy.HighRiskBiometricBps,
 		"idle_expiry_sec":    principal.MaxIdleExpirySec(bps),
 	})
 }
@@ -236,10 +236,18 @@ func extractHostname(hostPort string) string {
 }
 
 func (s *Server) expectedWebAuthnOrigin(r *http.Request) string {
-	// (#93, #107, #113-5) Bind expected origin to configured server bind address (supports loopback & LAN),
-	// never accepting attacker-controlled arbitrary ports or hosts.
+	// (#93, #107, #113-5, #126) Bind expected origin to configured server bind address (supports loopback & LAN).
+	// For wildcard binds (`0.0.0.0:<port>` / `[::]:<port>`), allow `http://` + r.Host only if `isAllowedHost` passes.
 	if s.Auth != nil && strings.TrimSpace(s.Auth.BindAddr) != "" {
-		return "http://" + strings.TrimSpace(s.Auth.BindAddr)
+		bind := strings.TrimSpace(s.Auth.BindAddr)
+		bHost := extractHostname(bind)
+		if bHost != "0.0.0.0" && bHost != "::" {
+			return "http://" + bind
+		}
+		if isAllowedHost(r.Host, bind) {
+			return "http://" + strings.TrimSpace(r.Host)
+		}
+		return ""
 	}
 	host := strings.TrimSpace(r.Host)
 	hn := extractHostname(host)

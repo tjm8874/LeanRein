@@ -1,0 +1,17 @@
+{
+  "issue": 116,
+  "base_commit": "82466f3",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v180_test.go",
+  "repro_test": "TestIssue116_DBFSMTriggersBlockIllegalTransitions",
+  "required_production_callsites": [
+    {
+      "file": "db/schema.sql",
+      "pattern": "CREATE TRIGGER runs_status_fsm_guard"
+    },
+    {
+      "file": "internal/policy/machines_gen.go",
+      "pattern": "func CanStepRunStatus"
+    }
+  ]
+}

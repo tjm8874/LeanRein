@@ -5,6 +5,8 @@
   and verified 0-byte zero-drift in Gate 1.
 -/
 
+import LeanRein.SSOTIr
+
 namespace LeanRein.Constants
 
 /-! ## Risk Score Cliffs (basis points, 0..10000) -/
@@ -26,10 +28,15 @@ def maxChallengeTTLSec : Nat := 300
 def defaultIdleTTLSec  : Nat := 900
 def defaultHardTTLSec  : Nat := 3600
 
-/-! ## SQLite Kernel Canonical Counts -/
-def canonicalRegularTables : Nat := 52
-def canonicalTotalTables   : Nat := 62
-def canonicalTriggers      : Nat := 50
+/-! ## SQLite Kernel Canonical & Legacy Schema Counts -/
+def baseCanonicalTriggers   : Nat := 50
+def canonicalRegularTables  : Nat := 52
+def canonicalTotalTables    : Nat := 62
+def canonicalTriggers       : Nat := baseCanonicalTriggers + LeanRein.SSOTIr.allStateMachines.length
+def legacyV110RegularTables : Nat := 51
+def legacyV110Triggers      : Nat := 48
+def legacyV120RegularTables : Nat := 52
+def legacyV120Triggers      : Nat := 50
 
 /-! ## Formal Cliff Ordering & Positivity Theorems -/
 

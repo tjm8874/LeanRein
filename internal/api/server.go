@@ -15,13 +15,14 @@ import (
 	"github.com/tjm8874/LeanRein/internal/capability"
 	"github.com/tjm8874/LeanRein/internal/config"
 	"github.com/tjm8874/LeanRein/internal/mcp"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/run"
 	"github.com/tjm8874/LeanRein/internal/session"
 	"github.com/tjm8874/LeanRein/internal/store"
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.7.0"
+const ReleaseVersion = "1.8.0"
 
 type Server struct {
 	ProjectID     string
@@ -303,7 +304,7 @@ func (s *Server) handleResolveEffectiveConfig(w http.ResponseWriter, r *http.Req
 }
 
 func EvaluateQuotaAction(usedBps int) string {
-	if usedBps >= 9500 {
+	if policy.ShouldEvacuateQuota(usedBps / 100) {
 		return "checkpoint_and_evacuate"
 	}
 	if usedBps >= 8000 {

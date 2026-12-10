@@ -201,8 +201,8 @@ func CanAutoApproveViaPlaybook(enabled bool, taint TaintClass, scope ActionScope
 // MaxIdleExpirySec returns the maximum idle expiration window in seconds:
 // 15 minutes (900s) for >= 9500 bps critical requests, 2 hours (7200s) otherwise.
 func MaxIdleExpirySec(riskBps int) int64 {
-	if riskBps >= 9500 {
-		return 900
+	if riskBps >= policy.TrustCoreOverrideBps {
+		return policy.DefaultIdleTTLSec
 	}
 	return 7200
 }

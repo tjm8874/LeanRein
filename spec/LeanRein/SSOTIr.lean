@@ -1,0 +1,383 @@
+/-
+  LeanRein v1.8.0 — SSOTIr (#116, #118)
+  Single Source of Truth Intermediate Representation (IR) for:
+  1. Closed Enum Domains (`taint_class` + rank, `target_kind` + `isExternalApproval`,
+     `action_scope`, and every string `CHECK (col IN (...))` column in `db/schema.sql`),
+  2. Finite State Machines (`runs.status`, `approvals.status`, `external_effects.status`)
+     with exact transition tables, terminal/frozen sets, and formal `decide` proofs,
+  3. Deterministic Go (`internal/policy/machines_gen.go`) and SQLite trigger DDL
+     (`-- BEGIN LEAN-GENERATED SSOT TRIGGERS` in `db/schema.sql`) generators.
+-/
+
+namespace LeanRein.SSOTIr
+
+/-! ## 1. Unified Enum Domains (#118) -/
+
+structure RankedValue where
+  wire : String
+  rank : Nat
+  deriving DecidableEq, Repr
+
+structure TargetKindSpec where
+  wire               : String
+  isExternalApproval : Bool
+  deriving DecidableEq, Repr
+
+structure SchemaEnumDomain where
+  tableName     : String
+  columnName    : String
+  allowedValues : List String
+  deriving DecidableEq, Repr
+
+/-- Single source of truth for `taint_class` wire values and monotonic rank ordering. -/
+def taintClassDomain : List RankedValue :=
+  [ { wire := "none",        rank := 0 }
+  , { wire := "repo_pinned", rank := 1 }
+  , { wire := "external",    rank := 2 }
+  ]
+
+def taintClassValues : List String :=
+  taintClassDomain.map (·.wire)
+
+def taintRankOf (s : String) : Nat :=
+  match taintClassDomain.find? (fun v => v.wire == s) with
+  | some v => v.rank
+  | none   => 2
+
+/-- Single source of truth for `external_effects.target_kind` and external approval gating. -/
+def targetKindDomain : List TargetKindSpec :=
+  [ { wire := "channel_reply",   isExternalApproval := true  }
+  , { wire := "channel_forward", isExternalApproval := true  }
+  , { wire := "voice_send",      isExternalApproval := true  }
+  , { wire := "scm_issue",       isExternalApproval := true  }
+  , { wire := "scm_push",        isExternalApproval := true  }
+  , { wire := "scm_pr",          isExternalApproval := true  }
+  , { wire := "scm_merge",       isExternalApproval := false }
+  , { wire := "scm_release",     isExternalApproval := false }
+  , { wire := "peer_dispatch",   isExternalApproval := true  }
+  , { wire := "connector_write", isExternalApproval := true  }
+  , { wire := "webhook_send",    isExternalApproval := true  }
+  ]
+
+def allTargetKinds : List String :=
+  targetKindDomain.map (·.wire)
+
+def externalApprovalTargetKinds : List String :=
+  (targetKindDomain.filter (·.isExternalApproval)).map (·.wire)
+
+def isExternalApprovalTargetKind (s : String) : Bool :=
+  externalApprovalTargetKinds.contains s
+
+/-- Single source of truth for `approvals.action_scope`. -/
+def actionScopeValues : List String :=
+  [ "tool_call", "channel_forward", "peer_egress"
+  , "scm_issue", "scm_push", "scm_pr", "scm_merge"
+  , "scm_release", "trust_core_override", "memory_quarantine"
+  ]
+
+/-! ## 2. Finite State Machine IR (#116) -/
+
+structure StateMachine where
+  name           : String
+  tableName      : String
+  columnName     : String
+  triggerName    : String
+  goPrefix       : String
+  states         : List String
+  terminalStates : List String
+  frozenStates   : List String
+  transitions    : List (String × String)
+  deriving DecidableEq, Repr
+
+def StateMachine.canTransition (m : StateMachine) (fromS toS : String) : Bool :=
+  m.transitions.contains (fromS, toS)
+
+def StateMachine.isTerminal (m : StateMachine) (s : String) : Bool :=
+  m.terminalStates.contains s
+
+def StateMachine.canStep (m : StateMachine) (s : String) : Bool :=
+  m.states.contains s && !(m.frozenStates.contains s)
+
+def StateMachine.wf (m : StateMachine) : Bool :=
+  m.terminalStates.all (fun s => m.states.contains s) &&
+  m.frozenStates.all (fun s => m.states.contains s) &&
+  m.terminalStates.all (fun s => m.frozenStates.contains s) &&
+  m.transitions.all (fun p =>
+    m.states.contains p.1 && m.states.contains p.2 && !(m.terminalStates.contains p.1))
+
+/-- `runs.status` FSM (#116 Owner Spec Decision: `reconcile_required` may ONLY
+    transition to `cancelled`, and cannot be stepped). -/
+def runsFSM : StateMachine :=
+  { name := "runs"
+    tableName := "runs"
+    columnName := "status"
+    triggerName := "runs_status_fsm_guard"
+    goPrefix := "Run"
+    states :=
+      [ "queued", "running", "waiting_approval", "waiting_human_browser"
+      , "reconcile_required", "completed", "cancelled", "failed"
+      ]
+    terminalStates := ["completed", "cancelled", "failed"]
+    frozenStates := ["reconcile_required", "completed", "cancelled", "failed"]
+    transitions :=
+      [ ("queued", "running"), ("queued", "waiting_approval"), ("queued", "waiting_human_browser")
+      , ("queued", "reconcile_required"), ("queued", "completed"), ("queued", "cancelled"), ("queued", "failed")
+      , ("running", "running"), ("running", "waiting_approval"), ("running", "waiting_human_browser")
+      , ("running", "reconcile_required"), ("running", "completed"), ("running", "cancelled"), ("running", "failed")
+      , ("waiting_approval", "running"), ("waiting_approval", "waiting_approval"), ("waiting_approval", "waiting_human_browser")
+      , ("waiting_approval", "reconcile_required"), ("waiting_approval", "completed"), ("waiting_approval", "cancelled"), ("waiting_approval", "failed")
+      , ("waiting_human_browser", "running"), ("waiting_human_browser", "waiting_approval"), ("waiting_human_browser", "waiting_human_browser")
+      , ("waiting_human_browser", "reconcile_required"), ("waiting_human_browser", "completed"), ("waiting_human_browser", "cancelled"), ("waiting_human_browser", "failed")
+      , ("reconcile_required", "cancelled")
+      ]
+  }
+
+/-- `approvals.status` FSM: only `pending` may transition to a terminal decision. -/
+def approvalsFSM : StateMachine :=
+  { name := "approvals"
+    tableName := "approvals"
+    columnName := "status"
+    triggerName := "approvals_status_fsm_guard"
+    goPrefix := "Approval"
+    states := ["pending", "approved", "rejected", "expired"]
+    terminalStates := ["approved", "rejected", "expired"]
+    frozenStates := ["approved", "rejected", "expired"]
+    transitions :=
+      [ ("pending", "approved")
+      , ("pending", "rejected")
+      , ("pending", "expired")
+      ]
+  }
+
+/-- `external_effects.status` FSM: terminal states (`canceled_before_dispatch`, `confirmed`,
+    `failed`) are strictly absorbing; `reconcile_required` resolves only to `confirmed` or `failed`. -/
+def externalEffectsFSM : StateMachine :=
+  { name := "external_effects"
+    tableName := "external_effects"
+    columnName := "status"
+    triggerName := "external_effects_status_fsm_guard"
+    goPrefix := "Effect"
+    states :=
+      [ "prepared", "canceled_before_dispatch", "dispatched_unknown"
+      , "confirmed", "failed", "reconcile_required"
+      ]
+    terminalStates := ["canceled_before_dispatch", "confirmed", "failed"]
+    frozenStates := ["canceled_before_dispatch", "confirmed", "failed"]
+    transitions :=
+      [ ("prepared", "canceled_before_dispatch")
+      , ("prepared", "dispatched_unknown")
+      , ("prepared", "confirmed")
+      , ("prepared", "failed")
+      , ("prepared", "reconcile_required")
+      , ("dispatched_unknown", "confirmed")
+      , ("dispatched_unknown", "failed")
+      , ("dispatched_unknown", "reconcile_required")
+      , ("dispatched_unknown", "canceled_before_dispatch")
+      , ("reconcile_required", "confirmed")
+      , ("reconcile_required", "failed")
+      ]
+  }
+
+def allStateMachines : List StateMachine :=
+  [runsFSM, approvalsFSM, externalEffectsFSM]
+
+/-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
+
+/-- Complete registry of all 49 string `CHECK (col IN (...))` columns in `db/schema.sql`,
+    deriving shared domains (`taint_class`, `target_kind`, `action_scope`, FSM states)
+    directly from the single-source IR definitions above. -/
+def allSchemaEnumDomains : List SchemaEnumDomain :=
+  [ { tableName := "principals", columnName := "principal_kind", allowedValues := ["human", "ai_peer", "system"] }
+  , { tableName := "principals", columnName := "trust_zone", allowedValues := ["loopback", "trusted_lan", "external_cloud"] }
+  , { tableName := "peer_connectors", columnName := "transport", allowedValues := ["vendor_api", "a2a", "signed_gateway", "local", "official_harness_acp"] }
+  , { tableName := "peer_connectors", columnName := "auth_kind", allowedValues := ["api_key", "oauth2", "mtls", "hmac", "vendor_cli_login", "none_loopback"] }
+  , { tableName := "peer_connectors", columnName := "trust_zone", allowedValues := ["loopback", "trusted_lan", "external_cloud"] }
+  , { tableName := "projects", columnName := "inference_egress", allowedValues := ["loopback_only", "trusted_lan_only", "cloud_allowed"] }
+  , { tableName := "projects", columnName := "channel_connector_egress", allowedValues := ["none", "allowlisted", "standard"] }
+  , { tableName := "project_members", columnName := "role", allowedValues := ["owner", "admin", "member", "reviewer", "viewer", "revoked"] }
+  , { tableName := "agent_profiles", columnName := "memory_scope", allowedValues := ["profile_project", "profile_global"] }
+  , { tableName := "sessions", columnName := "space_kind", allowedValues := ["personal_dm", "shared_channel", "automation_run"] }
+  , { tableName := "space_members", columnName := "collab_role", allowedValues := ["lead_editor", "reviewer", "observer"] }
+  , { tableName := "space_members", columnName := "editor_mode", allowedValues := ["none", "artifact_only", "workspace_worktree"] }
+  , { tableName := "collab_chains", columnName := "stage", allowedValues := ["scouting", "drafting", "parallel_review", "synthesizing", "gate_verifying", "waiting_human_checkpoint", "completed", "aborted"] }
+  , { tableName := "runs", columnName := "role", allowedValues := ["main", "subagent"] }
+  , { tableName := "runs", columnName := "taint_class", allowedValues := taintClassValues }
+  , { tableName := "runs", columnName := "status", allowedValues := runsFSM.states }
+  , { tableName := "collab_hops", columnName := "status", allowedValues := ["dispatched", "completed", "timed_out", "abstained", "failed", "fenced_stale_epoch"] }
+  , { tableName := "review_verdicts", columnName := "verdict", allowedValues := ["approve", "request_changes", "abstain"] }
+  , { tableName := "events", columnName := "kind", allowedValues := ["user_msg", "assistant_msg", "tool_call", "tool_result", "compaction", "compaction_verify", "approval_req", "approval_res", "artifact_ready", "route_decision", "human_takeover", "system_notice", "cancelled", "error"] }
+  , { tableName := "events", columnName := "taint_class", allowedValues := taintClassValues }
+  , { tableName := "run_spans", columnName := "kind", allowedValues := ["step", "model_call", "tool_call", "peer_dispatch", "approval_wait", "compaction", "route_decision", "effect_dispatch"] }
+  , { tableName := "artifacts", columnName := "kind", allowedValues := ["file", "image", "audio", "video", "table", "diff", "screenshot", "tool_overflow"] }
+  , { tableName := "artifacts", columnName := "upload_state", allowedValues := ["pending", "ready", "deleted"] }
+  , { tableName := "topics", columnName := "classifier_source", allowedValues := ["local_auto", "manual"] }
+  , { tableName := "topic_shares", columnName := "share_mode", allowedValues := ["snapshot_frozen"] }
+  , { tableName := "external_effects", columnName := "target_kind", allowedValues := allTargetKinds }
+  , { tableName := "external_effects", columnName := "status", allowedValues := externalEffectsFSM.states }
+  , { tableName := "connectors", columnName := "status", allowedValues := ["pending_auth", "active", "token_expired", "revoked"] }
+  , { tableName := "plan_quota_windows", columnName := "window_kind", allowedValues := ["rolling_5h", "weekly", "monthly", "monthly_api_credit"] }
+  , { tableName := "plan_quota_windows", columnName := "source", allowedValues := ["vendor_header", "vendor_usage_api", "manual"] }
+  , { tableName := "mcp_servers", columnName := "transport", allowedValues := ["stdio", "streamable_http"] }
+  , { tableName := "mcp_servers", columnName := "source_kind", allowedValues := ["official_registry", "vendor_signed", "owner_built", "other"] }
+  , { tableName := "mcp_servers", columnName := "status", allowedValues := ["quarantined", "enabled", "incompatible_isolated"] }
+  , { tableName := "mcp_tool_pins", columnName := "side_effect_class", allowedValues := ["read", "write_local", "write_external", "destructive"] }
+  , { tableName := "memory_quarantine", columnName := "status", allowedValues := ["pending", "applied", "rejected"] }
+  , { tableName := "skill_quarantine", columnName := "status", allowedValues := ["pending", "approved", "rejected"] }
+  , { tableName := "plugins", columnName := "status", allowedValues := ["installed", "enabled", "disabled", "incompatible_isolated"] }
+  , { tableName := "automations", columnName := "trigger_kind", allowedValues := ["cron", "oneshot", "github_event", "inbound_mcp_schedule"] }
+  , { tableName := "merge_policies", columnName := "allowed_actions", allowedValues := ["merge_only", "merge_and_release"] }
+  , { tableName := "merge_queue", columnName := "status", allowedValues := ["queued", "verifying", "merged", "aborted"] }
+  , { tableName := "paired_devices", columnName := "device_kind", allowedValues := ["biometric_wearable", "smartphone_pwa", "desktop_cli", "web_browser"] }
+  , { tableName := "paired_devices", columnName := "status", allowedValues := ["active", "revoked"] }
+  , { tableName := "approvals", columnName := "required_role", allowedValues := ["owner", "admin", "member"] }
+  , { tableName := "approvals", columnName := "action_scope", allowedValues := actionScopeValues }
+  , { tableName := "approvals", columnName := "decision_mode", allowedValues := ["interactive", "delegated_policy"] }
+  , { tableName := "approvals", columnName := "side_effect_class", allowedValues := ["read", "write_local", "write_external", "destructive"] }
+  , { tableName := "approvals", columnName := "status", allowedValues := approvalsFSM.states }
+  , { tableName := "approvals", columnName := "auth_assurance", allowedValues := ["session_token", "device_key", "hardware_biometric", "hardware_biometric_visual_diff", "delegated_policy"] }
+  , { tableName := "release_ledgers", columnName := "release_stage", allowedValues := ["merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked"] }
+  , { tableName := "release_ledgers", columnName := "post_release_smoke_status", allowedValues := ["pending", "passed", "failed", "yanked"] }
+  , { tableName := "release_asset_receipts", columnName := "target_platform", allowedValues := ["darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"] }
+  , { tableName := "release_asset_receipts", columnName := "upload_status", allowedValues := ["uploaded", "smoke_verified", "hash_mismatch"] }
+  , { tableName := "release_rechecks", columnName := "target_platform", allowedValues := ["darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"] }
+  , { tableName := "release_rechecks", columnName := "check_status", allowedValues := ["passed", "hash_mismatch", "download_failed"] }
+  , { tableName := "defect_gate_ledger", columnName := "discovered_by_kind", allowedValues := ["cross_family_peer", "surprise_qa", "planted_fault", "human_review", "post_release_smoke"] }
+  , { tableName := "defect_gate_ledger", columnName := "distilled_kind", allowedValues := ["lean_theorem", "sqlite_constraint", "ci_gate_test"] }
+  , { tableName := "usage_ledger", columnName := "unit_kind", allowedValues := ["tokens", "audio_sec", "image_count", "video_sec", "fixed_call", "gpu_ms"] }
+  , { tableName := "usage_ledger", columnName := "state", allowedValues := ["reserved", "settled", "settled_uncancelable_unknown", "refunded"] }
+  , { tableName := "api_idempotency", columnName := "state", allowedValues := ["in_progress", "completed"] }
+  ]
+
+/-! ## 4. Deterministic SQL & Go Emitters (#116) -/
+
+def renderSQLTrigger (m : StateMachine) : String :=
+  let pairs := m.transitions.filter (fun p => p.1 != p.2)
+  let conds := pairs.map (fun p =>
+    "      (OLD." ++ m.columnName ++ " = '" ++ p.1 ++ "' AND NEW." ++ m.columnName ++ " = '" ++ p.2 ++ "')")
+  "CREATE TRIGGER " ++ m.triggerName ++ "\n" ++
+  "BEFORE UPDATE OF " ++ m.columnName ++ " ON " ++ m.tableName ++ "\n" ++
+  "WHEN OLD." ++ m.columnName ++ " != NEW." ++ m.columnName ++ "\n" ++
+  "  AND NOT (\n" ++
+  String.intercalate "\n    OR\n" conds ++ "\n" ++
+  "  )\n" ++
+  "BEGIN\n" ++
+  "  SELECT RAISE(ABORT, '" ++ m.tableName ++ "." ++ m.columnName ++ " illegal FSM transition');\n" ++
+  "END;"
+
+def renderAllSQLTriggersBlock : String :=
+  "-- BEGIN LEAN-GENERATED SSOT TRIGGERS (DO NOT EDIT; generated by `lake exe leanrein-gen --emit-sql-triggers`)\n" ++
+  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger) ++ "\n" ++
+  "-- END LEAN-GENERATED SSOT TRIGGERS\n"
+
+private def renderGoTransitionFn (fnName : String) (ensuresDoc : String) (m : StateMachine) : String :=
+  -- Group `from` states that share the exact same target set so Go & go2lean stay compact and fast.
+  let activeFroms := m.states.filter (fun f => m.transitions.any (fun p => p.1 == f))
+  let targetsOf (f : String) : List String :=
+    (m.transitions.filter (fun p => p.1 == f)).map Prod.snd
+  let groups : List (List String × List String) :=
+    activeFroms.foldl (fun acc f =>
+      let tgts := targetsOf f
+      match acc.findIdx? (fun g => g.2 == tgts) with
+      | some idx => acc.modify idx (fun g => (g.1 ++ [f], g.2))
+      | none     => acc ++ [([f], tgts)]
+    ) []
+  let blocks := groups.map (fun (froms, tgts) =>
+    let fromCond := String.intercalate " || " (froms.map (fun f => "from == \"" ++ f ++ "\""))
+    let tgtChecks := tgts.map (fun t => "\t\tif to == \"" ++ t ++ "\" {\n\t\t\treturn true\n\t\t}")
+    "\tif " ++ fromCond ++ " {\n" ++
+    String.intercalate "\n" tgtChecks ++ "\n" ++
+    "\t\treturn false\n\t}")
+  ensuresDoc ++
+  "func " ++ fnName ++ "(from, to string) bool {\n" ++
+  String.intercalate "\n" blocks ++ "\n" ++
+  "\treturn false\n" ++
+  "}\n"
+
+def renderGoMachines : String :=
+  "// Code generated by `lake exe leanrein-gen --emit-go-machines` from spec/LeanRein/SSOTIr.lean. DO NOT EDIT.\n" ++
+  "package policy\n\n" ++
+  "// IsTerminalRunStatus reports whether a run status is absorbing (no further transitions).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (status == \"completed\" || status == \"cancelled\" || status == \"failed\")\n" ++
+  "func IsTerminalRunStatus(status string) bool {\n" ++
+  "\treturn status == \"completed\" || status == \"cancelled\" || status == \"failed\"\n" ++
+  "}\n\n" ++
+  "// CanStepRunStatus reports whether a run may execute another agent step (#116).\n" ++
+  "// Frozen states (`reconcile_required` + terminals) cannot be stepped.\n" ++
+  "//\n" ++
+  "//lean:ensures (status == \"reconcile_required\" || status == \"completed\" || status == \"cancelled\" || status == \"failed\") ==> !result\n" ++
+  "func CanStepRunStatus(status string) bool {\n" ++
+  "\treturn status == \"queued\" || status == \"running\" || status == \"waiting_approval\" || status == \"waiting_human_browser\"\n" ++
+  "}\n\n" ++
+  renderGoTransitionFn "CanTransitionRunStatus"
+    ("// CanTransitionRunStatus enforces the Lean SSOTIr runs.status FSM transition table (#116).\n" ++
+     "//\n" ++
+     "//lean:ensures (from == \"completed\" || from == \"cancelled\" || from == \"failed\") ==> !result\n" ++
+     "//lean:ensures (from == \"reconcile_required\" && to != \"cancelled\") ==> !result\n")
+    runsFSM ++ "\n" ++
+  renderGoTransitionFn "CanTransitionApprovalStatus"
+    ("// CanTransitionApprovalStatus enforces the Lean SSOTIr approvals.status FSM transition table (#116).\n" ++
+     "//\n" ++
+     "//lean:ensures result == (from == \"pending\" && (to == \"approved\" || to == \"rejected\" || to == \"expired\"))\n")
+    approvalsFSM ++ "\n" ++
+  renderGoTransitionFn "CanFinalizeEffect"
+    ("// CanFinalizeEffect enforces the Lean SSOTIr external_effects.status FSM transition table (#116).\n" ++
+     "//\n" ++
+     "//lean:ensures (from == \"canceled_before_dispatch\" || from == \"confirmed\" || from == \"failed\") ==> !result\n")
+    externalEffectsFSM
+
+/-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
+
+theorem all_fsms_well_formed :
+    allStateMachines.all StateMachine.wf = true := by
+  decide
+
+theorem run_reconcile_cancel_only :
+    runsFSM.states.all (fun toS =>
+      runsFSM.canTransition "reconcile_required" toS == (toS == "cancelled")) = true := by
+  decide
+
+theorem run_reconcile_cannot_step :
+    runsFSM.canStep "reconcile_required" = false ∧
+    runsFSM.canStep "completed" = false ∧
+    runsFSM.canStep "cancelled" = false ∧
+    runsFSM.canStep "failed" = false := by
+  decide
+
+theorem all_fsm_terminals_absorbing :
+    allStateMachines.all (fun m =>
+      m.terminalStates.all (fun t =>
+        m.states.all (fun toS => !(m.canTransition t toS)))) = true := by
+  decide
+
+theorem approvals_pending_only_transitions :
+    approvalsFSM.states.all (fun fromS =>
+      approvalsFSM.states.all (fun toS =>
+        approvalsFSM.canTransition fromS toS ==
+          (fromS == "pending" && (toS == "approved" || toS == "rejected" || toS == "expired")))) = true := by
+  decide
+
+theorem effect_terminal_and_reconcile_sound :
+    externalEffectsFSM.canTransition "canceled_before_dispatch" "confirmed" = false ∧
+    externalEffectsFSM.canTransition "confirmed" "dispatched_unknown" = false ∧
+    externalEffectsFSM.canTransition "failed" "confirmed" = false ∧
+    externalEffectsFSM.canTransition "reconcile_required" "confirmed" = true ∧
+    externalEffectsFSM.canTransition "reconcile_required" "failed" = true ∧
+    externalEffectsFSM.canTransition "reconcile_required" "prepared" = false := by
+  decide
+
+theorem taint_domain_strictly_ranked :
+    taintRankOf "none" = 0 ∧
+    taintRankOf "repo_pinned" = 1 ∧
+    taintRankOf "external" = 2 ∧
+    taintRankOf "unknown_fail_closed" = 2 := by
+  decide
+
+theorem schema_enum_registry_complete :
+    allSchemaEnumDomains.length = 59 ∧
+    allSchemaEnumDomains.all (fun d => d.allowedValues.length > 0) = true ∧
+    externalApprovalTargetKinds.length = 9 ∧
+    allTargetKinds.length = 11 := by
+  decide
+
+end LeanRein.SSOTIr

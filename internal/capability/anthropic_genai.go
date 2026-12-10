@@ -98,6 +98,9 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 	t0 := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
+		if isPreSendDialError(err) {
+			return ChatResponse{}, fmt.Errorf("%w: anthropic_messages %s dial failed: %v", ErrPreSend, ep.ID, err)
+		}
 		return ChatResponse{}, fmt.Errorf("anthropic_messages %s failed: %w", ep.ID, err)
 	}
 	defer resp.Body.Close()
@@ -250,7 +253,11 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 	t0 := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return ChatResponse{}, fmt.Errorf("%w: google_genai %s failed: %v", ErrPreSend, ep.ID, err)
+		// (#115) Only dial/DNS errors are guaranteed pre-send; post-connect timeouts settle as dispatched_unknown.
+		if isPreSendDialError(err) {
+			return ChatResponse{}, fmt.Errorf("%w: google_genai %s dial failed: %v", ErrPreSend, ep.ID, err)
+		}
+		return ChatResponse{}, fmt.Errorf("google_genai %s failed: %w", ep.ID, err)
 	}
 	defer resp.Body.Close()
 	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))

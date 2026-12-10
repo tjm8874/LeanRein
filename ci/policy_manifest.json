@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.6.0",
+  "schema_version": "1.8.0",
   "go2lean_version": "v0.5.0",
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "policy_package": "internal/policy",
@@ -26,6 +26,7 @@
     { "go_func": "CanRefundOnCancel", "bridge_theorem": "LeanRein.Bridge.canRefundOnCancel_refines", "obligation": "LeanRein.Bridge.RefinesBudgetRefund" },
     { "go_func": "IsSafeTargetRef", "bridge_theorem": "LeanRein.Bridge.isSafeTargetRef_refines", "obligation": "LeanRein.Bridge.RefinesTargetRef" },
     { "go_func": "IsTerminalRunStatus", "bridge_theorem": "LeanRein.Policy.IsTerminalRunStatus.correct", "obligation": "LeanRein.Policy.IsTerminalRunStatus.spec" },
+    { "go_func": "CanStepRunStatus", "bridge_theorem": "LeanRein.Bridge.fsm_run_can_step_guard", "obligation": "LeanRein.Policy.CanStepRunStatus.spec" },
     { "go_func": "CanTransitionRunStatus", "bridge_theorem": "LeanRein.Bridge.fsm_run_terminal_absorbing", "obligation": "LeanRein.Policy.CanTransitionRunStatus.spec" },
     { "go_func": "CanTransitionApprovalStatus", "bridge_theorem": "LeanRein.Bridge.fsm_approval_pending_only", "obligation": "LeanRein.Policy.CanTransitionApprovalStatus.spec" },
     { "go_func": "CanFinalizeEffect", "bridge_theorem": "LeanRein.Bridge.fsm_effect_canceled_immutable", "obligation": "LeanRein.Policy.CanFinalizeEffect.spec" },
