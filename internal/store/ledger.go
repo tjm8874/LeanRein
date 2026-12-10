@@ -218,11 +218,12 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		var reserved int64
+		var curState string
 		var chainID sql.NullString
 		err := tx.QueryRowContext(ctx,
-			"SELECT reserved_micro_usd, chain_id FROM usage_ledger WHERE reservation_id = ? AND state = 'reserved'",
+			"SELECT reserved_micro_usd, state, chain_id FROM usage_ledger WHERE reservation_id = ?",
 			reservationID,
-		).Scan(&reserved, &chainID)
+		).Scan(&reserved, &curState, &chainID)
 		if err != nil {
 			return fmt.Errorf("lookup reservation %s: %w", reservationID, err)
 		}
@@ -237,6 +238,9 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 		if refund {
 			state = "refunded"
 			settled = 0
+		}
+		if !policy.CanTransitionUsageState(curState, state) {
+			return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", reservationID, curState, state)
 		}
 		if chainID.Valid && chainID.String != "" {
 			var curRes int64
@@ -427,11 +431,30 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		default: // "dispatched_unknown" or any ambiguous post-send error
 			effStatus, ledgerState = "dispatched_unknown", "settled_uncancelable_unknown"
 		}
+		var curEffStatus string
+		if effectID != "" {
+			if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curEffStatus); err != nil {
+				return err
+			}
+			// (#130) Route effect status transition through Lean-generated policy.CanFinalizeEffect.
+			if curEffStatus != effStatus && !policy.CanFinalizeEffect(curEffStatus, effStatus) {
+				return fmt.Errorf("effect %s illegal FSM transition %s -> %s", effectID, curEffStatus, effStatus)
+			}
+			// (#134) Enforce PeerDispatchJointState invariant: never refund reservation linked to confirmed/reconcile_required effect.
+			if ledgerState == "refunded" && !policy.CanRefundLedgerForEffect(curEffStatus) {
+				return fmt.Errorf("usage_ledger reservation %s cannot refund while effect %s is %s", resID, effectID, curEffStatus)
+			}
+		}
 		var overage int64
 		if resID != "" {
 			var reserved int64
-			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved); err != nil {
+			var curLedgerState string
+			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd, state FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved, &curLedgerState); err != nil {
 				return err
+			}
+			// (#134) Route usage_ledger.state transition through Lean-generated policy.CanTransitionUsageState.
+			if !policy.CanTransitionUsageState(curLedgerState, ledgerState) {
+				return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", resID, curLedgerState, ledgerState)
 			}
 			var finalSettled int64
 			finalSettled, overage = boundedSettlementMicroUSD(ledgerState, reserved, settledMicroUSD)
@@ -449,14 +472,6 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			}
 		}
 		if effectID != "" {
-			var curStatus string
-			if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curStatus); err != nil {
-				return err
-			}
-			// (#130) Route effect status transition through Lean-generated policy.CanFinalizeEffect.
-			if curStatus != effStatus && !policy.CanFinalizeEffect(curStatus, effStatus) {
-				return fmt.Errorf("effect %s illegal FSM transition %s -> %s", effectID, curStatus, effStatus)
-			}
 			finalReceipt := receiptID
 			if finalReceipt == "" && effStatus == "dispatched_unknown" && resID != "" {
 				finalReceipt = "settled_unknown:" + resID

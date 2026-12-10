@@ -121,3 +121,30 @@ func CanFinalizeEffect(from, to string) bool {
 	}
 	return false
 }
+
+// CanTransitionUsageState enforces the Lean SSOTIr usage_ledger.state FSM transition table (#134).
+//
+//lean:ensures result == (from == "reserved" && (to == "settled" || to == "settled_uncancelable_unknown" || to == "refunded"))
+func CanTransitionUsageState(from, to string) bool {
+	if from == "reserved" {
+		if to == "settled" {
+			return true
+		}
+		if to == "settled_uncancelable_unknown" {
+			return true
+		}
+		if to == "refunded" {
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// CanRefundLedgerForEffect enforces the Lean SSOTIr PeerDispatchJointState invariant (#134):
+// a usage_ledger reservation linked to a confirmed or reconcile_required external_effect must never be refunded.
+//
+//lean:ensures (effectStatus == "confirmed" || effectStatus == "reconcile_required") ==> !result
+func CanRefundLedgerForEffect(effectStatus string) bool {
+	return effectStatus != "confirmed" && effectStatus != "reconcile_required"
+}

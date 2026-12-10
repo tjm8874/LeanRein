@@ -96,13 +96,15 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE usage_ledger
-				    SET state = 'settled_uncancelable_unknown', settled_micro_usd = ?
-				  WHERE reservation_id = ? AND state = 'reserved'`,
-				settled, p.resID,
-			); err != nil {
-				return err
+			if policy.CanTransitionUsageState("reserved", "settled_uncancelable_unknown") {
+				if _, err := tx.ExecContext(ctx,
+					`UPDATE usage_ledger
+					    SET state = 'settled_uncancelable_unknown', settled_micro_usd = ?
+					  WHERE reservation_id = ? AND state = 'reserved'`,
+					settled, p.resID,
+				); err != nil {
+					return err
+				}
 			}
 			if policy.CanFinalizeEffect("dispatched_unknown", "reconcile_required") {
 				res3, err := tx.ExecContext(ctx,

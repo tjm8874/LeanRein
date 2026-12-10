@@ -79,7 +79,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		).Scan(&activeInf); err != nil {
 			return fmt.Errorf("check active collab hops: %w", err)
 		}
-		if policy.CanRefundOnCancel(inFlight, activeInf) && canceledEffects > 0 {
+		if policy.CanRefundOnCancel(inFlight, activeInf) && canceledEffects > 0 && policy.CanTransitionUsageState("reserved", "refunded") {
 			if _, err = tx.ExecContext(r.Context(),
 				`UPDATE collab_chains
 				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((

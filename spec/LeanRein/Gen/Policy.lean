@@ -217,6 +217,32 @@ abbrev CanFinalizeEffect.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanFinalizeEffect «from» to ⦃ fun result => (((«from» = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])) ∨ («from» = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100]))) ∨ («from» = (GoString.ofList [102, 97, 105, 108, 101, 100]))) → (¬ (result = true)) ⦄
 
+/-- `func CanTransitionUsageState(from string, to string) bool` (machines_gen.go:128) -/
+def CanTransitionUsageState («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [114, 101, 115, 101, 114, 118, 101, 100]) then
+    if to = (GoString.ofList [115, 101, 116, 116, 108, 101, 100]) then
+      return true
+    if to = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110]) then
+      return true
+    if to = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionUsageState`. -/
+abbrev CanTransitionUsageState.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionUsageState «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [114, 101, 115, 101, 114, 118, 101, 100])) ∧ (((to = (GoString.ofList [115, 101, 116, 116, 108, 101, 100])) ∨ (to = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110]))) ∨ (to = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100])))) ⦄
+
+/-- `func CanRefundLedgerForEffect(effectStatus string) bool` (machines_gen.go:148) -/
+def CanRefundLedgerForEffect (effectStatus : GoString) : GoM Bool := do
+  return decide ((effectStatus ≠ (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∧ (effectStatus ≠ (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100])))
+
+/-- The contract of `CanRefundLedgerForEffect`. -/
+abbrev CanRefundLedgerForEffect.spec : Prop :=
+  ∀ (effectStatus : GoString),
+    ⦃ True ⦄ CanRefundLedgerForEffect effectStatus ⦃ fun result => ((effectStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (effectStatus = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) → (¬ (result = true)) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

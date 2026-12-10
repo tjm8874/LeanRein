@@ -20,30 +20,21 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 POLICY_DIR = ROOT / "internal/policy"
 MANIFEST_PATH = ROOT / "ci/policy_manifest.json"
+WIRING_RULES_PATH = ROOT / "ci/policy_wiring_rules.gen.json"
 
-# Hardcoded cliff/TTL/schema/stall/quota/compaction patterns forbidden in production Go outside internal/policy (#117, #130).
-FORBIDDEN_CLIFF_PATTERNS = [
-    (re.compile(r"\b(?:bps|riskBps|usedBps|minConf)\s*(?:<=|>=|<|>|==|=)\s*(?:1500|2500|7500|9500)\b"), "risk/quota cliff bps literal (use policy.* constant)"),
-    (re.compile(r"\bttlSec\s*(?:<=|>=|<|>|==|=)\s*(?:300|900|3600)\b"), "TTL cliff literal (use policy.MaxChallengeTTLSec/DefaultIdleTTLSec/DefaultHardTTLSec)"),
-    (re.compile(r"\b(?:reg|trg)\s*==\s*(?:48|50|51|52|53)\b"), "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"),
-    (re.compile(r"\b(?:stallCount|nextStall|StepsWithoutProgress)\s*(?:<=|>=|<|>|==)\s*(?:8|9)\b"), "stall cliff literal (use policy.StallWarnSteps/StallHaltSteps)"),
-    (re.compile(r"\b(?:usedPct|quotaPct)\s*(?:<=|>=|<|>|==)\s*95\b"), "quota evacuate cliff literal (use policy.QuotaEvacuatePct)"),
-    (re.compile(r"\bpendingCount\s*(?:<=|>=|<|>|==)\s*20\b"), "compaction pending cliff literal (use policy.MaxCompactionPending)"),
-]
 
-# Method-level Go AST wiring rules verified via `go/parser` in `scripts/check_go_ast_wiring.go` (#131, #132).
-# Immune to sibling-method masking in the same file, comments, and string literals.
-AST_METHOD_WIRING_RULES = [
-    {"file": "internal/api/v120_routes.go", "method": "handleCancelRun", "required_call": "policy.CanTransitionRunStatus", "reason": "handleCancelRun must guard runs.status via policy.CanTransitionRunStatus"},
-    {"file": "internal/api/v120_routes.go", "method": "stepRunPersistent", "required_call": "policy.CanStepRunStatus", "reason": "stepRunPersistent must guard runs.status via policy.CanStepRunStatus"},
-    {"file": "internal/store/ledger.go", "method": "CompleteEffect", "required_call": "policy.CanFinalizeEffect", "reason": "CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect"},
-    {"file": "internal/store/ledger.go", "method": "FinalizePeerDispatchAtomic", "required_call": "policy.CanFinalizeEffect", "reason": "FinalizePeerDispatchAtomic must guard external_effects.status via policy.CanFinalizeEffect"},
-    {"file": "internal/store/ledger_dispatch.go", "method": "PrepareReserveAndDispatchPeerAtomic", "required_call": "policy.CanFinalizeEffect", "reason": "PrepareReserveAndDispatchPeerAtomic must guard external_effects.status via policy.CanFinalizeEffect"},
-    {"file": "internal/store/ledger_usage.go", "method": "RecoverStaleRunsAndLeases", "required_call": "policy.CanFinalizeEffect", "reason": "RecoverStaleRunsAndLeases must guard external_effects.status via policy.CanFinalizeEffect"},
-    {"file": "internal/run/collab.go", "method": "ConsultPeer", "required_call": "*.PrepareReserveAndDispatchPeerAtomic", "reason": "#131 ConsultPeer must use single-Tx atomic prepare+reserve+dispatch"},
-    {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.Reserve6Tier", "reason": "#131 ConsultPeer must not split Reserve6Tier into a separate Tx"},
-    {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.MarkEffectDispatched", "reason": "#131 ConsultPeer must not split MarkEffectDispatched into a separate Tx"},
-]
+def load_lean_wiring_rules() -> tuple[list[tuple[re.Pattern[str], str]], list[dict]]:
+    """Load Lean-generated Gate 2F cliff regexes and Go AST method wiring rules (#135).
+    Zero handwritten cliff numeric literals or per-FSM wiring arrays in Python."""
+    raw = json.loads(WIRING_RULES_PATH.read_text(encoding="utf-8"))
+    cliffs = [
+        (re.compile(item["regex"]), item["description"])
+        for item in raw["forbidden_cliff_patterns"]
+    ]
+    ast_rules = list(raw["ast_method_wiring_rules"])
+    assert cliffs, "ci/policy_wiring_rules.gen.json has empty forbidden_cliff_patterns"
+    assert ast_rules, "ci/policy_wiring_rules.gen.json has empty ast_method_wiring_rules"
+    return cliffs, ast_rules
 
 
 def strip_go_comments_and_strings(src: str) -> str:
@@ -94,6 +85,7 @@ def strip_go_comments_and_strings(src: str) -> str:
 
 
 def main() -> int:
+    forbidden_cliff_patterns, ast_method_wiring_rules = load_lean_wiring_rules()
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     policy_funcs = [f["go_func"] for f in manifest["functions"]]
 
@@ -108,7 +100,7 @@ def main() -> int:
         rel = str(p.relative_to(ROOT))
         stripped = strip_go_comments_and_strings(p.read_text(encoding="utf-8"))
         prod_corpus[rel] = stripped
-        for pat, desc in FORBIDDEN_CLIFF_PATTERNS:
+        for pat, desc in forbidden_cliff_patterns:
             for m in pat.finditer(stripped):
                 cliff_violations.append(f"{rel}: hardcoded {desc} -> `{m.group(0)}`")
 
@@ -130,9 +122,9 @@ def main() -> int:
         if not (re.search(rf"\bpolicy\.{re.escape(c)}\b", all_prod_text) or re.search(rf"\b{re.escape(c)}\b", policy_non_gen)):
             unused_consts.append(c)
 
-    # (#132, #131) Verify per-(file, method) Go AST call sites + built-in fixture self-tests
+    # (#132, #131, #135) Verify per-(file, method) Go AST call sites from Lean SSOT manifest + fixture self-tests
     ast_res = subprocess.run(
-        ["go", "run", str(ROOT / "scripts/check_go_ast_wiring.go"), "--self-test", "--rules-json", json.dumps(AST_METHOD_WIRING_RULES)],
+        ["go", "run", str(ROOT / "scripts/check_go_ast_wiring.go"), "--self-test", "--rules-json", json.dumps(ast_method_wiring_rules)],
         cwd=str(ROOT),
         capture_output=True,
         text=True,

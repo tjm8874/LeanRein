@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.11.0",
+  "schema_version": "1.12.0",
   "go2lean_version": "v0.5.0",
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "policy_package": "internal/policy",
@@ -38,6 +38,8 @@
     { "go_func": "AllowProjectBudget", "bridge_theorem": "LeanRein.Bridge.budget_project_airgap_and_cap", "obligation": "LeanRein.Policy.AllowProjectBudget.spec" },
     { "go_func": "BoundedSettlement", "bridge_theorem": "LeanRein.Bridge.budget_bounded_settlement_conserves", "obligation": "LeanRein.Policy.BoundedSettlement.spec" },
     { "go_func": "NextChainReserved", "bridge_theorem": "LeanRein.Bridge.budget_chain_reserved_nonneg", "obligation": "LeanRein.Policy.NextChainReserved.spec" },
-    { "go_func": "ShouldEvacuateQuota", "bridge_theorem": "LeanRein.Bridge.budget_quota_evacuate_cliff", "obligation": "LeanRein.Policy.ShouldEvacuateQuota.spec" }
+    { "go_func": "ShouldEvacuateQuota", "bridge_theorem": "LeanRein.Bridge.budget_quota_evacuate_cliff", "obligation": "LeanRein.Policy.ShouldEvacuateQuota.spec" },
+    { "go_func": "CanTransitionUsageState", "bridge_theorem": "LeanRein.Bridge.fsm_usage_ledger_reserved_only", "obligation": "LeanRein.Policy.CanTransitionUsageState.spec" },
+    { "go_func": "CanRefundLedgerForEffect", "bridge_theorem": "LeanRein.Bridge.peer_joint_refund_guard_sound", "obligation": "LeanRein.Policy.CanRefundLedgerForEffect.spec" }
   ]
 }

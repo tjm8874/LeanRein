@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.11.0`)
+# LeanRein Core API Reference (`v1.12.0`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,12 +9,12 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.11.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.12.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
-| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**53 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **80 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**55 triggers**) | `db/schema.sql` |
+| Formal Verification Catalog | **85 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1387,3 +1387,8 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 78 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_bounded_settlement_conserves` | Machine-extracted go2lean BoundedSettlement conserves 0 <= settled <= reserved and never refunds unknown |
 | 79 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_chain_reserved_nonneg` | Machine-extracted go2lean NextChainReserved guarantees non-negative clamped chain reservation updates |
 | 80 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_quota_evacuate_cliff` | Machine-extracted go2lean ShouldEvacuateQuota enforces Lean-generated QuotaEvacuatePct (95%) cliff |
+| 81 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.usage_ledger_reserved_only_transitions` | Lean SSOTIr usage_ledger.state FSM allows transitions only from reserved and keeps settled/unknown/refunded absorbing (#134) |
+| 82 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile` | Lean SSOTIr PeerDispatchJointState forbids refunding reservations linked to confirmed or reconcile_required external_effects (#134) |
+| 83 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.ast_wiring_covers_all_fsms` | Lean SSOTIr Gate 2F AST method wiring manifest covers all 4 FSM guards and joint refund invariant (#135) |
+| 84 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_usage_ledger_reserved_only` | Machine-extracted go2lean CanTransitionUsageState refines usage_ledger.state reserved-only FSM (#134) |
+| 85 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.peer_joint_refund_guard_sound` | Machine-extracted go2lean CanRefundLedgerForEffect refines PeerDispatchJointState no-refund guard (#134) |

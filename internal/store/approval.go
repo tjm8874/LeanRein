@@ -235,7 +235,7 @@ func (s *Store) DecideApprovalRejected(ctx context.Context, approvalID, decidedB
 		).Scan(&status, &idleExp, &hardExp); err != nil {
 			return err
 		}
-		if status != "pending" {
+		if !policy.CanTransitionApprovalStatus(status, "rejected") {
 			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, status)
 		}
 		if now > idleExp || now > hardExp {
@@ -266,7 +266,7 @@ func (s *Store) ApproveWithSessionToken(ctx context.Context, approvalID, authent
 		).Scan(&status, &idleExp, &hardExp); err != nil {
 			return err
 		}
-		if status != "pending" {
+		if !policy.CanTransitionApprovalStatus(status, "approved") {
 			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, status)
 		}
 		if now > idleExp || now > hardExp {

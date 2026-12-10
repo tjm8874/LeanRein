@@ -1573,4 +1573,32 @@ WHEN OLD.status != NEW.status
 BEGIN
   SELECT RAISE(ABORT, 'external_effects.status illegal FSM transition');
 END;
+
+CREATE TRIGGER usage_ledger_state_fsm_guard
+BEFORE UPDATE OF state ON usage_ledger
+WHEN OLD.state != NEW.state
+  AND NOT (
+      (OLD.state = 'reserved' AND NEW.state = 'settled')
+    OR
+      (OLD.state = 'reserved' AND NEW.state = 'settled_uncancelable_unknown')
+    OR
+      (OLD.state = 'reserved' AND NEW.state = 'refunded')
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'usage_ledger.state illegal FSM transition');
+END;
+
+CREATE TRIGGER usage_ledger_joint_invariant_guard
+BEFORE UPDATE ON usage_ledger
+WHEN NEW.settled_micro_usd < 0
+  OR NEW.settled_micro_usd > NEW.reserved_micro_usd
+  OR (NEW.state = 'refunded' AND NEW.settled_micro_usd != 0)
+  OR (NEW.state = 'refunded' AND EXISTS (
+        SELECT 1 FROM external_effects e
+         WHERE e.external_receipt_id IN ('res:' || OLD.reservation_id, 'settled_unknown:' || OLD.reservation_id, 'reconciled:' || OLD.reservation_id)
+           AND e.status IN ('confirmed', 'reconcile_required')
+     ))
+BEGIN
+  SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');
+END;
 -- END LEAN-GENERATED SSOT TRIGGERS

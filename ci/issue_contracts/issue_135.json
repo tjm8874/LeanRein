@@ -1,0 +1,21 @@
+{
+  "issue": 135,
+  "base_commit": "11d6252",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/ssot_guard_boundaries_test.go",
+  "repro_test": "TestIssue135_PolicyWiringManifestGeneratedFromLeanSSOT",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/Emit.lean",
+      "pattern": "def renderPolicyWiringRulesJson"
+    },
+    {
+      "file": "ci/policy_wiring_rules.gen.json",
+      "pattern": "\"policy\\.CanTransitionApprovalStatus\""
+    },
+    {
+      "file": "scripts/check_policy_wiring.py",
+      "pattern": "policy_wiring_rules\\.gen\\.json"
+    }
+  ]
+}

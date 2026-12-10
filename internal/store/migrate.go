@@ -247,16 +247,16 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
 	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers
 	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
-	isLegacyV180 := reg == policy.CanonicalRegularTables && trg == policy.CanonicalTriggers
-	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180) {
+	isLegacyV180To111 := reg == policy.CanonicalRegularTables && trg == policy.LegacyV180Triggers
+	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180To111) {
 		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, or %d/%d)",
 			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
 			policy.LegacyV120RegularTables, policy.LegacyV120Triggers,
-			policy.CanonicalRegularTables, policy.CanonicalTriggers)
+			policy.CanonicalRegularTables, policy.LegacyV180Triggers)
 	}
 	var migVer string
 	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil ||
-		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150" && migVer != "180") {
+		(migVer != "95" && migVer != "0.9.5" && migVer != "120" && migVer != "121" && migVer != "140" && migVer != "150" && migVer != "180" && migVer != "190") {
 		return fmt.Errorf("unrecognized legacy schema_migrations version %q", migVer)
 	}
 	canon, err := loadCanonicalSchemaObjects(ctx)
@@ -294,12 +294,12 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
-	if isLegacyV120To170 || isLegacyV180 {
+	if isLegacyV120To170 || isLegacyV180To111 {
 		if isLegacyV120To170 && len(existingTrgs) != policy.LegacyV120Triggers {
 			return fmt.Errorf("v1.2.x-v1.7.x migration requires %d verified triggers, got %d", policy.LegacyV120Triggers, len(existingTrgs))
 		}
-		if isLegacyV180 && (len(existingTrgs) != policy.CanonicalTriggers || !upgradeEgressUpdTrg) {
-			return fmt.Errorf("v1.8.0 migration requires exact known peer_dispatch_egress_guard_upd definition")
+		if isLegacyV180To111 && len(existingTrgs) != policy.LegacyV180Triggers {
+			return fmt.Errorf("v1.8.0-v1.11.0 migration requires %d verified triggers, got %d", policy.LegacyV180Triggers, len(existingTrgs))
 		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {

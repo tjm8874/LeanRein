@@ -382,7 +382,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.isSafeTargetRef_refines", policy.IsSafeTargetRef("refs/heads/leanrein/feat") && !policy.IsSafeTargetRef("-evil") && !policy.IsSafeTargetRef("a..b")},
 		{"LeanRein.Constants.risk_cliffs_strictly_ordered", policy.WriteLocalWorktreeBps < policy.AutoAllowMaxBps && policy.AutoAllowMaxBps < policy.HighRiskBiometricBps && policy.HighRiskBiometricBps < policy.TrustCoreOverrideBps},
 		{"LeanRein.Constants.loop_and_ttl_cliffs_sound", policy.StallWarnSteps < policy.StallHaltSteps && policy.QuotaEvacuatePct == 95 && policy.MaxCompactionPending == 20},
-		{"LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete", policy.CanonicalRegularTables == 52 && policy.CanonicalTotalTables == 62 && policy.CanonicalTriggers == 53},
+		{"LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete", policy.CanonicalRegularTables == 52 && policy.CanonicalTotalTables == 62 && policy.CanonicalTriggers == 55},
 		{"LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty", policy.DefaultIdleTTLSec <= policy.DefaultHardTTLSec},
 		{"LeanRein.Policy.ClampTaintRank.correct", policy.ClampTaintRank(0) == 0 && policy.ClampTaintRank(1) == 1 && policy.ClampTaintRank(99) == 2},
 		{"LeanRein.Policy.IsTerminalRunStatus.correct", policy.IsTerminalRunStatus("completed") && policy.IsTerminalRunStatus("cancelled") && policy.IsTerminalRunStatus("failed") && !policy.IsTerminalRunStatus("running")},
@@ -393,7 +393,10 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.SSOTIr.approvals_pending_only_transitions", policy.CanTransitionApprovalStatus("pending", "expired") && !policy.CanTransitionApprovalStatus("rejected", "approved")},
 		{"LeanRein.SSOTIr.effect_terminal_and_reconcile_sound", !policy.CanFinalizeEffect("canceled_before_dispatch", "confirmed") && policy.CanFinalizeEffect("reconcile_required", "confirmed") && policy.CanFinalizeEffect("reconcile_required", "failed")},
 		{"LeanRein.SSOTIr.taint_domain_strictly_ranked", policy.EscalateTaintRank(0, 1) == 1 && policy.EscalateTaintRank(1, 2) == 2 && policy.EscalateTaintRank(2, 0) == 2},
-		{"LeanRein.SSOTIr.schema_enum_registry_complete", policy.CanonicalTriggers == 53 && policy.LegacyV110Triggers == 48 && policy.LegacyV120Triggers == 50},
+		{"LeanRein.SSOTIr.schema_enum_registry_complete", policy.CanonicalTriggers == 55 && policy.LegacyV110Triggers == 48 && policy.LegacyV120Triggers == 50 && policy.LegacyV180Triggers == 53},
+		{"LeanRein.SSOTIr.usage_ledger_reserved_only_transitions", policy.CanTransitionUsageState("reserved", "settled") && !policy.CanTransitionUsageState("settled", "refunded")},
+		{"LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile", !policy.CanRefundLedgerForEffect("confirmed") && !policy.CanRefundLedgerForEffect("reconcile_required") && policy.CanRefundLedgerForEffect("canceled_before_dispatch")},
+		{"LeanRein.SSOTIr.ast_wiring_covers_all_fsms", policy.CanTransitionUsageState("reserved", "refunded") && policy.CanTransitionApprovalStatus("pending", "rejected")},
 		{"LeanRein.SSOTIr.peer_joint_no_orphan_reserved", policy.CanFinalizeEffect("prepared", "dispatched_unknown") && policy.CanFinalizeEffect("dispatched_unknown", "reconcile_required")},
 		{"LeanRein.SSOTIr.peer_joint_recovery_idempotent", !policy.CanFinalizeEffect("confirmed", "reconcile_required") && !policy.CanFinalizeEffect("failed", "reconcile_required")},
 		{"LeanRein.SSOTIr.peer_joint_budget_reject_zero_res", policy.CanFinalizeEffect("prepared", "failed") && !policy.CanFinalizeEffect("failed", "dispatched_unknown")},
@@ -417,6 +420,8 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.budget_bounded_settlement_conserves", policy.BoundedSettlement("refunded", 500, 200) == 0 && policy.BoundedSettlement("settled_uncancelable_unknown", 500, 0) == 500 && policy.BoundedSettlement("settled", 500, 999) == 500},
 		{"LeanRein.Bridge.budget_chain_reserved_nonneg", policy.NextChainReserved(100, 40) == 60 && policy.NextChainReserved(100, 200) == 0},
 		{"LeanRein.Bridge.budget_quota_evacuate_cliff", !policy.ShouldEvacuateQuota(94) && policy.ShouldEvacuateQuota(95)},
+		{"LeanRein.Bridge.fsm_usage_ledger_reserved_only", policy.CanTransitionUsageState("reserved", "settled") && policy.CanTransitionUsageState("reserved", "refunded") && !policy.CanTransitionUsageState("settled", "refunded") && !policy.CanTransitionUsageState("refunded", "settled")},
+		{"LeanRein.Bridge.peer_joint_refund_guard_sound", !policy.CanRefundLedgerForEffect("confirmed") && !policy.CanRefundLedgerForEffect("reconcile_required") && policy.CanRefundLedgerForEffect("prepared")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !tc.ok {

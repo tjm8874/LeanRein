@@ -1,9 +1,9 @@
 {
-  "schema_version": "1.11.0",
+  "schema_version": "1.12.0",
   "canonical_counts": {
     "regular_tables": 52,
     "total_tables": 62,
-    "triggers": 53
+    "triggers": 55
   },
   "external_approval_target_kinds": ["channel_reply", "channel_forward", "voice_send", "scm_issue", "scm_push", "scm_pr", "peer_dispatch", "connector_write", "webhook_send"],
   "critical_tables": [
@@ -90,6 +90,8 @@
     {"trigger": "release_recheck_auto_yank", "table": "release_rechecks", "timing": "AFTER INSERT", "must_contain_sql": ["release_stage = 'yanked'", "post_release_smoke_status = 'yanked'"]},
     {"trigger": "runs_status_fsm_guard", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},
     {"trigger": "approvals_status_fsm_guard", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "pending", "RAISE(ABORT"]},
-    {"trigger": "external_effects_status_fsm_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]}
+    {"trigger": "external_effects_status_fsm_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},
+    {"trigger": "usage_ledger_state_fsm_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"]},
+    {"trigger": "usage_ledger_joint_invariant_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["NEW.settled_micro_usd > NEW.reserved_micro_usd", "external_effects", "RAISE(ABORT"]}
   ]
 }

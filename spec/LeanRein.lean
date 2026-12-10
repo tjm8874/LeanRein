@@ -269,6 +269,21 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.budget_quota_evacuate_cliff"
       summary := "Machine-extracted go2lean ShouldEvacuateQuota enforces Lean-generated QuotaEvacuatePct (95%) cliff" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.usage_ledger_reserved_only_transitions"
+      summary := "Lean SSOTIr usage_ledger.state FSM allows transitions only from reserved and keeps settled/unknown/refunded absorbing (#134)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile"
+      summary := "Lean SSOTIr PeerDispatchJointState forbids refunding reservations linked to confirmed or reconcile_required external_effects (#134)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.ast_wiring_covers_all_fsms"
+      summary := "Lean SSOTIr Gate 2F AST method wiring manifest covers all 4 FSM guards and joint refund invariant (#135)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_usage_ledger_reserved_only"
+      summary := "Machine-extracted go2lean CanTransitionUsageState refines usage_ledger.state reserved-only FSM (#134)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.peer_joint_refund_guard_sound"
+      summary := "Machine-extracted go2lean CanRefundLedgerForEffect refines PeerDispatchJointState no-refund guard (#134)" }
   ]
 
 end LeanRein

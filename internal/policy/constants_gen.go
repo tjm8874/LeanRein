@@ -17,9 +17,10 @@ const (
 	DefaultHardTTLSec      = 3600
 	CanonicalRegularTables  = 52
 	CanonicalTotalTables    = 62
-	CanonicalTriggers       = 53
+	CanonicalTriggers       = 55
 	LegacyV110RegularTables = 51
 	LegacyV110Triggers      = 48
 	LegacyV120RegularTables = 52
 	LegacyV120Triggers      = 50
+	LegacyV180Triggers      = 53
 )

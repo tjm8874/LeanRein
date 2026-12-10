@@ -73,6 +73,18 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
             "OR (0 = 1)",
             lambda con: _probe_tainted_webhook_blocked(con),
         ),
+        (
+            "M03_usage_ledger_fsm_guard",
+            "CREATE TRIGGER usage_ledger_state_fsm_guard\nBEFORE UPDATE OF state ON usage_ledger\nWHEN OLD.state != NEW.state",
+            "CREATE TRIGGER usage_ledger_state_fsm_guard\nBEFORE UPDATE OF state ON usage_ledger\nWHEN 0 = 1 AND OLD.state != NEW.state",
+            lambda con: _probe_usage_ledger_illegal_refund_blocked(con),
+        ),
+        (
+            "M04_usage_ledger_joint_invariant_guard",
+            "CREATE TRIGGER usage_ledger_joint_invariant_guard\nBEFORE UPDATE ON usage_ledger\nWHEN NEW.settled_micro_usd < 0",
+            "CREATE TRIGGER usage_ledger_joint_invariant_guard\nBEFORE UPDATE ON usage_ledger\nWHEN 0 = 1 AND (NEW.settled_micro_usd < 0",
+            lambda con: _probe_usage_ledger_overage_and_joint_refund_blocked(con),
+        ),
     ]
     killed = 0
     for name, before, after, probe_fn in mutants:
@@ -84,7 +96,10 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
         con_ok.close()
         # 2. Mutated schema MUST allow attack (proving the guard is load-bearing -> mutant KILLED!)
         con_mut = sqlite3.connect(":memory:")
-        con_mut.executescript(schema.replace(before, after, 1))
+        mut_schema = schema.replace(before, after, 1)
+        if name == "M04_usage_ledger_joint_invariant_guard":
+            mut_schema = mut_schema.replace("AND e.status IN ('confirmed', 'reconcile_required')\n     ))", "AND e.status IN ('confirmed', 'reconcile_required')\n     )))", 1)
+        con_mut.executescript(mut_schema)
         assert not probe_fn(con_mut), f"SURVIVING MUTANT {name}: weakening guard did not change outcome!"
         con_mut.close()
         killed += 1
@@ -126,6 +141,42 @@ def _probe_tainted_webhook_blocked(con: sqlite3.Connection) -> bool:
         return False
     except sqlite3.DatabaseError:
         return True
+
+
+def _probe_usage_ledger_illegal_refund_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    con.execute(
+        "INSERT INTO usage_ledger(reservation_id, run_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
+        "VALUES ('res-m03', 'r1', 'r1', 'p1', 'human:owner', '2026-12-10', '0.9.5', 'local', 'qwen', 1000, 500, 'settled', 1)"
+    )
+    try:
+        con.execute("UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE reservation_id = 'res-m03'")
+        return False
+    except sqlite3.DatabaseError:
+        return True
+
+
+def _probe_usage_ledger_overage_and_joint_refund_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    con.execute(
+        "INSERT INTO usage_ledger(reservation_id, run_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
+        "VALUES ('res-m04', 'r1', 'r1', 'p1', 'human:owner', '2026-12-10', '0.9.5', 'local', 'qwen', 1000, 0, 'reserved', 1)"
+    )
+    con.execute(
+        "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, external_receipt_id, status, updated_at) "
+        "VALUES ('e-m04', 'p1', NULL, 'r1', 's1', 'scm_merge', 'main', 'ik-m04', 'sha1', 'res:res-m04', 'confirmed', 1)"
+    )
+    overage_blocked = False
+    try:
+        con.execute("UPDATE usage_ledger SET state = 'settled', settled_micro_usd = 2000 WHERE reservation_id = 'res-m04'")
+    except sqlite3.DatabaseError:
+        overage_blocked = True
+    joint_refund_blocked = False
+    try:
+        con.execute("UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE reservation_id = 'res-m04'")
+    except sqlite3.DatabaseError:
+        joint_refund_blocked = True
+    return overage_blocked and joint_refund_blocked
 
 
 def _iter_go_string_literals(src: str):
@@ -336,11 +387,12 @@ def check_l4_leanrein_oracle_diff() -> None:
         con.close()
         assert sql_ids == want_ids, f"L4 compact-pending({cnt}) mismatch: sqlite={sql_ids} vs lean={want_ids}"
 
-    # 4. Full FSM transition matrices (runs 8x8, approvals 4x4, external_effects 6x6) vs Lean oracle (#116, #118)
+    # 4. Full FSM transition matrices (runs 8x8, approvals 4x4, external_effects 6x6, usage_ledger 4x4) vs Lean oracle (#116, #118, #134)
     fsm_cases = [
         ("runs", ["queued", "running", "waiting_approval", "waiting_human_browser", "reconcile_required", "completed", "cancelled", "failed"]),
         ("approvals", ["pending", "approved", "rejected", "expired"]),
         ("external_effects", ["prepared", "canceled_before_dispatch", "dispatched_unknown", "confirmed", "failed", "reconcile_required"]),
+        ("usage_ledger", ["reserved", "settled", "settled_uncancelable_unknown", "refunded"]),
     ]
     fsm_checked = 0
     for machine, states in fsm_cases:
@@ -367,6 +419,15 @@ def check_l4_leanrein_oracle_diff() -> None:
                         stmt = ("UPDATE approvals SET status = ?, decided_by_principal = 'human:owner', decided_at = 2 WHERE approval_id = 'a-fsm'", (to,))
                     else:
                         stmt = ("UPDATE approvals SET status = ? WHERE approval_id = 'a-fsm'", (to,))
+                elif machine == "usage_ledger":
+                    init_settled = 500 if fr in ("settled", "settled_uncancelable_unknown") else 0
+                    con.execute(
+                        "INSERT INTO usage_ledger(reservation_id, run_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
+                        "VALUES ('res-fsm', 'r1', 'r1', 'p1', 'human:owner', '2026-12-10', '0.9.5', 'local', 'qwen', 1000, ?, ?, 1)",
+                        (init_settled, fr),
+                    )
+                    next_settled = 0 if to == "refunded" else 500
+                    stmt = ("UPDATE usage_ledger SET state = ?, settled_micro_usd = ? WHERE reservation_id = 'res-fsm'", (to, next_settled))
                 else:
                     con.execute(
                         "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
@@ -494,6 +555,42 @@ def check_go_behavioral_guard_mutations() -> None:
             "./internal/api",
             "TestV111_ContainmentGate0RewindAndMinorAuditFixes",
             "Gate 1G Bridge runtime parity failed for LeanRein.Bridge.canRefundOnCancel_refines",
+        ),
+        (
+            "G04_approval_fsm_terminal_guard",
+            "internal/policy/machines_gen.go",
+            "func CanTransitionApprovalStatus(from, to string) bool {\n\tif from == \"pending\" {",
+            "func CanTransitionApprovalStatus(from, to string) bool {\n\treturn true\n\tif from == \"pending\" {",
+            "./internal/store",
+            "TestSSOTGuardBehavioralBoundaries/G04_ApprovalFSMTerminalGuard",
+            "G04_APPROVAL_FSM_TERMINAL_GUARD_BROKEN",
+        ),
+        (
+            "G05_effect_fsm_terminal_guard",
+            "internal/policy/machines_gen.go",
+            "func CanFinalizeEffect(from, to string) bool {\n\tif from == \"prepared\" {",
+            "func CanFinalizeEffect(from, to string) bool {\n\treturn true\n\tif from == \"prepared\" {",
+            "./internal/store",
+            "TestSSOTGuardBehavioralBoundaries/G05_EffectFSMTerminalGuard",
+            "G05_EFFECT_FSM_TERMINAL_GUARD_BROKEN",
+        ),
+        (
+            "G06_approval_hardware_assurance_guard",
+            "internal/policy/policy.go",
+            "func VerifyHardwareBiometricAssurance(hardwareAttested, uvFlag bool) bool {\n\treturn hardwareAttested && uvFlag\n}",
+            "func VerifyHardwareBiometricAssurance(hardwareAttested, uvFlag bool) bool {\n\treturn true\n}",
+            "./internal/store",
+            "TestSSOTGuardBehavioralBoundaries/G06_ApprovalHardwareAssuranceGuard",
+            "G06_HARDWARE_ASSURANCE_GUARD_BROKEN",
+        ),
+        (
+            "G07_usage_ledger_fsm_terminal_guard",
+            "internal/policy/machines_gen.go",
+            "func CanTransitionUsageState(from, to string) bool {\n\tif from == \"reserved\" {",
+            "func CanTransitionUsageState(from, to string) bool {\n\treturn true\n\tif from == \"reserved\" {",
+            "./internal/store",
+            "TestSSOTGuardBehavioralBoundaries/G07_UsageLedgerFSMTerminalGuard",
+            "G07_USAGE_LEDGER_FSM_GUARD_BROKEN",
         ),
     ]
 

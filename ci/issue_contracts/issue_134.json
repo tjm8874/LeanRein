@@ -1,0 +1,21 @@
+{
+  "issue": 134,
+  "base_commit": "11d6252",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/ssot_guard_boundaries_test.go",
+  "repro_test": "TestSSOTGuardBehavioralBoundaries/G07_UsageLedgerFSMTerminalGuard",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/SSOTIr.lean",
+      "pattern": "def usageLedgerFSM : StateMachine"
+    },
+    {
+      "file": "internal/policy/machines_gen.go",
+      "pattern": "func CanTransitionUsageState\\("
+    },
+    {
+      "file": "db/schema.sql",
+      "pattern": "CREATE TRIGGER usage_ledger_state_fsm_guard"
+    }
+  ]
+}

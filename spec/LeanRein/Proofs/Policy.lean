@@ -137,4 +137,14 @@ theorem CanStepRunStatus.correct : CanStepRunStatus.spec := by
   )
 go_spec CanStepRunStatus.correct
 
+theorem CanTransitionUsageState.correct : CanTransitionUsageState.spec := by
+  intro «from» to
+  go_verify [CanTransitionUsageState]
+go_spec CanTransitionUsageState.correct
+
+theorem CanRefundLedgerForEffect.correct : CanRefundLedgerForEffect.spec := by
+  intro effectStatus
+  go_verify [CanRefundLedgerForEffect]
+go_spec CanRefundLedgerForEffect.correct
+
 end LeanRein.Policy

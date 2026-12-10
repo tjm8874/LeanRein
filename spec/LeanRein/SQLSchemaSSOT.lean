@@ -130,6 +130,14 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "external_effects"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"] }
+  , { triggerName := "usage_ledger_state_fsm_guard"
+      tableName := "usage_ledger"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"] }
+  , { triggerName := "usage_ledger_joint_invariant_guard"
+      tableName := "usage_ledger"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["NEW.settled_micro_usd > NEW.reserved_micro_usd", "external_effects", "RAISE(ABORT"] }
   ]
 
 /-! ## Formal SQL Schema SSOT Theorems -/
@@ -146,7 +154,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 9 ∧
+    criticalTriggerContracts.length = 11 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

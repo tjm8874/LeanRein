@@ -30,13 +30,15 @@ def defaultHardTTLSec  : Nat := 3600
 
 /-! ## SQLite Kernel Canonical & Legacy Schema Counts -/
 def baseCanonicalTriggers   : Nat := 50
+def extraGeneratedTriggers  : Nat := 1
 def canonicalRegularTables  : Nat := 52
 def canonicalTotalTables    : Nat := 62
-def canonicalTriggers       : Nat := baseCanonicalTriggers + LeanRein.SSOTIr.allStateMachines.length
+def canonicalTriggers       : Nat := baseCanonicalTriggers + LeanRein.SSOTIr.allStateMachines.length + extraGeneratedTriggers
 def legacyV110RegularTables : Nat := 51
 def legacyV110Triggers      : Nat := 48
 def legacyV120RegularTables : Nat := 52
 def legacyV120Triggers      : Nat := 50
+def legacyV180Triggers      : Nat := 53
 
 /-! ## Formal Cliff Ordering & Positivity Theorems -/
 

@@ -177,4 +177,10 @@ theorem budget_chain_reserved_nonneg : LeanRein.Policy.NextChainReserved.spec :=
 theorem budget_quota_evacuate_cliff : LeanRein.Policy.ShouldEvacuateQuota.spec :=
   LeanRein.Policy.ShouldEvacuateQuota.correct
 
+theorem fsm_usage_ledger_reserved_only : LeanRein.Policy.CanTransitionUsageState.spec :=
+  LeanRein.Policy.CanTransitionUsageState.correct
+
+theorem peer_joint_refund_guard_sound : LeanRein.Policy.CanRefundLedgerForEffect.spec :=
+  LeanRein.Policy.CanRefundLedgerForEffect.correct
+
 end LeanRein.Bridge

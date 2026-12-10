@@ -154,6 +154,7 @@ def renderGoConstants : String :=
   "\tLegacyV110Triggers      = " ++ toString LeanRein.Constants.legacyV110Triggers ++ "\n" ++
   "\tLegacyV120RegularTables = " ++ toString LeanRein.Constants.legacyV120RegularTables ++ "\n" ++
   "\tLegacyV120Triggers      = " ++ toString LeanRein.Constants.legacyV120Triggers ++ "\n" ++
+  "\tLegacyV180Triggers      = " ++ toString LeanRein.Constants.legacyV180Triggers ++ "\n" ++
   ")\n"
 
 private def renderStrArray (xs : List String) : String :=
@@ -173,7 +174,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.11.0\",\n" ++
+  "  \"schema_version\": \"1.12.0\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++
@@ -183,6 +184,63 @@ def renderSqlSchemaContractJson : String :=
   "  \"critical_tables\": [\n" ++ String.intercalate ",\n" tablesJson ++ "\n  ],\n" ++
   "  \"closed_enums\": [\n" ++ String.intercalate ",\n" enumsJson ++ "\n  ],\n" ++
   "  \"critical_triggers\": [\n" ++ String.intercalate ",\n" triggersJson ++ "\n  ]\n" ++
+  "}\n"
+
+/-- One-way emitter for Gate 2F forbidden cliff patterns + Go AST method wiring manifest (#135).
+    Derives every cliff numeric literal directly from `LeanRein.Constants` and every AST rule
+    from `LeanRein.SSOTIr.astMethodWiringRules`. -/
+def renderPolicyWiringRulesJson : String :=
+  let riskVals := String.intercalate "|"
+    [ toString LeanRein.Constants.writeLocalWorktreeBps
+    , toString LeanRein.Constants.autoAllowMaxBps
+    , toString LeanRein.Constants.highRiskBiometricBps
+    , toString LeanRein.Constants.trustCoreOverrideBps
+    ]
+  let ttlVals := String.intercalate "|"
+    [ toString LeanRein.Constants.maxChallengeTTLSec
+    , toString LeanRein.Constants.defaultIdleTTLSec
+    , toString LeanRein.Constants.defaultHardTTLSec
+    ]
+  let schemaVals := String.intercalate "|"
+    [ toString LeanRein.Constants.legacyV110Triggers
+    , toString LeanRein.Constants.legacyV120Triggers
+    , toString LeanRein.Constants.legacyV110RegularTables
+    , toString LeanRein.Constants.canonicalRegularTables
+    , toString LeanRein.Constants.legacyV180Triggers
+    , toString LeanRein.Constants.canonicalTriggers
+    ]
+  let stallVals := String.intercalate "|"
+    [ toString LeanRein.Constants.stallWarnSteps
+    , toString LeanRein.Constants.stallHaltSteps
+    ]
+  let cliffSpecs : List (String × String) :=
+    [ ("\\b(?:bps|riskBps|usedBps|minConf)\\s*(?:<=|>=|<|>|==|=)\\s*(?:" ++ riskVals ++ ")\\b",
+       "risk/quota cliff bps literal (use policy.* constant)")
+    , ("\\bttlSec\\s*(?:<=|>=|<|>|==|=)\\s*(?:" ++ ttlVals ++ ")\\b",
+       "TTL cliff literal (use policy.MaxChallengeTTLSec/DefaultIdleTTLSec/DefaultHardTTLSec)")
+    , ("\\b(?:reg|trg)\\s*==\\s*(?:" ++ schemaVals ++ ")\\b",
+       "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)")
+    , ("\\b(?:stallCount|nextStall|StepsWithoutProgress)\\s*(?:<=|>=|<|>|==)\\s*(?:" ++ stallVals ++ ")\\b",
+       "stall cliff literal (use policy.StallWarnSteps/StallHaltSteps)")
+    , ("\\b(?:usedPct|quotaPct)\\s*(?:<=|>=|<|>|==)\\s*" ++ toString LeanRein.Constants.quotaEvacuatePct ++ "\\b",
+       "quota evacuate cliff literal (use policy.QuotaEvacuatePct)")
+    , ("\\bpendingCount\\s*(?:<=|>=|<|>|==)\\s*" ++ toString LeanRein.Constants.maxCompactionPending ++ "\\b",
+       "compaction pending cliff literal (use policy.MaxCompactionPending)")
+    ]
+  let cliffJson := cliffSpecs.map (fun (pat, desc) =>
+    "    {\"regex\": \"" ++ escapeJsonString pat ++ "\", \"description\": \"" ++ escapeJsonString desc ++ "\"}")
+  let astJson := LeanRein.SSOTIr.astMethodWiringRules.map (fun r =>
+    let optReq := if r.requiredCall.isEmpty then "" else ", \"required_call\": \"" ++ escapeJsonString r.requiredCall ++ "\""
+    let optForbid := if r.forbiddenCall.isEmpty then "" else ", \"forbidden_call\": \"" ++ escapeJsonString r.forbiddenCall ++ "\""
+    "    {\"file\": \"" ++ escapeJsonString r.file ++
+    "\", \"method\": \"" ++ escapeJsonString r.method ++ "\"" ++
+    optReq ++ optForbid ++
+    ", \"reason\": \"" ++ escapeJsonString r.reason ++ "\"}")
+  "{\n" ++
+  "  \"schema_version\": \"1.12.0\",\n" ++
+  "  \"generated_by\": \"lake exe leanrein-gen --emit-policy-wiring\",\n" ++
+  "  \"forbidden_cliff_patterns\": [\n" ++ String.intercalate ",\n" cliffJson ++ "\n  ],\n" ++
+  "  \"ast_method_wiring_rules\": [\n" ++ String.intercalate ",\n" astJson ++ "\n  ]\n" ++
   "}\n"
 
 end LeanRein.Emit
@@ -226,7 +284,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderGoConstants
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.Constants SSOT (20 cliff/schema constants)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.Constants SSOT (21 cliff/schema constants)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] GO CONSTANTS DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-go-constants {targetPath}`"
@@ -240,7 +298,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.SSOTIr.renderGoMachines
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SSOTIr FSMs (3 state machines)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SSOTIr FSMs ({LeanRein.SSOTIr.allStateMachines.length} state machines)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] GO MACHINES DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-go-machines {targetPath}`"
@@ -275,11 +333,51 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderSqlSchemaContractJson
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SQLSchemaSSOT (12 tables, 59 closed enums, 9 critical triggers)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SQLSchemaSSOT (12 tables, 59 closed enums, {LeanRein.SQLSchemaSSOT.criticalTriggerContracts.length} critical triggers)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] SQL CONTRACT DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-sql-contract {targetPath}`"
       return 1
+  | ["--emit-policy-wiring", outPath] =>
+    let expected := LeanRein.Emit.renderPolicyWiringRulesJson
+    IO.FS.writeFile outPath expected
+    IO.println s!"[leanrein-gen] emitted Lean SSOT Gate 2F policy wiring manifest {outPath}"
+    return 0
+  | ["--check-policy-wiring", targetPath] =>
+    let expected := LeanRein.Emit.renderPolicyWiringRulesJson
+    let actual ← IO.FS.readFile targetPath
+    if actual == expected then
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.SSOTIr + Constants Gate 2F wiring manifest ({LeanRein.SSOTIr.astMethodWiringRules.length} AST rules)"
+      return 0
+    else
+      IO.eprintln s!"[leanrein-gen] POLICY WIRING DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-policy-wiring {targetPath}`"
+      return 1
+  | ["--check"] =>
+    let checks : List (String × String × String) :=
+      [ ("../config/default.leanrein.json", LeanRein.Emit.renderCanonicalJson, "--emit")
+      , ("../config/oracle_vectors.leanrein.json", LeanRein.Emit.renderOracleVectorsJson, "--emit-oracle")
+      , ("../internal/policy/constants_gen.go", LeanRein.Emit.renderGoConstants, "--emit-go-constants")
+      , ("../internal/policy/machines_gen.go", LeanRein.SSOTIr.renderGoMachines, "--emit-go-machines")
+      , ("../config/sql_schema_contract.leanrein.json", LeanRein.Emit.renderSqlSchemaContractJson, "--emit-sql-contract")
+      , ("../ci/policy_wiring_rules.gen.json", LeanRein.Emit.renderPolicyWiringRulesJson, "--emit-policy-wiring")
+      ]
+    for (p, exp, flag) in checks do
+      let act ← IO.FS.readFile p
+      if act != exp then
+        IO.eprintln s!"[leanrein-gen] DRIFT DETECTED in {p}; re-run `lake exe leanrein-gen {flag} {p}`"
+        return 1
+    let schemaAct ← IO.FS.readFile "../db/schema.sql"
+    let marker := "-- BEGIN LEAN-GENERATED SSOT TRIGGERS"
+    match schemaAct.splitOn marker with
+    | [_, rest] =>
+      if marker ++ rest != LeanRein.SSOTIr.renderAllSQLTriggersBlock then
+        IO.eprintln "[leanrein-gen] SQL TRIGGERS DRIFT DETECTED in ../db/schema.sql"
+        return 1
+    | _ =>
+      IO.eprintln "[leanrein-gen] MISSING Lean-generated trigger block marker in ../db/schema.sql"
+      return 1
+    IO.println "[leanrein-gen] OK: all 7 Lean SSOT generated artifacts match zero-drift."
+    return 0
   | ["--stdout"] =>
     IO.print LeanRein.Emit.renderCanonicalJson
     return 0

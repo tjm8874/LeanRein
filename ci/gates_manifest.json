@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.11.0",
+  "schema_version": "1.12.0",
   "product": "LeanRein",
   "target_phase": "v1_ssot_hardened",
   "gates": {
@@ -23,7 +23,8 @@
         "cd spec && lake exe leanrein-gen --check-go-constants ../internal/policy/constants_gen.go",
         "cd spec && lake exe leanrein-gen --check-go-machines ../internal/policy/machines_gen.go",
         "cd spec && lake exe leanrein-gen --check-sql-triggers ../db/schema.sql",
-        "cd spec && lake exe leanrein-gen --check-sql-contract ../config/sql_schema_contract.leanrein.json"
+        "cd spec && lake exe leanrein-gen --check-sql-contract ../config/sql_schema_contract.leanrein.json",
+        "cd spec && lake exe leanrein-gen --check-policy-wiring ../ci/policy_wiring_rules.gen.json"
       ],
       "max_sorries": 0,
       "max_custom_axioms": 0
@@ -50,7 +51,7 @@
       "schema_file": "db/schema.sql",
       "expected_regular_tables": 52,
       "expected_sqlite_master_tables": 62,
-      "expected_triggers": 53,
+      "expected_triggers": 55,
       "command": "python3 tests/sqlite_adversarial_test.py"
     },
     "gate4_statistical_abba": {
