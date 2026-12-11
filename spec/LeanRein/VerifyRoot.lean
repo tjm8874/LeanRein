@@ -12,6 +12,7 @@ import LeanRein.CapabilityRouter
 import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.ApprovalAcl
+import LeanRein.ClientSurface
 import LeanRein.HashEdit
 import LeanRein.OracleKernel
 import LeanRein.GoRefinement
