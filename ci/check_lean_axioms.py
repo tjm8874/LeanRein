@@ -260,6 +260,7 @@ def main() -> int:
             "Go2Lean Lean runtime allowlist (" + ", ".join(policy_manifest["tcb_allowlist"]) + ")",
             "ci/check_lean_axioms.py",
             "ci/check_lean_spec_faithfulness.py",
+            "ci/measure_lean_coverage.py",
             "ci/check_guard_mutation.py",
             f"db/schema.sql ({schema_tables} tables / {schema_triggers} triggers)",
         ],

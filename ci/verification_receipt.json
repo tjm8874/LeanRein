@@ -25,6 +25,7 @@
     "Go2Lean Lean runtime allowlist (Go2Lean.Map, Go2Lean.Str, Go2Lean.Strings, Go2Lean.StringsMore, Go2Lean.Bytes)",
     "ci/check_lean_axioms.py",
     "ci/check_lean_spec_faithfulness.py",
+    "ci/measure_lean_coverage.py",
     "ci/check_guard_mutation.py",
     "db/schema.sql (52 tables / 55 triggers)"
   ],
