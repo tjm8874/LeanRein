@@ -192,7 +192,7 @@ func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.Lo
 		var takeover int
 		var rawState string
 		if err := tx.QueryRowContext(ctx,
-			"SELECT status, human_takeover, COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID,
+			"SELECT status, human_takeover, COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ? AND billing_project_id = ?", runID, s.ProjectID,
 		).Scan(&curStatus, &takeover, &rawState); err != nil {
 			return err
 		}
@@ -201,7 +201,33 @@ func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.Lo
 		}
 		st := run.LoopState{Stop: run.StopRunning}
 		if rawState != "" && rawState != "{}" {
-			_ = json.Unmarshal([]byte(rawState), &st)
+			if err := json.Unmarshal([]byte(rawState), &st); err != nil {
+				return err
+			}
+		}
+		// Resume only the parked request, once, within the state transition transaction.
+		waiting := curStatus == "waiting_approval"
+		if waiting || obs.ResumeApprovalID != "" {
+			var approved int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM approvals WHERE approval_id=? AND project_id=? AND run_id=? AND status='approved'`, st.PendingApprovalID, s.ProjectID, runID).Scan(&approved); err != nil {
+				return err
+			}
+			if !policy.CanResumeParkedRun(waiting, takeover == 0, obs.ResumeApprovalID != "", obs.ResumeApprovalID == st.PendingApprovalID, approved == 1) {
+				return errRunTerminal
+			}
+			st.Stop, st.PendingApprovalID = run.StopRunning, ""
+		}
+		if obs.NeedsApproval {
+			if obs.ModelCompleted || takeover != 0 {
+				return errRunTerminal
+			}
+			var pending int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM approvals WHERE approval_id=? AND project_id=? AND run_id=? AND status='pending' AND MIN(idle_expires_at,hard_expires_at)>?`, obs.ApprovalID, s.ProjectID, runID, time.Now().Unix()).Scan(&pending); err != nil {
+				return err
+			}
+			if pending != 1 {
+				return errRunTerminal
+			}
 		}
 		st.HumanTakeover = takeover == 1
 		next = run.StepTransition(cfg, st, obs)
@@ -229,6 +255,20 @@ func (s *Server) stepRunPersistent(ctx context.Context, runID string, cfg run.Lo
 			return err
 		}
 		spanID := fmt.Sprintf("sp-%s-%d", runID, time.Now().UnixNano())
+		if score := obs.CanaryScore; score != nil {
+			_, kind := authenticatedPrincipal(ctx)
+			if !policy.CanRecordCanary(kind == AuthKindAdminToken, *score >= 0, *score <= 10000) {
+				return errRunTerminal
+			}
+			class := "canary_ok"
+			if *score < s.Cfg.Routing.MinOutputQualityBps.Setting {
+				class = "canary_regression"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO run_spans(span_id,run_id,run_id_audit,kind,status,error_class,started_at,ended_at)
+                VALUES (?,?,?,'route_decision','scored',?,?,?)`, spanID+"-score", runID, runID, class, now, now); err != nil {
+				return err
+			}
+		}
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO run_spans(span_id, run_id, run_id_audit, kind, status, started_at, ended_at)
 			 VALUES (?, ?, ?, 'step', ?, ?, ?)`,
@@ -243,7 +283,7 @@ func (s *Server) handleGetRunTrace(w http.ResponseWriter, r *http.Request) {
 	runID := r.PathValue("run_id")
 	rows, err := s.Store.DB().QueryContext(r.Context(),
 		`SELECT span_id, kind, COALESCE(tool_name,''), tokens_in, tokens_out, micro_usd, status, COALESCE(error_class,''), started_at
-		   FROM run_spans WHERE run_id_audit = ? ORDER BY started_at ASC`, runID,
+		   FROM run_spans WHERE run_id_audit = ? AND run_id IN (SELECT run_id FROM runs WHERE billing_project_id=?) ORDER BY started_at ASC`, runID, s.ProjectID,
 	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -330,9 +370,10 @@ func (s *Server) handleVerifyMCPToolPins(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	approveNew := true
-	if body.ApproveNew != nil {
-		approveNew = *body.ApproveNew
+	approveNew := body.ApproveNew != nil && *body.ApproveNew
+	if _, kind := authenticatedPrincipal(r.Context()); approveNew && kind != AuthKindAdminToken {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "admin approval required for new tool pins"})
+		return
 	}
 	dropped, pinned, err := profile.VerifyOrPinMCPTools(r.Context(), s.Store, body.ServerID, body.Tools, approveNew)
 	if err != nil {

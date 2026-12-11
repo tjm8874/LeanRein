@@ -13,5 +13,6 @@
       "file": "internal/store/migrate.go",
       "pattern": "canon\\.indexes"
     }
-  ]
+  ],
+  "expected_failure": "#138 expected partial index SEARCH idx_external_effects_receipt_joint_guard (no SCAN e)"
 }

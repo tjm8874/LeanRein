@@ -13,5 +13,6 @@
       "file": "scripts/check_go_ast_wiring.go",
       "pattern": "parser\\.ParseFile"
     }
-  ]
+  ],
+  "expected_failure": "stat scripts/check_go_ast_wiring.go: no such file"
 }

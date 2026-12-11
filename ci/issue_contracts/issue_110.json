@@ -9,5 +9,6 @@
       "file": "internal/run/collab.go",
       "pattern": "RunID:\\s*req\\.RunID"
     }
-  ]
+  ],
+  "expected_failure": "#110 expected project/run validation before dispatch, got <nil>"
 }

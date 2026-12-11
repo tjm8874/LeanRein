@@ -53,14 +53,17 @@ type LoopState struct {
 }
 
 type StepObs struct {
-	ModelCompleted bool
-	NewToolCalls   int
-	SameAsPrevCall bool
-	WindowMatches  int
-	MadeProgress   bool
-	TreeCycled     bool
-	NeedsApproval  bool
-	BudgetOK       bool
+	ApprovalID       string `json:"approval_id,omitempty"`
+	ResumeApprovalID string `json:"resume_approval_id,omitempty"`
+	CanaryScore      *int64 `json:"canary_score_bps,omitempty"`
+	ModelCompleted   bool
+	NewToolCalls     int
+	SameAsPrevCall   bool
+	WindowMatches    int
+	MadeProgress     bool
+	TreeCycled       bool
+	NeedsApproval    bool
+	BudgetOK         bool
 }
 
 // StepTransition is the 1-to-1 Go realization of LeanRein.AgentLoop.stepTransition.
@@ -84,7 +87,7 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 		st.Stop = StopMaxTurns
 		return st
 	}
-	if st.ToolCallsUsed+obs.NewToolCalls > cfg.MaxToolCalls {
+	if obs.NewToolCalls < 0 || st.ToolCallsUsed > cfg.MaxToolCalls || obs.NewToolCalls > cfg.MaxToolCalls-st.ToolCallsUsed {
 		st.Stop = StopMaxToolCalls
 		return st
 	}
@@ -95,6 +98,7 @@ func StepTransition(cfg LoopConfig, st LoopState, obs StepObs) LoopState {
 	}
 	if obs.NeedsApproval {
 		st.TurnsUsed++
+		st.PendingApprovalID = obs.ApprovalID
 		st.Stop = StopWaitingApproval
 		return st
 	}
@@ -145,7 +149,7 @@ type DeterminismEnv struct {
 
 // NextCassetteResponse replays the next recorded external response deterministically (#33).
 func (d *DeterminismEnv) NextCassetteResponse() (string, bool) {
-	if d == nil || d.cassetteIdx >= len(d.ExternalResponses) {
+	if d == nil || d.cassetteIdx >= len(d.ExternalResponses) || d.ApprovalCancelSeq > 0 && d.cassetteIdx+1 >= d.ApprovalCancelSeq {
 		return "", false
 	}
 	v := d.ExternalResponses[d.cassetteIdx]

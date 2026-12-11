@@ -13,5 +13,6 @@
       "file": "scripts/check_all_gates.sh",
       "pattern": "--require-go-ast"
     }
-  ]
+  ],
+  "expected_failure": "#150 expected go_parser=go_ast and go_files_parsed=2"
 }

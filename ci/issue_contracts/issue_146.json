@@ -13,5 +13,6 @@
       "file": "scripts/check_all_gates.sh",
       "pattern": "--env-check --spec-mutation"
     }
-  ]
+  ],
+  "expected_failure": "#146 ci/check_lean_spec_faithfulness.py missing v0.10.0 run_spec_premise_mutation / lint_proof_modularity"
 }

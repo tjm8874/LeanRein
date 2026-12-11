@@ -270,31 +270,7 @@ func IsTerminalCollabChainStage(stage string) bool {
 //
 //lean:ensures (from == "completed" || from == "aborted") ==> !result
 func CanTransitionCollabChainStage(from, to string) bool {
-	if from == "scouting" {
-		if to == "drafting" {
-			return true
-		}
-		if to == "parallel_review" {
-			return true
-		}
-		if to == "synthesizing" {
-			return true
-		}
-		if to == "gate_verifying" {
-			return true
-		}
-		if to == "waiting_human_checkpoint" {
-			return true
-		}
-		if to == "completed" {
-			return true
-		}
-		if to == "aborted" {
-			return true
-		}
-		return false
-	}
-	if from == "drafting" || from == "parallel_review" || from == "synthesizing" || from == "gate_verifying" || from == "waiting_human_checkpoint" {
+	if from == "scouting" || from == "drafting" || from == "parallel_review" || from == "synthesizing" || from == "gate_verifying" || from == "waiting_human_checkpoint" {
 		if to == "scouting" {
 			return true
 		}
@@ -349,4 +325,52 @@ func CanTransitionPairedDeviceStatus(from, to string) bool {
 		return false
 	}
 	return false
+}
+
+//lean:ensures result == (waiting && agentControl && supplied && sameRequest && approved)
+func CanResumeParkedRun(waiting, agentControl, supplied, sameRequest, approved bool) bool {
+	if !waiting {
+		return false
+	}
+	if !agentControl {
+		return false
+	}
+	if !supplied {
+		return false
+	}
+	if !sameRequest {
+		return false
+	}
+	if !approved {
+		return false
+	}
+	return true
+}
+
+//lean:ensures result == (admin && nonnegative && withinScale)
+func CanRecordCanary(admin, nonnegative, withinScale bool) bool {
+	if !admin {
+		return false
+	}
+	if !nonnegative {
+		return false
+	}
+	if !withinScale {
+		return false
+	}
+	return true
+}
+
+//lean:ensures result == (readOK && sizeOK && digestOK)
+func CanReturnToolArtifact(readOK, sizeOK, digestOK bool) bool {
+	if !readOK {
+		return false
+	}
+	if !sizeOK {
+		return false
+	}
+	if !digestOK {
+		return false
+	}
+	return true
 }

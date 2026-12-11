@@ -17,5 +17,6 @@
       "file": "db/schema.sql",
       "pattern": "CREATE TRIGGER release_ledgers_stage_fsm_guard"
     }
-  ]
+  ],
+  "expected_failure": "#147 expected collab_chains_stage_fsm_guard to block completed -> drafting"
 }

@@ -17,5 +17,6 @@
       "file": "scripts/check_all_gates.sh",
       "pattern": "ci/check_stateful_conformance\\.py"
     }
-  ]
+  ],
+  "expected_failure": "#133 missing trace-batch oracle command"
 }

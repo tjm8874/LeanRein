@@ -688,21 +688,44 @@ def run_env_junk_scan(root: Path, modules: list[str]) -> dict:
     }
 
 
+def _declarations(source: str):
+    """Resolve named namespace/section scopes without treating comments as declarations."""
+    scopes = []
+    lines = source.splitlines(keepends=True)
+    offset = 0
+    for line, code in strip_lean_comments(source):
+        text = code.strip()
+        if m := re.match(r"(namespace|section|end)\b\s*([\w.']*)", text):
+            op, name = m.groups()
+            if op == "end":
+                if scopes:
+                    scopes.pop()
+            else:
+                scopes.append(name if op == "namespace" else "")
+        elif m := DECL_START_RE.match(code):
+            local = m.group(1)
+            full = ".".join(filter(None, [*scopes, local]))
+            if local.startswith("_root_."):
+                full = local[7:]
+            # Use original byte-for-byte text for the mutated file.
+            start = lines[line - 1].find(local, m.start(1))
+            if start >= 0:
+                yield full, offset + start + len(local)
+        offset += len(lines[line - 1])
+
+
 def generate_premise_mutants(lean_text: str, target_theorems: set[str] | None = None) -> list[dict]:
-    """Generate premise-drop mutants by removing one proposition guard binder at a time from theorems."""
+    """Remove one comparison premise at a time from selected declarations."""
     mutants: list[dict] = []
-    # Match single- or multi-line `theorem/lemma <name> <binders> : <concl> :=`
-    decl_re = re.compile(
-        r"(?m)^([ \t]*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable)\s+)*(?:theorem|lemma)\s+([A-Za-z0-9_.']+)\s*)(.*?)(:=)",
-        re.DOTALL,
-    )
     prop_guard_re = re.compile(r"(<=|≤|>=|≥|<|>|=|!=|≠|\bNeZero\b|\bFalse\b)")
 
-    for m in decl_re.finditer(lean_text):
-        thm_name = m.group(2)
-        if target_theorems and thm_name not in target_theorems:
+    for thm_name, begin in _declarations(lean_text):
+        if target_theorems is not None and thm_name not in target_theorems:
             continue
-        sig = m.group(3)
+        end = lean_text.find(":=", begin)
+        if end < 0:
+            continue
+        sig = lean_text[begin:end]
         hyps, concl = _split_hypotheses_and_conclusion(sig)
         # Find parenthesized binders in `hyps` with spans
         i = 0
@@ -720,9 +743,7 @@ def generate_premise_mutants(lean_text: str, target_theorems: set[str] | None = 
                     i += 1
                 binder_text = hyps[start:i]
                 if ":" in binder_text and prop_guard_re.search(binder_text.split(":", 1)[1]):
-                    mutated_hyps = (hyps[:start] + hyps[i:]).replace("  ", " ")
-                    mutated_sig = mutated_hyps + ":" + concl
-                    mutated_source = lean_text[: m.start(3)] + mutated_sig + lean_text[m.end(3) :]
+                    mutated_source = lean_text[:begin + start] + lean_text[begin + i:]
                     mutants.append({
                         "theorem": thm_name,
                         "dropped_premise": binder_text.strip(),
@@ -740,10 +761,12 @@ def run_spec_premise_mutation(
 ) -> dict:
     """Spec Premise Mutation Testing: drop one guard hypothesis at a time; a surviving mutant flags a dead premise."""
     target_theorems: set[str] | None = None
-    if locks_file and locks_file.is_file():
+    matched = set()
+    if locks_file:
+        target_theorems = set()
         lock_data = json.loads(locks_file.read_text(encoding="utf-8"))
         if isinstance(lock_data, dict):
-            theorems_map = lock_data.get("theorems", lock_data)
+            theorems_map = lock_data.get("theorems", lock_data.get("locks", lock_data))
             if isinstance(theorems_map, dict):
                 target_theorems = set(theorems_map.keys())
             elif isinstance(theorems_map, list):
@@ -758,6 +781,8 @@ def run_spec_premise_mutation(
             text=True,
             timeout=120,
         )
+        if proc.returncode not in (0, 1) or (proc.returncode and "<stdin>:" not in proc.stdout):
+            raise RuntimeError(f"Lean execution failed: {proc.stderr or proc.stdout}")
         return proc.returncode == 0
 
     checker = check_fn or _default_lean_check
@@ -766,11 +791,16 @@ def run_spec_premise_mutation(
     results: list[dict] = []
 
     for fp in sorted(root.rglob("*.lean")):
-        if ".lake" in fp.parts or fp.name == "lakefile.lean":
+        if ".lake" in fp.relative_to(root).parts or fp.name == "lakefile.lean":
             continue
         rel = fp.relative_to(root).as_posix()
         src = fp.read_text(encoding="utf-8", errors="replace")
-        for mut in generate_premise_mutants(src, target_theorems):
+        matched.update(name for name, _ in _declarations(src)
+                       if target_theorems is None or name in target_theorems)
+        mutations = generate_premise_mutants(src, target_theorems)
+        if mutations and check_fn is None and not checker(src, root):
+            raise RuntimeError(f"unmodified Lean source failed: {rel}")
+        for mut in mutations:
             try:
                 passed_without_premise = checker(mut["mutated_source"], root)
             except FileNotFoundError:
@@ -793,8 +823,15 @@ def run_spec_premise_mutation(
                     "outcome": "KILLED",
                 })
 
+    reason = ""
+    if locks_file and not matched:
+        reason = "no matching locked declarations"
+    elif locks_file and not results:
+        reason = "no mutable premises in matching declarations"
     return {
-        "status": "PASS" if survived == 0 else "FAIL",
+        "status": "FAIL" if survived or reason else "PASS",
+        "matched_declarations": len(matched),
+        "detail": reason,
         "total_mutants": killed + survived,
         "killed": killed,
         "survived": survived,
@@ -835,6 +872,11 @@ def main() -> int:
     if args.spec_mutation:
         mut_res = run_spec_premise_mutation(root, Path(args.locks) if args.locks else None)
         res["spec_mutation"] = mut_res
+        if not args.json:
+            print("Premise mutation:", {k: v for k, v in mut_res.items() if k != "mutants"})
+            for mutant in mut_res["mutants"]:
+                if mutant["outcome"] == "SURVIVED":
+                    print(mutant)
         if mut_res["status"] != "PASS":
             res["status"] = "FAIL"
 

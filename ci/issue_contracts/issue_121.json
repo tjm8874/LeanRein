@@ -9,5 +9,6 @@
       "file": "internal/api/devices.go",
       "pattern": "ticket\\.DeviceKind"
     }
-  ]
+  ],
+  "expected_failure": "client upgraded enrollment device_kind desktop_cli -> smartphone_pwa"
 }

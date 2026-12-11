@@ -13,5 +13,6 @@
       "file": "ci/check_stateful_conformance.py",
       "pattern": "_load_prod_session_ancestry_cte"
     }
-  ]
+  ],
+  "expected_failure": "#137 ci/check_stateful_conformance.py still contains CI-only 32-step cutoff `anc.d < 32`"
 }

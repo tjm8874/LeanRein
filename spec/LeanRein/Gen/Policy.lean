@@ -344,23 +344,7 @@ abbrev IsTerminalCollabChainStage.spec : Prop :=
 
 /-- `func CanTransitionCollabChainStage(from string, to string) bool` (machines_gen.go:272) -/
 def CanTransitionCollabChainStage («from» : GoString) (to : GoString) : GoM Bool := do
-  if «from» = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103]) then
-    if to = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103]) then
-      return true
-    if to = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]) then
-      return true
-    if to = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]) then
-      return true
-    if to = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
-      return true
-    if to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116]) then
-      return true
-    if to = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]) then
-      return true
-    if to = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]) then
-      return true
-    return false
-  if ((((«from» = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103])) ∨ («from» = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]))) ∨ («from» = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]))) ∨ («from» = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]))) ∨ («from» = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116])) then
+  if (((((«from» = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103])) ∨ («from» = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103]))) ∨ («from» = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]))) ∨ («from» = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]))) ∨ («from» = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]))) ∨ («from» = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116])) then
     if to = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103]) then
       return true
     if to = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103]) then
@@ -385,7 +369,7 @@ abbrev CanTransitionCollabChainStage.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionCollabChainStage «from» to ⦃ fun result => ((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) → (¬ (result = true)) ⦄
 
-/-- `func IsPairedDeviceActive(status string) bool` (machines_gen.go:330) -/
+/-- `func IsPairedDeviceActive(status string) bool` (machines_gen.go:306) -/
 def IsPairedDeviceActive (status : GoString) : GoM Bool := do
   return decide (status = (GoString.ofList [97, 99, 116, 105, 118, 101]))
 
@@ -394,7 +378,7 @@ abbrev IsPairedDeviceActive.spec : Prop :=
   ∀ (status : GoString),
     ⦃ True ⦄ IsPairedDeviceActive status ⦃ fun result => (result = true) ↔ (status = (GoString.ofList [97, 99, 116, 105, 118, 101])) ⦄
 
-/-- `func IsTerminalPairedDeviceStatus(status string) bool` (machines_gen.go:337) -/
+/-- `func IsTerminalPairedDeviceStatus(status string) bool` (machines_gen.go:313) -/
 def IsTerminalPairedDeviceStatus (status : GoString) : GoM Bool := do
   return decide (status = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))
 
@@ -403,7 +387,7 @@ abbrev IsTerminalPairedDeviceStatus.spec : Prop :=
   ∀ (status : GoString),
     ⦃ True ⦄ IsTerminalPairedDeviceStatus status ⦃ fun result => (result = true) ↔ (status = (GoString.ofList [114, 101, 118, 111, 107, 101, 100])) ⦄
 
-/-- `func CanTransitionPairedDeviceStatus(from string, to string) bool` (machines_gen.go:344) -/
+/-- `func CanTransitionPairedDeviceStatus(from string, to string) bool` (machines_gen.go:320) -/
 def CanTransitionPairedDeviceStatus («from» : GoString) (to : GoString) : GoM Bool := do
   if «from» = (GoString.ofList [97, 99, 116, 105, 118, 101]) then
     if to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]) then
@@ -415,6 +399,55 @@ def CanTransitionPairedDeviceStatus («from» : GoString) (to : GoString) : GoM 
 abbrev CanTransitionPairedDeviceStatus.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionPairedDeviceStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [97, 99, 116, 105, 118, 101])) ∧ (to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))) ⦄
+
+/-- `func CanResumeParkedRun(waiting bool, agentControl bool, supplied bool, sameRequest bool, approved bool) bool` (machines_gen.go:331) -/
+def CanResumeParkedRun (waiting : Bool) (agentControl : Bool) (supplied : Bool) (sameRequest : Bool) (approved : Bool) : GoM Bool := do
+  if !waiting then
+    return false
+  if !agentControl then
+    return false
+  if !supplied then
+    return false
+  if !sameRequest then
+    return false
+  if !approved then
+    return false
+  return true
+
+/-- The contract of `CanResumeParkedRun`. -/
+abbrev CanResumeParkedRun.spec : Prop :=
+  ∀ (waiting : Bool) (agentControl : Bool) (supplied : Bool) (sameRequest : Bool) (approved : Bool),
+    ⦃ True ⦄ CanResumeParkedRun waiting agentControl supplied sameRequest approved ⦃ fun result => (result = true) ↔ (((((waiting = true) ∧ (agentControl = true)) ∧ (supplied = true)) ∧ (sameRequest = true)) ∧ (approved = true)) ⦄
+
+/-- `func CanRecordCanary(admin bool, nonnegative bool, withinScale bool) bool` (machines_gen.go:351) -/
+def CanRecordCanary (admin : Bool) (nonnegative : Bool) (withinScale : Bool) : GoM Bool := do
+  if !admin then
+    return false
+  if !nonnegative then
+    return false
+  if !withinScale then
+    return false
+  return true
+
+/-- The contract of `CanRecordCanary`. -/
+abbrev CanRecordCanary.spec : Prop :=
+  ∀ (admin : Bool) (nonnegative : Bool) (withinScale : Bool),
+    ⦃ True ⦄ CanRecordCanary admin nonnegative withinScale ⦃ fun result => (result = true) ↔ (((admin = true) ∧ (nonnegative = true)) ∧ (withinScale = true)) ⦄
+
+/-- `func CanReturnToolArtifact(readOK bool, sizeOK bool, digestOK bool) bool` (machines_gen.go:365) -/
+def CanReturnToolArtifact (readOK : Bool) (sizeOK : Bool) (digestOK : Bool) : GoM Bool := do
+  if !readOK then
+    return false
+  if !sizeOK then
+    return false
+  if !digestOK then
+    return false
+  return true
+
+/-- The contract of `CanReturnToolArtifact`. -/
+abbrev CanReturnToolArtifact.spec : Prop :=
+  ∀ (readOK : Bool) (sizeOK : Bool) (digestOK : Bool),
+    ⦃ True ⦄ CanReturnToolArtifact readOK sizeOK digestOK ⦃ fun result => (result = true) ↔ (((readOK = true) ∧ (sizeOK = true)) ∧ (digestOK = true)) ⦄
 
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do

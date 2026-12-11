@@ -106,6 +106,9 @@ def query_method_contract(
         if norm_file is None or r_file == norm_file:
             matched_rules.append(r)
 
+    if norm_file is None and len(candidate_files) == 1:
+        norm_file = next(iter(candidate_files))
+
     ambiguous_candidates: list[dict[str, str]] = []
     if norm_file is None and len(candidate_files) > 1:
         ambiguous_candidates = [

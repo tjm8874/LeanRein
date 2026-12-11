@@ -13,5 +13,6 @@
       "file": "ci/check_lean_spec_faithfulness.py",
       "pattern": "_extract_typed_vars"
     }
-  ]
+  ],
+  "expected_failure": "#144 fixture"
 }

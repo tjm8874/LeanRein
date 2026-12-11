@@ -70,9 +70,11 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.17.1` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.17.2` / Spec SSOT: `v0.9.5`)
 
-### v1.17.1 specifies [API-first CLI and GUI behavior](doc/AgentHarness2026.md) in Markdown and Lean 4
+### v1.17.2 adds [regression controls](doc/ReworkAudit.md) and explicit resumption after approval
+
+See the [CLI and GUI design contract](doc/AgentHarness2026.md) introduced in v1.17.1.
 
 Use the [server-side integration guide](doc/Embedding.md) for public API contracts, retries and approval boundaries.
 

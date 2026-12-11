@@ -16,13 +16,12 @@ import (
 	"github.com/tjm8874/LeanRein/internal/config"
 	"github.com/tjm8874/LeanRein/internal/mcp"
 	"github.com/tjm8874/LeanRein/internal/policy"
-	"github.com/tjm8874/LeanRein/internal/run"
 	"github.com/tjm8874/LeanRein/internal/session"
 	"github.com/tjm8874/LeanRein/internal/store"
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.17.1"
+const ReleaseVersion = "1.17.2"
 
 type Server struct {
 	ProjectID     string
@@ -36,7 +35,6 @@ type Server struct {
 	StartedAt     time.Time
 
 	loopMu       sync.Mutex
-	loopStates   map[string]run.LoopState
 	toolsDropped []string
 
 	proxyMu       sync.Mutex
@@ -228,7 +226,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		staleRuns = s.Store.CountStaleRuns(r.Context(), 300)
 		var c int
 		_ = s.Store.DB().QueryRowContext(r.Context(),
-			"SELECT COUNT(*) FROM run_spans WHERE kind = 'route_decision' AND error_class = 'canary_regression'",
+			`SELECT COALESCE((SELECT error_class = 'canary_regression' FROM run_spans JOIN runs USING(run_id)
+            WHERE billing_project_id = ? AND kind = 'route_decision' AND error_class IN ('canary_regression','canary_ok')
+            ORDER BY run_spans.rowid DESC LIMIT 1),0)`, s.ProjectID,
 		).Scan(&c)
 		canaryRegressed = c > 0
 	}

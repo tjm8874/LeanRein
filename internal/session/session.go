@@ -31,7 +31,7 @@ type EventRecord struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
-func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, text, trust string, turnSeq int) (int64, error) {
+func AppendEvent(ctx context.Context, st *store.Store, project, sessionID, runID, kind, text, trust string, turnSeq int) (int64, string, error) {
 	if kind == "" {
 		kind = "user_msg"
 	}
@@ -49,19 +49,29 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 		trust = "untrusted"
 		evTaint = "external"
 	}
-	parts, _ := json.Marshal([]map[string]string{
-		{"kind": "text", "fallback_text": text, "trust": trust},
-	})
 	var evID int64
+	var spillPath, artifactID string
 	err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var nullRun any
-		if runID != "" {
-			nullRun = runID
+		var owner string
+		if err := tx.QueryRowContext(ctx, `SELECT project_id FROM sessions WHERE id=? AND project_id=? AND
+            (?='' OR EXISTS(SELECT 1 FROM runs WHERE run_id=? AND session_id=sessions.id AND billing_project_id=sessions.project_id))`, sessionID, project, runID, runID).Scan(&owner); err != nil {
+			return err
 		}
+		part := map[string]string{"kind": "text", "trust": trust}
+		if kind == "tool_result" && len(text) > policy.MaxInlineOverflowBytes {
+			var err error
+			text, artifactID, spillPath, err = spillToolResult(ctx, tx, st, owner, runID, text)
+			part["artifact_id"] = artifactID
+			if err != nil {
+				return err
+			}
+		}
+		part["fallback_text"] = text
+		parts, _ := json.Marshal([]map[string]string{part})
 		res, e := tx.ExecContext(ctx,
 			`INSERT INTO events(session_id, run_id, origin_event_id, turn_seq, kind, endpoint_id, parts_json, text_content, taint_class, created_at)
-			 VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
-			sessionID, nullRun, turnSeq, kind, string(parts), text, evTaint, time.Now().Unix(),
+			 VALUES (?, NULLIF(?,''), NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+			sessionID, runID, turnSeq, kind, string(parts), text, evTaint, time.Now().Unix(),
 		)
 		if e != nil {
 			return e
@@ -69,7 +79,10 @@ func AppendEvent(ctx context.Context, st *store.Store, sessionID, runID, kind, t
 		evID, e = res.LastInsertId()
 		return e
 	})
-	return evID, err
+	if err != nil && spillPath != "" {
+		_ = os.Remove(spillPath)
+	}
+	return evID, artifactID, err
 }
 
 // (#86) Encode session IDs via SQLite hex() in visited path so commas/delimiters in IDs never false-positive as cycles.
@@ -379,50 +392,31 @@ func AssemblePromptPrefix(p PrefixSlots) ([]SlotMetric, int) {
 	return metrics, totalTok
 }
 
-// SpillToolOverflowArtifact spills oversized tool output to `artifacts(kind='tool_overflow')`
-// and returns a compact head/tail + artifact_id digest to protect KV-cache prefix budget (#29).
-func SpillToolOverflowArtifact(ctx context.Context, st *store.Store, projectID, runID, toolName, payload string, maxInlineBytes int) (string, string, error) {
-	if maxInlineBytes <= 0 {
-		maxInlineBytes = policy.MaxInlineOverflowBytes
+// The event and its index commit together. A failed append never falls back to inline plaintext.
+func spillToolResult(ctx context.Context, tx *sql.Tx, st *store.Store, project, runID, payload string) (string, string, string, error) {
+	sha := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
+	dir := filepath.Join(st.ArtifactBase(), "overflow")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", "", "", err
 	}
-	if len(payload) <= maxInlineBytes {
-		return payload, "", nil
+	f, err := os.CreateTemp(dir, "art-ovf-*")
+	if err != nil {
+		return "", "", "", err
 	}
-	now := time.Now().Unix()
-	sum := sha256.Sum256([]byte(payload))
-	shaHex := hex.EncodeToString(sum[:])
-	artID := fmt.Sprintf("art-ovf-%s-%d", shaHex[:10], time.Now().UnixNano())
-	relPath := "overflow/" + artID + ".txt"
-	// (#64) Persist full overflow payload to out-of-workspace artifact dir BEFORE marking ready
-	baseDir := os.TempDir()
-	if p := st.Path(); p != "" && p != ":memory:" {
-		baseDir = filepath.Dir(p)
+	path := f.Name()
+	id := filepath.Base(path)
+	_, err = f.WriteString(payload)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
-	artDir := filepath.Join(baseDir, "overflow")
-	if err := os.MkdirAll(artDir, 0o700); err != nil {
-		return "", "", err
+	if err != nil {
+		return "", "", path, err
 	}
-	if err := os.WriteFile(filepath.Join(artDir, artID+".txt"), []byte(payload), 0o600); err != nil {
-		return "", "", err
-	}
-	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		_, e := tx.ExecContext(ctx,
-			`INSERT INTO artifacts(artifact_id, project_id, origin_run_id, kind, filename, mime_type, byte_size, sha256, storage_rel_path, provenance_json, upload_state, created_at)
-			 VALUES (?, ?, ?, 'tool_overflow', ?, 'text/plain', ?, ?, ?, ?, 'ready', ?)`,
-			artID, projectID, runID, toolName+".overflow.txt", len(payload), shaHex, relPath,
-			fmt.Sprintf(`{"tool":%q,"bytes":%d}`, toolName, len(payload)), now,
-		)
-		return e
-	}); err != nil {
-		return "", "", err
-	}
-	half := maxInlineBytes / 4
-	if half < 64 {
-		half = 64
-	}
-	digest := fmt.Sprintf("%s\n... [spilled %d bytes to artifact %s sha256=%s] ...\n%s",
-		payload[:half], len(payload), artID, shaHex[:12], payload[len(payload)-half:])
-	return digest, artID, nil
+	_, err = tx.ExecContext(ctx, `INSERT INTO artifacts(artifact_id,project_id,origin_run_id,kind,filename,mime_type,byte_size,sha256,storage_rel_path,upload_state,created_at)
+        VALUES (?,?,?,'tool_overflow','tool_result.overflow.txt','text/plain',?,?,?,'ready',?)`, id, project, runID, len(payload), sha, "overflow/"+id, time.Now().Unix())
+	half := policy.MaxInlineOverflowBytes / 4
+	digest := fmt.Sprintf("%s\n... [spilled %d bytes to artifact %s sha256=%s] ...\n%s", payload[:half], len(payload), id, sha[:12], payload[len(payload)-half:])
+	return digest, id, path, err
 }
 
 type CompactionResult struct {

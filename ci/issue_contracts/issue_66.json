@@ -1,0 +1,14 @@
+{
+  "issue": 66,
+  "base_commit": "2728316",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v1172_test.go",
+  "repro_test": "TestIssue66_FirstPinIsOptIn",
+  "required_production_callsites": [
+    {
+      "file": "internal/api/v120_routes.go",
+      "pattern": "approveNew := body.ApproveNew != nil"
+    }
+  ],
+  "expected_failure": "#66 first pin must be explicit"
+}

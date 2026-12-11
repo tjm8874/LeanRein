@@ -13,5 +13,6 @@
       "file": "internal/run/loop.go",
       "pattern": "policy\\.StallAction"
     }
-  ]
+  ],
+  "expected_failure": "#103 expected StallAction(7)=0, (8)=1, (9)=2"
 }

@@ -9,5 +9,6 @@
       "file": "internal/run/control.go",
       "pattern": "policy\\.CanRefundOnCancel\\(inFlight, activeInf\\) && canceledEffects > 0"
     }
-  ]
+  ],
+  "expected_failure": "#124 in-flight non-chain reservation was prematurely refunded on cancel"
 }

@@ -5,8 +5,8 @@ Exercises the compiled pure-Go static binary (`dist/leanrein-<os>-<arch>`) acros
 while enforcing 100% zero-drift synchronization against the live Go AST:
   0. Live Go AST <-> OpenAPI v1 <-> PWA (`web/app.js`) <-> CLI subcommand parity (`gen_core_api_reference.py --dump-ast-json`)
   1. Out-of-process binary lifecycle (`init`, `serve`, CLI usage inventory, `0600` token, out-of-workspace SQLite DB, CSP, clean SIGTERM & `PRAGMA integrity_check`)
-  2. Bidirectional 1-to-1 route parity (`70/70` operations) + 70-operation Auth/DNS-Rebinding/CSRF security matrix scan
-  3. Complete 70-operation stateful lifecycle (100% positive HTTP operation execution + outbound request JSON field AST validation + inbound 2xx key validation)
+  2. Bidirectional 1-to-1 route parity (`71/71` operations) + 71-operation Auth/DNS-Rebinding/CSRF security matrix scan
+  3. Complete 71-operation stateful lifecycle (100% positive HTTP operation execution + outbound request JSON field AST validation + inbound 2xx key validation)
   4. Barrier-synchronized concurrency races (approve-vs-reject race, 8-way parallel 6-tier budget ceiling race, 6-way outbox single-winner lease race, >1MiB payload guard)
   5. Multi-surface MCP parity (`leanrein mcp-serve` over real stdio + `/api/v1/mcp` Streamable HTTP + 6/6 MCP tool AST schema & execution coverage + Fake LLM upstream)
   6. Live Web/Mobile PWA DOM + real W3C WebCrypto P-256 low-S execution (`tests/e2e_pwa_webcrypto.mjs`)
@@ -454,6 +454,7 @@ def main() -> None:
                     .replace("{device_id}", "dev-nonexistent")
                     .replace("{approval_id}", "appr-nonexistent")
                     .replace("{event_id}", "99999")
+                    .replace("{artifact_id}", "not-found")
                     .replace("{share_id}", "share-nonexistent")
                     .replace("{item_id}", "1")
                     .replace("{run_id}", "run-nonexistent")
@@ -781,6 +782,11 @@ def main() -> None:
             sc_mp1, _, r_mp1 = http_call(
                 base_url, "POST", "/api/v1/mcp/verify-pins", admin_token,
                 {"server_id": "mcp-e2e", "tools": [{"tool_name": "t1", "description": "safe", "schema_json": "{}"}]},
+            )
+            assert sc_mp1 == 200 and json.loads(r_mp1)["pinned"] == 0 and json.loads(r_mp1)["dropped"] == ["mcp-e2e:t1"]
+            sc_mp1, _, r_mp1 = http_call(
+                base_url, "POST", "/api/v1/mcp/verify-pins", admin_token,
+                {"server_id": "mcp-e2e", "approve_new": True, "tools": [{"tool_name": "t1", "description": "safe", "schema_json": "{}"}]},
             )
             assert sc_mp1 == 200 and json.loads(r_mp1)["pinned"] == 1
             check_keys("POST", "/api/v1/mcp/verify-pins", json.loads(r_mp1))
@@ -1329,6 +1335,51 @@ def main() -> None:
                 )
             else:
                 raise AssertionError("node runtime required for Gate 5 WebCrypto PWA E2E verification")
+
+            # A host drives this flow. Kill the real process while parked.
+            def request(method, path, body=None, want=200):
+                status, _, raw = http_call(base_url, method, "/api/v1/" + path, admin_token, body)
+                assert status == want, (path, status, raw)
+                return json.loads(raw)
+
+            request("POST", "sessions/sess-e2e/runs", {"run_id": "park", "prompt": "review"}, 202)
+            request("POST", "approvals", {"approval_id": "park-a", "run_id": "park", "target_resource": "review",
+                                          "action_scope": "tool_call", "risk_score_bps": 8000}, 201)
+            step_path = "runs/park/step"
+            wait = request("POST", step_path, {"obs": {"BudgetOK": True, "NeedsApproval": True, "approval_id": "park-a"}})
+            assert wait["state"]["pending_approval_id"] == "park-a"
+            srv_proc.kill()
+            srv_proc.wait(timeout=5)
+            srv_proc = subprocess.Popen(srv_proc.args, cwd=ws_dir, env=base_env, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True)
+            deadline = time.time() + 10
+            while time.time() < deadline and not port_is_listening(port):
+                assert srv_proc.poll() is None, "restart failed"
+                time.sleep(0.05)
+            assert request("GET", "runs/park")["status"] == "waiting_approval"
+            resume = {"obs": {"BudgetOK": True, "resume_approval_id": "park-a", "canary_score_bps": 6999}}
+            request("POST", step_path, resume, 409)
+            approve_high_risk_webauthn("park-a")
+            request("POST", step_path, {"obs": {"BudgetOK": True, "resume_approval_id": "different"}}, 409)
+            request("POST", step_path, resume)
+            request("POST", step_path, resume, 409)
+            assert request("GET", "status")["model_regression_suspected"] is True
+            payload = "過大な出力" * 2000
+            event = request("POST", "sessions/sess-e2e/events",
+                            {"kind": "tool_result", "run_id": "park", "text": payload}, 201)
+            visible = request("GET", "sessions/sess-e2e/events")["events"]
+            digest = next(e for e in visible if e["event_id"] == event["event_id"])
+            aid = event["artifact_id"]
+            assert aid and aid in digest["text_content"] and payload not in digest["text_content"]
+            artifact = request("GET", "artifacts/" + aid)
+            check_keys("GET", "/api/v1/artifacts/{artifact_id}", artifact)
+            assert artifact["text"] == payload and artifact["sha256"] == hashlib.sha256(payload.encode()).hexdigest()
+            request("DELETE", "events/" + str(event["event_id"]))
+            request("GET", "artifacts/" + aid, want=404)
+            request("POST", step_path, {"obs": {"BudgetOK": True, "ModelCompleted": True, "canary_score_bps": 7000}})
+            assert request("GET", "status")["model_regression_suspected"] is False
+            assert request("GET", "runs/park")["status"] == "completed"
+            print("  [E2E] Restart, approval binding, duplicate resume, canary and overflow checks passed.")
 
             # --- Final 100% Positive Operation Coverage Guard (Anti-Drift Lock) ---
             unexercised_ops = sorted(set(openapi_ops.keys()) - exercised_positive_ops)

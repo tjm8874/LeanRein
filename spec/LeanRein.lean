@@ -363,6 +363,15 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/ClientSurface.lean"
       declName := "LeanRein.ClientSurface.replay_is_idempotent"
       summary := "Client design: Reapplying the same event batch preserves the resulting cursor" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.CanResumeParkedRun.correct"
+      summary := "Resume only the exact approved request under agent control" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.CanRecordCanary.correct"
+      summary := "Only an admin may report a score within the basis point range" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.CanReturnToolArtifact.correct"
+      summary := "A successful read must match the committed length and digest" }
   ]
 
 end LeanRein

@@ -2,7 +2,7 @@
 """Issue-Bound Verification Gate (Red-on-Base -> Green-on-HEAD -> Receipt, #114, #125).
 
 Reads `ci/issue_contracts/issue_<N>.json` and verifies:
-  1. Required production callsites exist in non-test Go code (comments/strings stripped).
+  1. Declared source patterns exist. Separate AST checks validate method wiring.
   2. Repro test compiles, runs (`"Action": "run"`), and PASSES (`"Action": "pass"`) on HEAD
      via `go test -json -count=1 <pkg> -run ^<test>$`.
   3. When `--check-red-on-base` is passed, checks out `base_commit` in an isolated
@@ -58,6 +58,8 @@ def _parse_go_test_json(stdout: str, test_name: str) -> tuple[bool, bool, bool, 
 def verify_contract(path: pathlib.Path, check_red: bool) -> dict:
     c = json.loads(path.read_text(encoding="utf-8"))
     issue = c["issue"]
+    if path.name != f"issue_{issue}.json":
+        raise RuntimeError(f"Issue contract ID mismatch: {path}")
     pkg = c["test_pkg"]
     test_name = c["repro_test"]
     test_file = c.get("test_file", "")
@@ -89,7 +91,10 @@ def verify_contract(path: pathlib.Path, check_red: bool) -> dict:
 
     # 3. Optional Red-on-Base verification using isolated git worktree (#114: reject compile errors/skips!)
     red_verified = "skipped"
-    if check_red and base_commit and test_file:
+    if check_red:
+        marker = c.get("expected_failure", "").strip()
+        if not (base_commit and test_file and marker):
+            raise RuntimeError(f"Issue #{issue}: missing base commit, test file or expected failure")
         with tempfile.TemporaryDirectory(prefix=f"leanrein_red_{issue}_") as td:
             wt = pathlib.Path(td) / "wt"
             subprocess.run(["git", "worktree", "add", "--detach", str(wt), base_commit], cwd=str(ROOT), check=True, capture_output=True)
@@ -118,6 +123,14 @@ def verify_contract(path: pathlib.Path, check_red: bool) -> dict:
                         f"Issue #{issue} VACUOUS TEST (#114/#125): {test_name} did not FAIL at runtime on unpatched base {base_commit}! "
                         f"(rc={r_base.returncode} pass={pass_b} fail={fail_b})"
                     )
+                output = []
+                for line in r_base.stdout.splitlines():
+                    event = json.loads(line)
+                    name = event.get("Test", "")
+                    if event.get("Action") == "output" and (name == test_name or name.startswith(test_name + "/")):
+                        output.append(event.get("Output", ""))
+                if marker not in "".join(output):
+                    raise RuntimeError(f"Issue #{issue}: expected failure {marker!r} missing from {output!r}")
                 red_verified = f"RUNTIME_FAIL_VERIFIED_ON_{base_commit[:7]}"
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=str(ROOT), capture_output=True)
@@ -141,10 +154,14 @@ def main() -> int:
         paths = [CONTRACTS_DIR / f"issue_{n}.json" for n in args.issues]
     else:
         paths = sorted(CONTRACTS_DIR.glob("issue_*.json"))
+        gates = json.loads((ROOT / "ci/gates_manifest.json").read_text(encoding="utf-8"))["gates"]
+        required = gates["gate2g_issue_regressions"]["required_issues"]
+        if sorted(json.loads(p.read_text())["issue"] for p in paths) != required:
+            raise SystemExit("Issue contract inventory differs from Gate 2G manifest")
 
     if not paths:
         print("[Issue Gate] No issue contracts found under ci/issue_contracts/.")
-        return 0
+        return 1
 
     results = []
     for p in paths:

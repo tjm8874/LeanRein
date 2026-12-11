@@ -17,5 +17,6 @@
       "file": "ci/check_stateful_conformance.py",
       "pattern": "check_sqlite_tlp_and_partial_index_equivalence"
     }
-  ]
+  ],
+  "expected_failure": "#145 spec/LeanRein/OracleCli.lean missing `itf-trace-batch` ITF emitter"
 }

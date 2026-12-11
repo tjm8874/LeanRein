@@ -13,5 +13,6 @@
       "file": "ci/check_stateful_conformance.py",
       "pattern": "_encode_rel_fork_json"
     }
-  ]
+  ],
+  "expected_failure": "#140 OracleCli.lean rel-fork-batch must use reversible Lean.Json.parse decoding"
 }

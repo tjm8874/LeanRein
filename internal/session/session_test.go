@@ -22,11 +22,11 @@ func TestForkIsolationFrozenShareTombstoneAndTrigram(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	e1, err := AppendEvent(ctx, st, "sess-proj-a", "", "user_msg", "量子誤り訂正の境界条件テスト", "owner", 1)
+	e1, _, err := AppendEvent(ctx, st, "proj-a", "sess-proj-a", "", "user_msg", "量子誤り訂正の境界条件テスト", "owner", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e2, err := AppendEvent(ctx, st, "sess-proj-a", "", "assistant_msg", "Step 2 確定応答", "principal", 2)
+	e2, _, err := AppendEvent(ctx, st, "proj-a", "sess-proj-a", "", "assistant_msg", "Step 2 確定応答", "principal", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestForkIsolationFrozenShareTombstoneAndTrigram(t *testing.T) {
 	if err := ForkSession(ctx, st, "sess-proj-a", "sess-fork-1", "Forked", e2); err != nil {
 		t.Fatal(err)
 	}
-	e3, err := AppendEvent(ctx, st, "sess-proj-a", "", "user_msg", "親セッションの後続秘密イベント", "owner", 3)
+	e3, _, err := AppendEvent(ctx, st, "proj-a", "sess-proj-a", "", "user_msg", "親セッションの後続秘密イベント", "owner", 3)
 	if err != nil {
 		t.Fatal(err)
 	}

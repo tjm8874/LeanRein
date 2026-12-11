@@ -1,0 +1,14 @@
+{
+  "issue": 154,
+  "base_commit": "2728316",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue_regression_v1172_test.go",
+  "repro_test": "TestIssue154_UniqueMethodResolution",
+  "required_production_callsites": [
+    {
+      "file": "scripts/query_method_contract.py",
+      "pattern": "len\\(candidate_files\\) == 1"
+    }
+  ],
+  "expected_failure": "AssertionError: {'query':"
+}

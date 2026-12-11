@@ -9,5 +9,6 @@
       "file": "internal/store/ledger.go",
       "pattern": "chain %q reserve update failed: %w"
     }
-  ]
+  ],
+  "expected_failure": "#141 Tier 4 DB write error was misclassified as ErrBudgetExceeded"
 }

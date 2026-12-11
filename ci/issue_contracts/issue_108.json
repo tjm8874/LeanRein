@@ -9,5 +9,6 @@
       "file": "internal/api/devices_approvals.go",
       "pattern": "'interactive', NULL, NULL"
     }
-  ]
+  ],
+  "expected_failure": "#108 delegated scm_merge approval failed: 409"
 }

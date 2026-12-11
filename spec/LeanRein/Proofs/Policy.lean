@@ -224,4 +224,19 @@ theorem IsHardwareBiometricDeviceKind.correct : IsHardwareBiometricDeviceKind.sp
   go_verify [IsHardwareBiometricDeviceKind]
 go_spec IsHardwareBiometricDeviceKind.correct
 
+theorem CanResumeParkedRun.correct : CanResumeParkedRun.spec := by
+  intro waiting agentControl supplied sameRequest approved
+  go_verify [CanResumeParkedRun]
+go_spec CanResumeParkedRun.correct
+
+theorem CanRecordCanary.correct : CanRecordCanary.spec := by
+  intro admin nonnegative withinScale
+  go_verify [CanRecordCanary]
+go_spec CanRecordCanary.correct
+
+theorem CanReturnToolArtifact.correct : CanReturnToolArtifact.spec := by
+  intro readOK sizeOK digestOK
+  go_verify [CanReturnToolArtifact]
+go_spec CanReturnToolArtifact.correct
+
 end LeanRein.Policy

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -18,6 +19,13 @@ import (
 // (`PrepareReserveAndDispatchPeerAtomic`, `FinalizePeerDispatchAtomic`, `RecoverStaleRunsAndLeases`)
 // and asserts 100% step-by-step and final-balance agreement with `leanrein-oracle trace-batch`.
 func TestStatefulConformance500TracesAgainstLeanOracle(t *testing.T) {
+	source, err := os.ReadFile("../../spec/LeanRein/OracleCli.lean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), `| ["trace-batch"] =>`) {
+		t.Fatal("#133 missing trace-batch oracle command")
+	}
 	oracleBin := filepath.Join("..", "..", "spec", ".lake", "build", "bin", "leanrein-oracle")
 	rng := rand.New(rand.NewSource(133))
 	caps := []int64{0, 50, 100, 250, 500}

@@ -13,5 +13,6 @@
       "file": "scripts/query_method_contract.py",
       "pattern": "def query_method_contract\\("
     }
-  ]
+  ],
+  "expected_failure": "#152 scripts/query_method_contract.py missing"
 }

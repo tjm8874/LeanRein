@@ -9,5 +9,6 @@
       "file": "internal/store/approval.go",
       "pattern": "enrolledHardware"
     }
-  ]
+  ],
+  "expected_failure": "#107 expected device assurance check, got 200"
 }

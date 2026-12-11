@@ -131,7 +131,35 @@ func (s *Store) StartupReconcileDiffs() []ChainBalanceDiff {
 	return out
 }
 
-func (s *Store) Path() string { return s.dbPath }
+func (s *Store) ArtifactBase() string {
+	if s.dbPath == "" || s.dbPath == ":memory:" {
+		return os.TempDir()
+	}
+	return filepath.Dir(s.dbPath)
+}
+
+// Require a live source event. Never serve a detached or tombstoned artifact.
+func (s *Store) ToolArtifact(ctx context.Context, project, id string) (string, string, error) {
+	var sha string
+	var size int
+	err := s.db.QueryRowContext(ctx, `SELECT a.sha256,a.byte_size FROM artifacts a JOIN sessions s ON s.project_id=a.project_id
+ JOIN events e ON e.session_id=s.id AND json_extract(e.parts_json,'$[0].artifact_id')=a.artifact_id
+ WHERE a.artifact_id=? AND a.project_id=? AND a.kind='tool_overflow' AND e.kind='tool_result' AND a.upload_state='ready'
+ AND (a.expires_at IS NULL OR a.expires_at>unixepoch())`, id, project).Scan(&sha, &size)
+	if err != nil {
+		return "", "", err
+	}
+	root, err := os.OpenRoot(s.ArtifactBase())
+	if err != nil {
+		return "", "", err
+	}
+	defer root.Close()
+	b, err := root.ReadFile("overflow/" + id)
+	if !policy.CanReturnToolArtifact(err == nil, len(b) == size, fmt.Sprintf("%x", sha256.Sum256(b)) == sha) {
+		return "", "", fmt.Errorf("invalid artifact")
+	}
+	return string(b), sha, nil
+}
 
 func (s *Store) Close() error {
 	return s.db.Close()

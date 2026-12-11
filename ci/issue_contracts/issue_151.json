@@ -17,5 +17,6 @@
       "file": "internal/store/approval.go",
       "pattern": "policy\\.CanTransitionPairedDeviceStatus\\("
     }
-  ]
+  ],
+  "expected_failure": "#151 expected second RevokeDevice on revoked device to fail"
 }
