@@ -155,6 +155,7 @@ def renderGoConstants : String :=
   "\tLegacyV120RegularTables = " ++ toString LeanRein.Constants.legacyV120RegularTables ++ "\n" ++
   "\tLegacyV120Triggers      = " ++ toString LeanRein.Constants.legacyV120Triggers ++ "\n" ++
   "\tLegacyV180Triggers      = " ++ toString LeanRein.Constants.legacyV180Triggers ++ "\n" ++
+  "\tLegacyV1120Triggers     = " ++ toString LeanRein.Constants.legacyV1120Triggers ++ "\n" ++
   ")\n"
 
 private def renderStrArray (xs : List String) : String :=
@@ -174,7 +175,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.13.0\",\n" ++
+  "  \"schema_version\": \"1.14.0\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++
@@ -207,6 +208,7 @@ def renderPolicyWiringRulesJson : String :=
     , toString LeanRein.Constants.legacyV110RegularTables
     , toString LeanRein.Constants.canonicalRegularTables
     , toString LeanRein.Constants.legacyV180Triggers
+    , toString LeanRein.Constants.legacyV1120Triggers
     , toString LeanRein.Constants.canonicalTriggers
     ]
   let stallVals := String.intercalate "|"
@@ -237,7 +239,7 @@ def renderPolicyWiringRulesJson : String :=
     optReq ++ optForbid ++
     ", \"reason\": \"" ++ escapeJsonString r.reason ++ "\"}")
   "{\n" ++
-  "  \"schema_version\": \"1.13.0\",\n" ++
+  "  \"schema_version\": \"1.14.0\",\n" ++
   "  \"generated_by\": \"lake exe leanrein-gen --emit-policy-wiring\",\n" ++
   "  \"forbidden_cliff_patterns\": [\n" ++ String.intercalate ",\n" cliffJson ++ "\n  ],\n" ++
   "  \"ast_method_wiring_rules\": [\n" ++ String.intercalate ",\n" astJson ++ "\n  ]\n" ++
@@ -284,7 +286,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderGoConstants
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.Constants SSOT (21 cliff/schema constants)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.Constants SSOT (22 cliff/schema constants)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] GO CONSTANTS DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-go-constants {targetPath}`"

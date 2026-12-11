@@ -39,6 +39,7 @@ def legacyV110Triggers      : Nat := 48
 def legacyV120RegularTables : Nat := 52
 def legacyV120Triggers      : Nat := 50
 def legacyV180Triggers      : Nat := 53
+def legacyV1120Triggers     : Nat := 55
 
 /-! ## Formal Cliff Ordering & Positivity Theorems -/
 

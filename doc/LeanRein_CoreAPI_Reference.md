@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.13.0`)
+# LeanRein Core API Reference (`v1.14.0`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,12 +9,12 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.13.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.14.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
-| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**55 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **88 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**58 triggers**) | `db/schema.sql` |
+| Formal Verification Catalog | **97 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -114,18 +114,18 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/outbox/peer-dispatch` | `preparePeerDispatch` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:178` |
 | `POST` | `/api/v1/outbox/{effect_id}/claim` | `claimOutboxLease` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:229` |
 | `GET` | `/api/v1/outbox/{effect_id}` | `getOutboxEffect` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:261` |
-| `POST` | `/api/v1/chains` | `createCollabChain` | `admin` / `session` | `201` | `internal/api/collab_release.go:30` |
-| `POST` | `/api/v1/chains/{chain_id}/advance` | `advanceChainHop` | `admin` / `session` | `200` | `internal/api/collab_release.go:77` |
-| `POST` | `/api/v1/collab/rounds` | `createCollabRound` | `admin` / `session` | `201` | `internal/api/collab_release.go:125` |
-| `PATCH` | `/api/v1/collab/rounds/{chain_id}/{round_no}` | `mutateCollabRound` | `admin` / `session` | — | `internal/api/collab_release.go:155` |
-| `POST` | `/api/v1/collab/verdicts` | `submitReviewVerdict` | `admin` / `session` | `201` | `internal/api/collab_release.go:170` |
-| `GET` | `/api/v1/collab/rounds/{chain_id}/{round_no}/quorum` | `evaluateRoundQuorum` | `admin` / `session` | `200` | `internal/api/collab_release.go:204` |
-| `POST` | `/api/v1/releases` | `createReleaseLedger` | `admin` / `session` | `201` | `internal/api/collab_release.go:265` |
-| `POST` | `/api/v1/releases/{release_id}/receipts` | `addReleaseAssetReceipt` | `admin` / `session` | `201` | `internal/api/collab_release.go:292` |
-| `PATCH` | `/api/v1/releases/{release_id}/receipts` | `mutateReleaseAssetReceipt` | `admin` / `session` | — | `internal/api/collab_release.go:319` |
-| `POST` | `/api/v1/releases/{release_id}/publish` | `publishRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:333` |
-| `POST` | `/api/v1/releases/{release_id}/rechecks` | `recordReleaseRecheck` | `admin` / `session` | `201` | `internal/api/collab_release.go:350` |
-| `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:384` |
+| `POST` | `/api/v1/chains` | `createCollabChain` | `admin` / `session` | `201` | `internal/api/collab_release.go:32` |
+| `POST` | `/api/v1/chains/{chain_id}/advance` | `advanceChainHop` | `admin` / `session` | `200` | `internal/api/collab_release.go:79` |
+| `POST` | `/api/v1/collab/rounds` | `createCollabRound` | `admin` / `session` | `201` | `internal/api/collab_release.go:131` |
+| `PATCH` | `/api/v1/collab/rounds/{chain_id}/{round_no}` | `mutateCollabRound` | `admin` / `session` | — | `internal/api/collab_release.go:161` |
+| `POST` | `/api/v1/collab/verdicts` | `submitReviewVerdict` | `admin` / `session` | `201` | `internal/api/collab_release.go:176` |
+| `GET` | `/api/v1/collab/rounds/{chain_id}/{round_no}/quorum` | `evaluateRoundQuorum` | `admin` / `session` | `200` | `internal/api/collab_release.go:210` |
+| `POST` | `/api/v1/releases` | `createReleaseLedger` | `admin` / `session` | `201` | `internal/api/collab_release.go:271` |
+| `POST` | `/api/v1/releases/{release_id}/receipts` | `addReleaseAssetReceipt` | `admin` / `session` | `201` | `internal/api/collab_release.go:298` |
+| `PATCH` | `/api/v1/releases/{release_id}/receipts` | `mutateReleaseAssetReceipt` | `admin` / `session` | — | `internal/api/collab_release.go:325` |
+| `POST` | `/api/v1/releases/{release_id}/publish` | `publishRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:339` |
+| `POST` | `/api/v1/releases/{release_id}/rechecks` | `recordReleaseRecheck` | `admin` / `session` | `201` | `internal/api/collab_release.go:363` |
+| `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:397` |
 | `POST` | `/api/v1/sandbox/exec` | `execSandboxed` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:104` |
 | `GET` | `/api/v1/egress/suggest` | `suggestEgressDomains` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:175` |
 | `POST` | `/api/v1/scm/validate` | `validateSCMAction` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:183` |
@@ -887,7 +887,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Create a bounded multi-AI collaboration chain
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreateChain` (`internal/api/collab_release.go:30`)
+- **Go Handler**: `handleCreateChain` (`internal/api/collab_release.go:32`)
 - **HTTP Status Codes**: `201` (Chain created), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `chain_id`
 
@@ -904,7 +904,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Advance collaboration hop enforcing hop ceiling and chain budget checkpoint
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleAdvanceChainHop` (`internal/api/collab_release.go:77`)
+- **Go Handler**: `handleAdvanceChainHop` (`internal/api/collab_release.go:79`)
 - **Path Parameters**: `chain_id`
 - **HTTP Status Codes**: `200` (Chain advanced), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `chain_id`, `stage`, `hop_count`, `max_collab_hops`
@@ -919,7 +919,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Create an immutable Cross-Family Blind Review round
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreateCollabRound` (`internal/api/collab_release.go:125`)
+- **Go Handler**: `handleCreateCollabRound` (`internal/api/collab_release.go:131`)
 - **HTTP Status Codes**: `201` (Review round created), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `chain_id`, `round_no`
 
@@ -937,7 +937,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Attempt mutation on an immutable collab_round (blocked by SQLite trigger)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleMutateCollabRound` (`internal/api/collab_release.go:155`)
+- **Go Handler**: `handleMutateCollabRound` (`internal/api/collab_release.go:161`)
 - **Path Parameters**: `chain_id`, `round_no`
 - **HTTP Status Codes**: `200`, `401`, `403`, `409` (Immutable round mutation rejected)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `updated`
@@ -946,7 +946,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Record a blind review verdict from an independent model family
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleSubmitVerdict` (`internal/api/collab_release.go:170`)
+- **Go Handler**: `handleSubmitVerdict` (`internal/api/collab_release.go:176`)
 - **HTTP Status Codes**: `201` (Verdict recorded), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `verdict_id`
 
@@ -966,7 +966,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Evaluate Cross-Family Blind Review quorum soundness
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleEvaluateQuorum` (`internal/api/collab_release.go:204`)
+- **Go Handler**: `handleEvaluateQuorum` (`internal/api/collab_release.go:210`)
 - **Path Parameters**: `chain_id`, `round_no`
 - **HTTP Status Codes**: `200` (Quorum result), `401`, `403`, `404`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `chain_id`, `round_no`, `quorum_met`, `distinct_families_count`
@@ -976,7 +976,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Create a release ledger row requiring tag == merge commit and approved scm_release
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreateRelease` (`internal/api/collab_release.go:265`)
+- **Go Handler**: `handleCreateRelease` (`internal/api/collab_release.go:271`)
 - **HTTP Status Codes**: `201` (Release ledger created), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`
 
@@ -992,7 +992,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Record a Tier-1 binary asset receipt (<= 30 MiB)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleAddReleaseReceipt` (`internal/api/collab_release.go:292`)
+- **Go Handler**: `handleAddReleaseReceipt` (`internal/api/collab_release.go:298`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `201` (Receipt recorded), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `target_platform`
@@ -1008,7 +1008,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Attempt post-publish receipt mutation (blocked by immutability trigger)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleMutateReleaseReceipt` (`internal/api/collab_release.go:319`)
+- **Go Handler**: `handleMutateReleaseReceipt` (`internal/api/collab_release.go:325`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200`, `401`, `403`, `409` (Published receipt mutation rejected)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `updated`
@@ -1017,7 +1017,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Transition release to published once all 5 Tier-1 targets are smoke_verified
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handlePublishRelease` (`internal/api/collab_release.go:333`)
+- **Go Handler**: `handlePublishRelease` (`internal/api/collab_release.go:339`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200` (Release published), `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`
@@ -1026,7 +1026,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Record post-release asset recheck (mismatch automatically yanks release)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleRecordReleaseRecheck` (`internal/api/collab_release.go:350`)
+- **Go Handler**: `handleRecordReleaseRecheck` (`internal/api/collab_release.go:363`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `201` (Recheck recorded), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`, `post_release_smoke_status`
@@ -1042,7 +1042,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Get release stage and post-release smoke status
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetRelease` (`internal/api/collab_release.go:384`)
+- **Go Handler**: `handleGetRelease` (`internal/api/collab_release.go:397`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200` (Release status), `401`, `403`, `404`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`, `post_release_smoke_status`
@@ -1395,3 +1395,12 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 86 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves` | Multi-table monus conservation over collab_chains and usage_ledger preserves committed balance and budget cap (#145) |
 | 87 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger` | Multi-table joint consistency forbids refunding any usage_ledger row linked to a confirmed or reconcile_required external_effect (#145) |
 | 88 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.reconcile_chain_balance_safe` | Machine-extracted go2lean CanAutoReconcileChainBalance never overwrites unbacked balances or manual adjustments (#143) |
+| 89 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only` | Lean SSOTIr release_ledgers.release_stage FSM makes yanked absorbing and allows published -> yanked only (#147) |
+| 90 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.merge_queue_terminals_absorbing` | Lean SSOTIr merge_queue.status FSM makes merged and aborted strictly absorbing (#147) |
+| 91 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.collab_chain_terminals_absorbing` | Lean SSOTIr collab_chains.stage FSM makes completed and aborted strictly absorbing (#147) |
+| 92 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_release_terminal_yanked` | Machine-extracted go2lean IsTerminalReleaseStage identifies yanked as absorbing (#147) |
+| 93 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_release_stage_monotonic` | Machine-extracted go2lean CanTransitionReleaseStage enforces monotonic release pipeline & yanked absorption (#147) |
+| 94 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_terminal` | Machine-extracted go2lean IsTerminalMergeQueueStatus identifies merged/aborted as absorbing (#147) |
+| 95 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_transitions` | Machine-extracted go2lean CanTransitionMergeQueueStatus blocks transitions out of merged/aborted (#147) |
+| 96 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_terminal` | Machine-extracted go2lean IsTerminalCollabChainStage identifies completed/aborted as absorbing (#147) |
+| 97 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_transitions` | Machine-extracted go2lean CanTransitionCollabChainStage blocks transitions out of completed/aborted (#147) |

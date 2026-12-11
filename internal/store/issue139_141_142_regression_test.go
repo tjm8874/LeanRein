@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 // TestIssue139_FinalizePeerDispatchReleasesChainReservation verifies #139:
@@ -236,16 +238,17 @@ func TestIssue142_FaithfulnessLinterAndReceiptTriggerSync(t *testing.T) {
 	if err := json.Unmarshal(receiptBytes, &receipt); err != nil {
 		t.Fatalf("unmarshal verification_receipt.json: %v", err)
 	}
-	found55 := false
+	wantEntry := fmt.Sprintf("52 tables / %d triggers", policy.CanonicalTriggers)
+	foundCanonical := false
 	for _, c := range receipt.TCBComponents {
 		if strings.Contains(c, "53 triggers") {
 			t.Fatalf("#142 ci/verification_receipt.json still contains stale 53 triggers: %s", c)
 		}
-		if strings.Contains(c, "52 tables / 55 triggers") {
-			found55 = true
+		if strings.Contains(c, wantEntry) {
+			foundCanonical = true
 		}
 	}
-	if !found55 {
-		t.Fatalf("#142 ci/verification_receipt.json missing dynamic `52 tables / 55 triggers` entry: %v", receipt.TCBComponents)
+	if !foundCanonical {
+		t.Fatalf("#142 ci/verification_receipt.json missing dynamic `%s` entry: %v", wantEntry, receipt.TCBComponents)
 	}
 }

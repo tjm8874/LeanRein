@@ -148,3 +148,178 @@ func CanTransitionUsageState(from, to string) bool {
 func CanRefundLedgerForEffect(effectStatus string) bool {
 	return effectStatus != "confirmed" && effectStatus != "reconcile_required"
 }
+
+// IsTerminalReleaseStage reports whether a release_ledgers.release_stage is absorbing (#147).
+//
+//lean:ensures result == (stage == "yanked")
+func IsTerminalReleaseStage(stage string) bool {
+	return stage == "yanked"
+}
+
+// CanTransitionReleaseStage enforces the Lean SSOTIr release_ledgers.release_stage FSM (#147).
+//
+//lean:ensures from == "yanked" ==> !result
+//lean:ensures (from == "published" && to != "yanked") ==> !result
+func CanTransitionReleaseStage(from, to string) bool {
+	if from == "merged" {
+		if to == "tagged" {
+			return true
+		}
+		if to == "assets_uploading" {
+			return true
+		}
+		if to == "smoke_verifying" {
+			return true
+		}
+		if to == "published" {
+			return true
+		}
+		if to == "yanked" {
+			return true
+		}
+		return false
+	}
+	if from == "tagged" {
+		if to == "assets_uploading" {
+			return true
+		}
+		if to == "smoke_verifying" {
+			return true
+		}
+		if to == "published" {
+			return true
+		}
+		if to == "yanked" {
+			return true
+		}
+		return false
+	}
+	if from == "assets_uploading" {
+		if to == "smoke_verifying" {
+			return true
+		}
+		if to == "published" {
+			return true
+		}
+		if to == "yanked" {
+			return true
+		}
+		return false
+	}
+	if from == "smoke_verifying" {
+		if to == "published" {
+			return true
+		}
+		if to == "yanked" {
+			return true
+		}
+		return false
+	}
+	if from == "published" {
+		if to == "yanked" {
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// IsTerminalMergeQueueStatus reports whether a merge_queue.status is absorbing (#147).
+//
+//lean:ensures result == (status == "merged" || status == "aborted")
+func IsTerminalMergeQueueStatus(status string) bool {
+	return status == "merged" || status == "aborted"
+}
+
+// CanTransitionMergeQueueStatus enforces the Lean SSOTIr merge_queue.status FSM (#147).
+//
+//lean:ensures (from == "merged" || from == "aborted") ==> !result
+func CanTransitionMergeQueueStatus(from, to string) bool {
+	if from == "queued" {
+		if to == "verifying" {
+			return true
+		}
+		if to == "merged" {
+			return true
+		}
+		if to == "aborted" {
+			return true
+		}
+		return false
+	}
+	if from == "verifying" {
+		if to == "merged" {
+			return true
+		}
+		if to == "aborted" {
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// IsTerminalCollabChainStage reports whether a collab_chains.stage is absorbing (#147).
+//
+//lean:ensures result == (stage == "completed" || stage == "aborted")
+func IsTerminalCollabChainStage(stage string) bool {
+	return stage == "completed" || stage == "aborted"
+}
+
+// CanTransitionCollabChainStage enforces the Lean SSOTIr collab_chains.stage FSM (#147).
+//
+//lean:ensures (from == "completed" || from == "aborted") ==> !result
+func CanTransitionCollabChainStage(from, to string) bool {
+	if from == "scouting" {
+		if to == "drafting" {
+			return true
+		}
+		if to == "parallel_review" {
+			return true
+		}
+		if to == "synthesizing" {
+			return true
+		}
+		if to == "gate_verifying" {
+			return true
+		}
+		if to == "waiting_human_checkpoint" {
+			return true
+		}
+		if to == "completed" {
+			return true
+		}
+		if to == "aborted" {
+			return true
+		}
+		return false
+	}
+	if from == "drafting" || from == "parallel_review" || from == "synthesizing" || from == "gate_verifying" || from == "waiting_human_checkpoint" {
+		if to == "scouting" {
+			return true
+		}
+		if to == "drafting" {
+			return true
+		}
+		if to == "parallel_review" {
+			return true
+		}
+		if to == "synthesizing" {
+			return true
+		}
+		if to == "gate_verifying" {
+			return true
+		}
+		if to == "waiting_human_checkpoint" {
+			return true
+		}
+		if to == "completed" {
+			return true
+		}
+		if to == "aborted" {
+			return true
+		}
+		return false
+	}
+	return false
+}

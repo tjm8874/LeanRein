@@ -453,24 +453,16 @@ func EnqueueMerge(ctx context.Context, st *store.Store, projectID, targetRef, pr
 	}
 	var pos int
 	err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx,
-			"SELECT COALESCE(MAX(position), 0) + 1 FROM merge_queue WHERE project_id = ? AND target_ref = ?",
-			projectID, targetRef,
-		).Scan(&pos); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(position), 0) + 1 FROM merge_queue WHERE project_id = ? AND target_ref = ?", projectID, targetRef).Scan(&pos); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx,
-			`INSERT INTO merge_queue(project_id, target_ref, position, pr_ref, head_sha, status, enqueued_at)
-			 VALUES (?, ?, ?, ?, ?, 'queued', ?)`,
-			projectID, targetRef, pos, prRef, headSHA, time.Now().Unix(),
-		)
+		_, err := tx.ExecContext(ctx, `INSERT INTO merge_queue(project_id, target_ref, position, pr_ref, head_sha, status, enqueued_at) VALUES (?, ?, ?, ?, ?, 'queued', ?)`, projectID, targetRef, pos, prRef, headSHA, time.Now().Unix())
 		return err
 	})
 	return pos, err
 }
 
-// CompleteMerge transitions a queued PR to `merged` ONLY when `(pr_ref, target_ref, head_sha)`
-// matches both the queued row and an approved `scm_merge` approval (`canonical_args_hash = target_ref@head_sha`) (#10).
+// CompleteMerge transitions a queued PR to `merged` via Lean-generated merge_queue FSM guard (#10, #147).
 func CompleteMerge(ctx context.Context, st *store.Store, projectID, prRef, targetRef, headSHA string) error {
 	if targetRef == "" {
 		targetRef = "main"
@@ -480,13 +472,14 @@ func CompleteMerge(ctx context.Context, st *store.Store, projectID, prRef, targe
 		return errors.New("pr_ref and head_sha are required to complete merge")
 	}
 	return st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx,
-			`UPDATE merge_queue
-			    SET status = 'merged'
-			  WHERE project_id = ? AND pr_ref = ? AND target_ref = ? AND head_sha = ?
-			    AND status IN ('queued','verifying')`,
-			projectID, prRef, targetRef, headSHA,
-		)
+		var curStatus string
+		if err := tx.QueryRowContext(ctx, `SELECT status FROM merge_queue WHERE project_id = ? AND pr_ref = ? AND target_ref = ? AND head_sha = ? ORDER BY position DESC LIMIT 1`, projectID, prRef, targetRef, headSHA).Scan(&curStatus); err != nil {
+			return fmt.Errorf("live merge_queue entry for (%s, target=%s, head=%s) not found: %w", prRef, targetRef, headSHA, err)
+		}
+		if policy.IsTerminalMergeQueueStatus(curStatus) || !policy.CanTransitionMergeQueueStatus(curStatus, "merged") {
+			return fmt.Errorf("merge_queue.status illegal FSM transition %s -> merged", curStatus)
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE merge_queue SET status = 'merged' WHERE project_id = ? AND pr_ref = ? AND target_ref = ? AND head_sha = ? AND status = ?`, projectID, prRef, targetRef, headSHA, curStatus)
 		if err != nil {
 			return err
 		}

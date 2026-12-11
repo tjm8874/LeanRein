@@ -243,6 +243,148 @@ abbrev CanRefundLedgerForEffect.spec : Prop :=
   ∀ (effectStatus : GoString),
     ⦃ True ⦄ CanRefundLedgerForEffect effectStatus ⦃ fun result => ((effectStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (effectStatus = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) → (¬ (result = true)) ⦄
 
+/-- `func IsTerminalReleaseStage(stage string) bool` (machines_gen.go:155) -/
+def IsTerminalReleaseStage (stage : GoString) : GoM Bool := do
+  return decide (stage = (GoString.ofList [121, 97, 110, 107, 101, 100]))
+
+/-- The contract of `IsTerminalReleaseStage`. -/
+abbrev IsTerminalReleaseStage.spec : Prop :=
+  ∀ (stage : GoString),
+    ⦃ True ⦄ IsTerminalReleaseStage stage ⦃ fun result => (result = true) ↔ (stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ⦄
+
+/-- `func CanTransitionReleaseStage(from string, to string) bool` (machines_gen.go:163) -/
+def CanTransitionReleaseStage («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [109, 101, 114, 103, 101, 100]) then
+    if to = (GoString.ofList [116, 97, 103, 103, 101, 100]) then
+      return true
+    if to = (GoString.ofList [97, 115, 115, 101, 116, 115, 95, 117, 112, 108, 111, 97, 100, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [115, 109, 111, 107, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]) then
+      return true
+    if to = (GoString.ofList [121, 97, 110, 107, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [116, 97, 103, 103, 101, 100]) then
+    if to = (GoString.ofList [97, 115, 115, 101, 116, 115, 95, 117, 112, 108, 111, 97, 100, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [115, 109, 111, 107, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]) then
+      return true
+    if to = (GoString.ofList [121, 97, 110, 107, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [97, 115, 115, 101, 116, 115, 95, 117, 112, 108, 111, 97, 100, 105, 110, 103]) then
+    if to = (GoString.ofList [115, 109, 111, 107, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]) then
+      return true
+    if to = (GoString.ofList [121, 97, 110, 107, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [115, 109, 111, 107, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+    if to = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]) then
+      return true
+    if to = (GoString.ofList [121, 97, 110, 107, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]) then
+    if to = (GoString.ofList [121, 97, 110, 107, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionReleaseStage`. -/
+abbrev CanTransitionReleaseStage.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionReleaseStage «from» to ⦃ fun result => ((«from» = (GoString.ofList [121, 97, 110, 107, 101, 100])) → (¬ (result = true))) ∧ (((«from» = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∧ (to ≠ (GoString.ofList [121, 97, 110, 107, 101, 100]))) → (¬ (result = true))) ⦄
+
+/-- `func IsTerminalMergeQueueStatus(status string) bool` (machines_gen.go:230) -/
+def IsTerminalMergeQueueStatus (status : GoString) : GoM Bool := do
+  return decide ((status = (GoString.ofList [109, 101, 114, 103, 101, 100])) ∨ (status = (GoString.ofList [97, 98, 111, 114, 116, 101, 100])))
+
+/-- The contract of `IsTerminalMergeQueueStatus`. -/
+abbrev IsTerminalMergeQueueStatus.spec : Prop :=
+  ∀ (status : GoString),
+    ⦃ True ⦄ IsTerminalMergeQueueStatus status ⦃ fun result => (result = true) ↔ ((status = (GoString.ofList [109, 101, 114, 103, 101, 100])) ∨ (status = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) ⦄
+
+/-- `func CanTransitionMergeQueueStatus(from string, to string) bool` (machines_gen.go:237) -/
+def CanTransitionMergeQueueStatus («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [113, 117, 101, 117, 101, 100]) then
+    if to = (GoString.ofList [118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [109, 101, 114, 103, 101, 100]) then
+      return true
+    if to = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]) then
+      return true
+    return false
+  if «from» = (GoString.ofList [118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+    if to = (GoString.ofList [109, 101, 114, 103, 101, 100]) then
+      return true
+    if to = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionMergeQueueStatus`. -/
+abbrev CanTransitionMergeQueueStatus.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionMergeQueueStatus «from» to ⦃ fun result => ((«from» = (GoString.ofList [109, 101, 114, 103, 101, 100])) ∨ («from» = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) → (¬ (result = true)) ⦄
+
+/-- `func IsTerminalCollabChainStage(stage string) bool` (machines_gen.go:265) -/
+def IsTerminalCollabChainStage (stage : GoString) : GoM Bool := do
+  return decide ((stage = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (stage = (GoString.ofList [97, 98, 111, 114, 116, 101, 100])))
+
+/-- The contract of `IsTerminalCollabChainStage`. -/
+abbrev IsTerminalCollabChainStage.spec : Prop :=
+  ∀ (stage : GoString),
+    ⦃ True ⦄ IsTerminalCollabChainStage stage ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (stage = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) ⦄
+
+/-- `func CanTransitionCollabChainStage(from string, to string) bool` (machines_gen.go:272) -/
+def CanTransitionCollabChainStage («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103]) then
+    if to = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]) then
+      return true
+    if to = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116]) then
+      return true
+    if to = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]) then
+      return true
+    if to = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]) then
+      return true
+    return false
+  if ((((«from» = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103])) ∨ («from» = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]))) ∨ («from» = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]))) ∨ («from» = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]))) ∨ («from» = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116])) then
+    if to = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]) then
+      return true
+    if to = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]) then
+      return true
+    if to = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116]) then
+      return true
+    if to = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]) then
+      return true
+    if to = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionCollabChainStage`. -/
+abbrev CanTransitionCollabChainStage.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionCollabChainStage «from» to ⦃ fun result => ((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) → (¬ (result = true)) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

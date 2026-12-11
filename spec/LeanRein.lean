@@ -293,6 +293,33 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.reconcile_chain_balance_safe"
       summary := "Machine-extracted go2lean CanAutoReconcileChainBalance never overwrites unbacked balances or manual adjustments (#143)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only"
+      summary := "Lean SSOTIr release_ledgers.release_stage FSM makes yanked absorbing and allows published -> yanked only (#147)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.merge_queue_terminals_absorbing"
+      summary := "Lean SSOTIr merge_queue.status FSM makes merged and aborted strictly absorbing (#147)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.collab_chain_terminals_absorbing"
+      summary := "Lean SSOTIr collab_chains.stage FSM makes completed and aborted strictly absorbing (#147)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_release_terminal_yanked"
+      summary := "Machine-extracted go2lean IsTerminalReleaseStage identifies yanked as absorbing (#147)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_release_stage_monotonic"
+      summary := "Machine-extracted go2lean CanTransitionReleaseStage enforces monotonic release pipeline & yanked absorption (#147)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_merge_queue_terminal"
+      summary := "Machine-extracted go2lean IsTerminalMergeQueueStatus identifies merged/aborted as absorbing (#147)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_merge_queue_transitions"
+      summary := "Machine-extracted go2lean CanTransitionMergeQueueStatus blocks transitions out of merged/aborted (#147)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_collab_chain_terminal"
+      summary := "Machine-extracted go2lean IsTerminalCollabChainStage identifies completed/aborted as absorbing (#147)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_collab_chain_transitions"
+      summary := "Machine-extracted go2lean CanTransitionCollabChainStage blocks transitions out of completed/aborted (#147)" }
   ]
 
 end LeanRein

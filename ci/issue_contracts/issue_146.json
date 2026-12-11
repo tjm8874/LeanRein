@@ -1,0 +1,17 @@
+{
+  "issue": 146,
+  "base_commit": "38af6ed",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue146_147_test.go",
+  "repro_test": "TestIssue146_FaithfulnessArithmeticEqAndMetaM",
+  "required_production_callsites": [
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "def run_spec_premise_mutation"
+    },
+    {
+      "file": "scripts/check_all_gates.sh",
+      "pattern": "--env-check --spec-mutation"
+    }
+  ]
+}

@@ -152,4 +152,46 @@ theorem CanAutoReconcileChainBalance.correct : CanAutoReconcileChainBalance.spec
   go_verify [CanAutoReconcileChainBalance]
 go_spec CanAutoReconcileChainBalance.correct
 
+theorem IsTerminalReleaseStage.correct : IsTerminalReleaseStage.spec := by
+  intro stage
+  go_verify [IsTerminalReleaseStage]
+go_spec IsTerminalReleaseStage.correct
+
+theorem CanTransitionReleaseStage.correct : CanTransitionReleaseStage.spec := by
+  intro «from» to
+  vcgen [CanTransitionReleaseStage]
+  all_goals try go_auto
+  all_goals (simp_all [GoString.ofList, GoString.mk.injEq]; try decide)
+go_spec CanTransitionReleaseStage.correct
+
+theorem IsTerminalMergeQueueStatus.correct : IsTerminalMergeQueueStatus.spec := by
+  intro status
+  go_verify [IsTerminalMergeQueueStatus]
+go_spec IsTerminalMergeQueueStatus.correct
+
+theorem CanTransitionMergeQueueStatus.correct : CanTransitionMergeQueueStatus.spec := by
+  intro «from» to
+  vcgen [CanTransitionMergeQueueStatus]
+  all_goals try go_auto
+  all_goals (
+    try (rcases ‹_ ∨ _› with h | h)
+    all_goals (simp_all [GoString.ofList, GoString.mk.injEq]; try decide)
+  )
+go_spec CanTransitionMergeQueueStatus.correct
+
+theorem IsTerminalCollabChainStage.correct : IsTerminalCollabChainStage.spec := by
+  intro stage
+  go_verify [IsTerminalCollabChainStage]
+go_spec IsTerminalCollabChainStage.correct
+
+theorem CanTransitionCollabChainStage.correct : CanTransitionCollabChainStage.spec := by
+  intro «from» to
+  vcgen [CanTransitionCollabChainStage]
+  all_goals try go_auto
+  all_goals (
+    try (rcases ‹_ ∨ _› with h | h <;> try (rcases h with h | h) <;> try (rcases h with h | h) <;> try (rcases h with h | h))
+    all_goals (simp_all [GoString.ofList, GoString.mk.injEq]; try decide)
+  )
+go_spec CanTransitionCollabChainStage.correct
+
 end LeanRein.Policy

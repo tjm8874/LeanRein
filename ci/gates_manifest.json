@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.13.0",
+  "schema_version": "1.14.0",
   "product": "LeanRein",
   "target_phase": "v1_ssot_hardened",
   "gates": {
@@ -51,7 +51,7 @@
       "schema_file": "db/schema.sql",
       "expected_regular_tables": 52,
       "expected_sqlite_master_tables": 62,
-      "expected_triggers": 55,
+      "expected_triggers": 58,
       "command": "python3 tests/sqlite_adversarial_test.py"
     },
     "gate4_statistical_abba": {

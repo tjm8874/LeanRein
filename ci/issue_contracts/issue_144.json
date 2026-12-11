@@ -7,7 +7,7 @@
   "required_production_callsites": [
     {
       "file": "ci/check_lean_spec_faithfulness.py",
-      "pattern": "_NON_CONJUNCTIVE_RE"
+      "pattern": "(?:NON_CONJ_CONNECTIVE_RE|_NON_CONJUNCTIVE_RE)"
     },
     {
       "file": "ci/check_lean_spec_faithfulness.py",

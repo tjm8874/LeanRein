@@ -1,9 +1,9 @@
 {
-  "schema_version": "1.13.0",
+  "schema_version": "1.14.0",
   "canonical_counts": {
     "regular_tables": 52,
     "total_tables": 62,
-    "triggers": 55
+    "triggers": 58
   },
   "external_approval_target_kinds": ["channel_reply", "channel_forward", "voice_send", "scm_issue", "scm_push", "scm_pr", "peer_dispatch", "connector_write", "webhook_send"],
   "critical_tables": [
@@ -92,6 +92,9 @@
     {"trigger": "approvals_status_fsm_guard", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "pending", "RAISE(ABORT"]},
     {"trigger": "external_effects_status_fsm_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},
     {"trigger": "usage_ledger_state_fsm_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"]},
-    {"trigger": "usage_ledger_joint_invariant_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["NEW.settled_micro_usd > NEW.reserved_micro_usd", "external_effects", "RAISE(ABORT"]}
+    {"trigger": "usage_ledger_joint_invariant_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["NEW.settled_micro_usd > NEW.reserved_micro_usd", "external_effects", "RAISE(ABORT"]},
+    {"trigger": "release_ledgers_stage_fsm_guard", "table": "release_ledgers", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.release_stage != NEW.release_stage", "published", "yanked", "RAISE(ABORT"]},
+    {"trigger": "merge_queue_status_fsm_guard", "table": "merge_queue", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "queued", "merged", "RAISE(ABORT"]},
+    {"trigger": "collab_chains_stage_fsm_guard", "table": "collab_chains", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.stage != NEW.stage", "scouting", "completed", "RAISE(ABORT"]}
   ]
 }

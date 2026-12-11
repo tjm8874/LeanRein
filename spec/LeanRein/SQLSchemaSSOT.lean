@@ -138,6 +138,18 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "usage_ledger"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["NEW.settled_micro_usd > NEW.reserved_micro_usd", "external_effects", "RAISE(ABORT"] }
+  , { triggerName := "release_ledgers_stage_fsm_guard"
+      tableName := "release_ledgers"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.release_stage != NEW.release_stage", "published", "yanked", "RAISE(ABORT"] }
+  , { triggerName := "merge_queue_status_fsm_guard"
+      tableName := "merge_queue"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.status != NEW.status", "queued", "merged", "RAISE(ABORT"] }
+  , { triggerName := "collab_chains_stage_fsm_guard"
+      tableName := "collab_chains"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.stage != NEW.stage", "scouting", "completed", "RAISE(ABORT"] }
   ]
 
 /-! ## Formal SQL Schema SSOT Theorems -/
@@ -154,7 +166,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 11 ∧
+    criticalTriggerContracts.length = 14 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

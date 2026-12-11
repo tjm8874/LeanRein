@@ -186,4 +186,22 @@ theorem peer_joint_refund_guard_sound : LeanRein.Policy.CanRefundLedgerForEffect
 theorem reconcile_chain_balance_safe : LeanRein.Policy.CanAutoReconcileChainBalance.spec :=
   LeanRein.Policy.CanAutoReconcileChainBalance.correct
 
+theorem fsm_release_terminal_yanked : LeanRein.Policy.IsTerminalReleaseStage.spec :=
+  LeanRein.Policy.IsTerminalReleaseStage.correct
+
+theorem fsm_release_stage_monotonic : LeanRein.Policy.CanTransitionReleaseStage.spec :=
+  LeanRein.Policy.CanTransitionReleaseStage.correct
+
+theorem fsm_merge_queue_terminal : LeanRein.Policy.IsTerminalMergeQueueStatus.spec :=
+  LeanRein.Policy.IsTerminalMergeQueueStatus.correct
+
+theorem fsm_merge_queue_transitions : LeanRein.Policy.CanTransitionMergeQueueStatus.spec :=
+  LeanRein.Policy.CanTransitionMergeQueueStatus.correct
+
+theorem fsm_collab_chain_terminal : LeanRein.Policy.IsTerminalCollabChainStage.spec :=
+  LeanRein.Policy.IsTerminalCollabChainStage.correct
+
+theorem fsm_collab_chain_transitions : LeanRein.Policy.CanTransitionCollabChainStage.spec :=
+  LeanRein.Policy.CanTransitionCollabChainStage.correct
+
 end LeanRein.Bridge

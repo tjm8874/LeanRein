@@ -1592,6 +1592,154 @@ BEGIN
   SELECT RAISE(ABORT, 'usage_ledger.state illegal FSM transition');
 END;
 
+CREATE TRIGGER release_ledgers_stage_fsm_guard
+BEFORE UPDATE OF release_stage ON release_ledgers
+WHEN OLD.release_stage != NEW.release_stage
+  AND NOT (
+      (OLD.release_stage = 'merged' AND NEW.release_stage = 'tagged')
+    OR
+      (OLD.release_stage = 'merged' AND NEW.release_stage = 'assets_uploading')
+    OR
+      (OLD.release_stage = 'merged' AND NEW.release_stage = 'smoke_verifying')
+    OR
+      (OLD.release_stage = 'merged' AND NEW.release_stage = 'published')
+    OR
+      (OLD.release_stage = 'merged' AND NEW.release_stage = 'yanked')
+    OR
+      (OLD.release_stage = 'tagged' AND NEW.release_stage = 'assets_uploading')
+    OR
+      (OLD.release_stage = 'tagged' AND NEW.release_stage = 'smoke_verifying')
+    OR
+      (OLD.release_stage = 'tagged' AND NEW.release_stage = 'published')
+    OR
+      (OLD.release_stage = 'tagged' AND NEW.release_stage = 'yanked')
+    OR
+      (OLD.release_stage = 'assets_uploading' AND NEW.release_stage = 'smoke_verifying')
+    OR
+      (OLD.release_stage = 'assets_uploading' AND NEW.release_stage = 'published')
+    OR
+      (OLD.release_stage = 'assets_uploading' AND NEW.release_stage = 'yanked')
+    OR
+      (OLD.release_stage = 'smoke_verifying' AND NEW.release_stage = 'published')
+    OR
+      (OLD.release_stage = 'smoke_verifying' AND NEW.release_stage = 'yanked')
+    OR
+      (OLD.release_stage = 'published' AND NEW.release_stage = 'yanked')
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'release_ledgers.release_stage illegal FSM transition');
+END;
+
+CREATE TRIGGER merge_queue_status_fsm_guard
+BEFORE UPDATE OF status ON merge_queue
+WHEN OLD.status != NEW.status
+  AND NOT (
+      (OLD.status = 'queued' AND NEW.status = 'verifying')
+    OR
+      (OLD.status = 'queued' AND NEW.status = 'merged')
+    OR
+      (OLD.status = 'queued' AND NEW.status = 'aborted')
+    OR
+      (OLD.status = 'verifying' AND NEW.status = 'merged')
+    OR
+      (OLD.status = 'verifying' AND NEW.status = 'aborted')
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'merge_queue.status illegal FSM transition');
+END;
+
+CREATE TRIGGER collab_chains_stage_fsm_guard
+BEFORE UPDATE OF stage ON collab_chains
+WHEN OLD.stage != NEW.stage
+  AND NOT (
+      (OLD.stage = 'scouting' AND NEW.stage = 'drafting')
+    OR
+      (OLD.stage = 'scouting' AND NEW.stage = 'parallel_review')
+    OR
+      (OLD.stage = 'scouting' AND NEW.stage = 'synthesizing')
+    OR
+      (OLD.stage = 'scouting' AND NEW.stage = 'gate_verifying')
+    OR
+      (OLD.stage = 'scouting' AND NEW.stage = 'waiting_human_checkpoint')
+    OR
+      (OLD.stage = 'scouting' AND NEW.stage = 'completed')
+    OR
+      (OLD.stage = 'scouting' AND NEW.stage = 'aborted')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'scouting')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'parallel_review')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'synthesizing')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'gate_verifying')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'waiting_human_checkpoint')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'completed')
+    OR
+      (OLD.stage = 'drafting' AND NEW.stage = 'aborted')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'scouting')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'drafting')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'synthesizing')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'gate_verifying')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'waiting_human_checkpoint')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'completed')
+    OR
+      (OLD.stage = 'parallel_review' AND NEW.stage = 'aborted')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'scouting')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'drafting')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'parallel_review')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'gate_verifying')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'waiting_human_checkpoint')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'completed')
+    OR
+      (OLD.stage = 'synthesizing' AND NEW.stage = 'aborted')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'scouting')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'drafting')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'parallel_review')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'synthesizing')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'waiting_human_checkpoint')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'completed')
+    OR
+      (OLD.stage = 'gate_verifying' AND NEW.stage = 'aborted')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'scouting')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'drafting')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'parallel_review')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'synthesizing')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'gate_verifying')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'completed')
+    OR
+      (OLD.stage = 'waiting_human_checkpoint' AND NEW.stage = 'aborted')
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'collab_chains.stage illegal FSM transition');
+END;
+
 CREATE TRIGGER usage_ledger_joint_invariant_guard
 BEFORE UPDATE ON usage_ledger
 WHEN NEW.settled_micro_usd < 0

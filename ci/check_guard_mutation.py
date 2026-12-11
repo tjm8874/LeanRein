@@ -387,12 +387,15 @@ def check_l4_leanrein_oracle_diff() -> None:
         con.close()
         assert sql_ids == want_ids, f"L4 compact-pending({cnt}) mismatch: sqlite={sql_ids} vs lean={want_ids}"
 
-    # 4. Full FSM transition matrices (runs 8x8, approvals 4x4, external_effects 6x6, usage_ledger 4x4) vs Lean oracle (#116, #118, #134)
+    # 4. Full FSM transition matrices (all 7 Lean SSOTIr state machines) vs Lean oracle (#116, #118, #134, #147)
     fsm_cases = [
         ("runs", ["queued", "running", "waiting_approval", "waiting_human_browser", "reconcile_required", "completed", "cancelled", "failed"]),
         ("approvals", ["pending", "approved", "rejected", "expired"]),
         ("external_effects", ["prepared", "canceled_before_dispatch", "dispatched_unknown", "confirmed", "failed", "reconcile_required"]),
         ("usage_ledger", ["reserved", "settled", "settled_uncancelable_unknown", "refunded"]),
+        ("release_ledgers", ["merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked"]),
+        ("merge_queue", ["queued", "verifying", "merged", "aborted"]),
+        ("collab_chains", ["scouting", "drafting", "parallel_review", "synthesizing", "gate_verifying", "waiting_human_checkpoint", "completed", "aborted"]),
     ]
     fsm_checked = 0
     for machine, states in fsm_cases:
@@ -428,6 +431,51 @@ def check_l4_leanrein_oracle_diff() -> None:
                     )
                     next_settled = 0 if to == "refunded" else 500
                     stmt = ("UPDATE usage_ledger SET state = ?, settled_micro_usd = ? WHERE reservation_id = 'res-fsm'", (to, next_settled))
+                elif machine == "release_ledgers":
+                    con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,0,'active',1,NULL)")
+                    con.execute("INSERT INTO approval_challenges VALUES ('ch-rel','ap-rel','p1','dev_charm','scm_release','tag:v1.0.0','h-rel','s-rel',1,9999999999,NULL)")
+                    con.execute(
+                        "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, approved_via_device_id, challenge_id, assurance_proof_sha256, auth_assurance, decided_by_principal, decided_at) "
+                        "VALUES ('ap-rel', 'p1', NULL, 'r-clean', 'human:owner', 'owner', 'scm_release', 'interactive', 'release', 'write_external', 'tag:v1.0.0', 'h-rel', 'rel', 's-rel', 8000, 9999999998, 9999999999, 'approved', 'dev_charm', 'ch-rel', 'biometric_sig_release_sha256', 'hardware_biometric', 'human:owner', 2)"
+                    )
+                    seed_stage = "smoke_verifying" if fr == "published" else fr
+                    seed_smoke = "yanked" if fr == "yanked" else "pending"
+                    con.execute(
+                        "INSERT INTO release_ledgers(release_id, project_id, semver_tag, issue_ref, task_spec_sha256, gates_manifest_version, gate_receipts_json, pr_verified_commit_sha, merge_commit_sha, tag_target_commit_sha, tree_sha256, factory_tool_versions_json, assets_sha256_json, approval_id, release_stage, post_release_smoke_status, published_at) "
+                        "VALUES ('rel-fsm', 'p1', 'v1.0.0', '#1', 'sp', '1.0', '{\"g0\":\"passed\",\"g1\":\"passed\"}', 'sha1', 'sha1', 'sha1', 't1', '{\"go\":\"1.27\"}', '{}', 'ap-rel', ?, ?, NULL)",
+                        (seed_stage, seed_smoke),
+                    )
+                    for plat in ("darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"):
+                        con.execute(
+                            "INSERT INTO release_asset_receipts VALUES ('rel-fsm', ?, 'sha', 1024, 'smoke_verified', 100)",
+                            (plat,),
+                        )
+                    if fr == "published":
+                        con.execute("UPDATE release_ledgers SET release_stage = 'published', post_release_smoke_status = 'passed', published_at = 100 WHERE release_id = 'rel-fsm'")
+                    if to == "published":
+                        stmt = ("UPDATE release_ledgers SET release_stage = 'published', post_release_smoke_status = 'passed', published_at = 200 WHERE release_id = 'rel-fsm'", ())
+                    else:
+                        stmt = ("UPDATE release_ledgers SET release_stage = ? WHERE release_id = 'rel-fsm'", (to,))
+                elif machine == "merge_queue":
+                    con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,0,'active',1,NULL)")
+                    con.execute("INSERT INTO approval_challenges VALUES ('ch-mq','ap-mq','p1','dev_charm','scm_merge','pr:1','main@sha1','s-mq',1,9999999999,NULL)")
+                    con.execute(
+                        "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, approved_via_device_id, challenge_id, assurance_proof_sha256, auth_assurance, decided_by_principal, decided_at) "
+                        "VALUES ('ap-mq', 'p1', NULL, 'r-clean', 'human:owner', 'owner', 'scm_merge', 'interactive', 'merge', 'write_external', 'pr:1', 'main@sha1', 'merge', 's-mq', 8000, 9999999998, 9999999999, 'approved', 'dev_charm', 'ch-mq', 'biometric_sig_merge_sha256', 'hardware_biometric', 'human:owner', 2)"
+                    )
+                    con.execute(
+                        "INSERT INTO merge_queue(project_id, target_ref, position, pr_ref, head_sha, status, enqueued_at) "
+                        "VALUES ('p1', 'main', 1, 'pr:1', 'sha1', ?, 1)",
+                        (fr,),
+                    )
+                    stmt = ("UPDATE merge_queue SET status = ? WHERE project_id = 'p1' AND target_ref = 'main' AND position = 1", (to,))
+                elif machine == "collab_chains":
+                    con.execute(
+                        "INSERT INTO collab_chains(chain_id, session_id, project_id, stage, lead_editor_principal_id, lead_model_family, max_collab_hops, chain_budget_micro_usd, reserved_micro_usd, spent_micro_usd, created_at, updated_at) "
+                        "VALUES ('ch-fsm', 's1', 'p1', ?, NULL, 'human', 5, 1000, 0, 0, 1, 1)",
+                        (fr,),
+                    )
+                    stmt = ("UPDATE collab_chains SET stage = ? WHERE chain_id = 'ch-fsm'", (to,))
                 else:
                     con.execute(
                         "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "

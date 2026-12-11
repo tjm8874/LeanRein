@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.13.0",
+  "schema_version": "1.14.0",
   "go2lean_version": "v0.5.0",
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "policy_package": "internal/policy",
@@ -41,6 +41,12 @@
     { "go_func": "ShouldEvacuateQuota", "bridge_theorem": "LeanRein.Bridge.budget_quota_evacuate_cliff", "obligation": "LeanRein.Policy.ShouldEvacuateQuota.spec" },
     { "go_func": "CanTransitionUsageState", "bridge_theorem": "LeanRein.Bridge.fsm_usage_ledger_reserved_only", "obligation": "LeanRein.Policy.CanTransitionUsageState.spec" },
     { "go_func": "CanRefundLedgerForEffect", "bridge_theorem": "LeanRein.Bridge.peer_joint_refund_guard_sound", "obligation": "LeanRein.Policy.CanRefundLedgerForEffect.spec" },
-    { "go_func": "CanAutoReconcileChainBalance", "bridge_theorem": "LeanRein.Bridge.reconcile_chain_balance_safe", "obligation": "LeanRein.Policy.CanAutoReconcileChainBalance.spec" }
+    { "go_func": "CanAutoReconcileChainBalance", "bridge_theorem": "LeanRein.Bridge.reconcile_chain_balance_safe", "obligation": "LeanRein.Policy.CanAutoReconcileChainBalance.spec" },
+    { "go_func": "IsTerminalReleaseStage", "bridge_theorem": "LeanRein.Bridge.fsm_release_terminal_yanked", "obligation": "LeanRein.Policy.IsTerminalReleaseStage.spec" },
+    { "go_func": "CanTransitionReleaseStage", "bridge_theorem": "LeanRein.Bridge.fsm_release_stage_monotonic", "obligation": "LeanRein.Policy.CanTransitionReleaseStage.spec" },
+    { "go_func": "IsTerminalMergeQueueStatus", "bridge_theorem": "LeanRein.Bridge.fsm_merge_queue_terminal", "obligation": "LeanRein.Policy.IsTerminalMergeQueueStatus.spec" },
+    { "go_func": "CanTransitionMergeQueueStatus", "bridge_theorem": "LeanRein.Bridge.fsm_merge_queue_transitions", "obligation": "LeanRein.Policy.CanTransitionMergeQueueStatus.spec" },
+    { "go_func": "IsTerminalCollabChainStage", "bridge_theorem": "LeanRein.Bridge.fsm_collab_chain_terminal", "obligation": "LeanRein.Policy.IsTerminalCollabChainStage.spec" },
+    { "go_func": "CanTransitionCollabChainStage", "bridge_theorem": "LeanRein.Bridge.fsm_collab_chain_transitions", "obligation": "LeanRein.Policy.CanTransitionCollabChainStage.spec" }
   ]
 }

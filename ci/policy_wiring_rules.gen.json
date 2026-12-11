@@ -1,10 +1,10 @@
 {
-  "schema_version": "1.13.0",
+  "schema_version": "1.14.0",
   "generated_by": "lake exe leanrein-gen --emit-policy-wiring",
   "forbidden_cliff_patterns": [
     {"regex": "\\b(?:bps|riskBps|usedBps|minConf)\\s*(?:<=|>=|<|>|==|=)\\s*(?:1500|2500|7500|9500)\\b", "description": "risk/quota cliff bps literal (use policy.* constant)"},
     {"regex": "\\bttlSec\\s*(?:<=|>=|<|>|==|=)\\s*(?:300|900|3600)\\b", "description": "TTL cliff literal (use policy.MaxChallengeTTLSec/DefaultIdleTTLSec/DefaultHardTTLSec)"},
-    {"regex": "\\b(?:reg|trg)\\s*==\\s*(?:48|50|51|52|53|55)\\b", "description": "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"},
+    {"regex": "\\b(?:reg|trg)\\s*==\\s*(?:48|50|51|52|53|55|58)\\b", "description": "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"},
     {"regex": "\\b(?:stallCount|nextStall|StepsWithoutProgress)\\s*(?:<=|>=|<|>|==)\\s*(?:8|9)\\b", "description": "stall cliff literal (use policy.StallWarnSteps/StallHaltSteps)"},
     {"regex": "\\b(?:usedPct|quotaPct)\\s*(?:<=|>=|<|>|==)\\s*95\\b", "description": "quota evacuate cliff literal (use policy.QuotaEvacuatePct)"},
     {"regex": "\\bpendingCount\\s*(?:<=|>=|<|>|==)\\s*20\\b", "description": "compaction pending cliff literal (use policy.MaxCompactionPending)"}
@@ -26,6 +26,9 @@
     {"file": "internal/store/ledger_usage.go", "method": "RecoverStaleRunsAndLeases", "required_call": "policy.CanTransitionUsageState", "reason": "#134 RecoverStaleRunsAndLeases must guard usage_ledger.state via policy.CanTransitionUsageState"},
     {"file": "internal/run/collab.go", "method": "ConsultPeer", "required_call": "*.PrepareReserveAndDispatchPeerAtomic", "reason": "#131 ConsultPeer must use single-Tx atomic prepare+reserve+dispatch"},
     {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.Reserve6Tier", "reason": "#131 ConsultPeer must not split Reserve6Tier into a separate Tx"},
-    {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.MarkEffectDispatched", "reason": "#131 ConsultPeer must not split MarkEffectDispatched into a separate Tx"}
+    {"file": "internal/run/collab.go", "method": "ConsultPeer", "forbidden_call": "*.MarkEffectDispatched", "reason": "#131 ConsultPeer must not split MarkEffectDispatched into a separate Tx"},
+    {"file": "internal/api/collab_release.go", "method": "handlePublishRelease", "required_call": "policy.CanTransitionReleaseStage", "reason": "#147 handlePublishRelease must guard release_ledgers.release_stage via policy.CanTransitionReleaseStage"},
+    {"file": "internal/api/collab_release.go", "method": "handleAdvanceChainHop", "required_call": "policy.CanTransitionCollabChainStage", "reason": "#147 handleAdvanceChainHop must guard collab_chains.stage via policy.CanTransitionCollabChainStage"},
+    {"file": "internal/automation/scm_proxy.go", "method": "CompleteMerge", "required_call": "policy.CanTransitionMergeQueueStatus", "reason": "#147 CompleteMerge must guard merge_queue.status via policy.CanTransitionMergeQueueStatus"}
   ]
 }

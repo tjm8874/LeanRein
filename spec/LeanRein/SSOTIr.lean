@@ -197,8 +197,69 @@ def usageLedgerFSM : StateMachine :=
       ]
   }
 
+/-- `release_ledgers.release_stage` FSM (#147): monotonic forward pipeline; `published` may
+    only transition to `yanked`, and `yanked` is strictly absorbing. -/
+def releaseStagesFSM : StateMachine :=
+  { name := "release_ledgers"
+    tableName := "release_ledgers"
+    columnName := "release_stage"
+    triggerName := "release_ledgers_stage_fsm_guard"
+    goPrefix := "ReleaseStage"
+    states := ["merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked"]
+    terminalStates := ["yanked"]
+    frozenStates := ["yanked"]
+    transitions :=
+      [ ("merged", "tagged"), ("merged", "assets_uploading"), ("merged", "smoke_verifying"), ("merged", "published"), ("merged", "yanked")
+      , ("tagged", "assets_uploading"), ("tagged", "smoke_verifying"), ("tagged", "published"), ("tagged", "yanked")
+      , ("assets_uploading", "smoke_verifying"), ("assets_uploading", "published"), ("assets_uploading", "yanked")
+      , ("smoke_verifying", "published"), ("smoke_verifying", "yanked")
+      , ("published", "yanked")
+      ]
+  }
+
+/-- `merge_queue.status` FSM (#147): `queued`/`verifying` progress to `merged` or `aborted`;
+    terminal states `merged` and `aborted` are strictly absorbing. -/
+def mergeQueueFSM : StateMachine :=
+  { name := "merge_queue"
+    tableName := "merge_queue"
+    columnName := "status"
+    triggerName := "merge_queue_status_fsm_guard"
+    goPrefix := "MergeQueue"
+    states := ["queued", "verifying", "merged", "aborted"]
+    terminalStates := ["merged", "aborted"]
+    frozenStates := ["merged", "aborted"]
+    transitions :=
+      [ ("queued", "verifying"), ("queued", "merged"), ("queued", "aborted")
+      , ("verifying", "merged"), ("verifying", "aborted")
+      ]
+  }
+
+/-- `collab_chains.stage` FSM (#147): active workflow stages may advance or pause at
+    `waiting_human_checkpoint`; terminal stages `completed` and `aborted` are strictly absorbing. -/
+def collabChainsFSM : StateMachine :=
+  { name := "collab_chains"
+    tableName := "collab_chains"
+    columnName := "stage"
+    triggerName := "collab_chains_stage_fsm_guard"
+    goPrefix := "CollabChain"
+    states :=
+      [ "scouting", "drafting", "parallel_review", "synthesizing"
+      , "gate_verifying", "waiting_human_checkpoint", "completed", "aborted"
+      ]
+    terminalStates := ["completed", "aborted"]
+    frozenStates := ["completed", "aborted"]
+    transitions :=
+      [ ("scouting", "drafting"), ("scouting", "parallel_review"), ("scouting", "synthesizing"), ("scouting", "gate_verifying"), ("scouting", "waiting_human_checkpoint"), ("scouting", "completed"), ("scouting", "aborted")
+      , ("drafting", "scouting"), ("drafting", "drafting"), ("drafting", "parallel_review"), ("drafting", "synthesizing"), ("drafting", "gate_verifying"), ("drafting", "waiting_human_checkpoint"), ("drafting", "completed"), ("drafting", "aborted")
+      , ("parallel_review", "scouting"), ("parallel_review", "drafting"), ("parallel_review", "parallel_review"), ("parallel_review", "synthesizing"), ("parallel_review", "gate_verifying"), ("parallel_review", "waiting_human_checkpoint"), ("parallel_review", "completed"), ("parallel_review", "aborted")
+      , ("synthesizing", "scouting"), ("synthesizing", "drafting"), ("synthesizing", "parallel_review"), ("synthesizing", "synthesizing"), ("synthesizing", "gate_verifying"), ("synthesizing", "waiting_human_checkpoint"), ("synthesizing", "completed"), ("synthesizing", "aborted")
+      , ("gate_verifying", "scouting"), ("gate_verifying", "drafting"), ("gate_verifying", "parallel_review"), ("gate_verifying", "synthesizing"), ("gate_verifying", "gate_verifying"), ("gate_verifying", "waiting_human_checkpoint"), ("gate_verifying", "completed"), ("gate_verifying", "aborted")
+      , ("waiting_human_checkpoint", "scouting"), ("waiting_human_checkpoint", "drafting"), ("waiting_human_checkpoint", "parallel_review"), ("waiting_human_checkpoint", "synthesizing"), ("waiting_human_checkpoint", "gate_verifying"), ("waiting_human_checkpoint", "waiting_human_checkpoint"), ("waiting_human_checkpoint", "completed"), ("waiting_human_checkpoint", "aborted")
+      ]
+  }
+
 def allStateMachines : List StateMachine :=
-  [runsFSM, approvalsFSM, externalEffectsFSM, usageLedgerFSM]
+  [runsFSM, approvalsFSM, externalEffectsFSM, usageLedgerFSM, releaseStagesFSM, mergeQueueFSM, collabChainsFSM]
 
 /-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
 
@@ -218,7 +279,7 @@ def allSchemaEnumDomains : List SchemaEnumDomain :=
   , { tableName := "sessions", columnName := "space_kind", allowedValues := ["personal_dm", "shared_channel", "automation_run"] }
   , { tableName := "space_members", columnName := "collab_role", allowedValues := ["lead_editor", "reviewer", "observer"] }
   , { tableName := "space_members", columnName := "editor_mode", allowedValues := ["none", "artifact_only", "workspace_worktree"] }
-  , { tableName := "collab_chains", columnName := "stage", allowedValues := ["scouting", "drafting", "parallel_review", "synthesizing", "gate_verifying", "waiting_human_checkpoint", "completed", "aborted"] }
+  , { tableName := "collab_chains", columnName := "stage", allowedValues := collabChainsFSM.states }
   , { tableName := "runs", columnName := "role", allowedValues := ["main", "subagent"] }
   , { tableName := "runs", columnName := "taint_class", allowedValues := taintClassValues }
   , { tableName := "runs", columnName := "status", allowedValues := runsFSM.states }
@@ -245,7 +306,7 @@ def allSchemaEnumDomains : List SchemaEnumDomain :=
   , { tableName := "plugins", columnName := "status", allowedValues := ["installed", "enabled", "disabled", "incompatible_isolated"] }
   , { tableName := "automations", columnName := "trigger_kind", allowedValues := ["cron", "oneshot", "github_event", "inbound_mcp_schedule"] }
   , { tableName := "merge_policies", columnName := "allowed_actions", allowedValues := ["merge_only", "merge_and_release"] }
-  , { tableName := "merge_queue", columnName := "status", allowedValues := ["queued", "verifying", "merged", "aborted"] }
+  , { tableName := "merge_queue", columnName := "status", allowedValues := mergeQueueFSM.states }
   , { tableName := "paired_devices", columnName := "device_kind", allowedValues := ["biometric_wearable", "smartphone_pwa", "desktop_cli", "web_browser"] }
   , { tableName := "paired_devices", columnName := "status", allowedValues := ["active", "revoked"] }
   , { tableName := "approvals", columnName := "required_role", allowedValues := ["owner", "admin", "member"] }
@@ -254,7 +315,7 @@ def allSchemaEnumDomains : List SchemaEnumDomain :=
   , { tableName := "approvals", columnName := "side_effect_class", allowedValues := ["read", "write_local", "write_external", "destructive"] }
   , { tableName := "approvals", columnName := "status", allowedValues := approvalsFSM.states }
   , { tableName := "approvals", columnName := "auth_assurance", allowedValues := ["session_token", "device_key", "hardware_biometric", "hardware_biometric_visual_diff", "delegated_policy"] }
-  , { tableName := "release_ledgers", columnName := "release_stage", allowedValues := ["merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked"] }
+  , { tableName := "release_ledgers", columnName := "release_stage", allowedValues := releaseStagesFSM.states }
   , { tableName := "release_ledgers", columnName := "post_release_smoke_status", allowedValues := ["pending", "passed", "failed", "yanked"] }
   , { tableName := "release_asset_receipts", columnName := "target_platform", allowedValues := ["darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"] }
   , { tableName := "release_asset_receipts", columnName := "upload_status", allowedValues := ["uploaded", "smoke_verified", "hash_mismatch"] }
@@ -373,7 +434,41 @@ def renderGoMachines : String :=
   "//lean:ensures (effectStatus == \"confirmed\" || effectStatus == \"reconcile_required\") ==> !result\n" ++
   "func CanRefundLedgerForEffect(effectStatus string) bool {\n" ++
   "\treturn effectStatus != \"confirmed\" && effectStatus != \"reconcile_required\"\n" ++
-  "}\n"
+  "}\n\n" ++
+  "// IsTerminalReleaseStage reports whether a release_ledgers.release_stage is absorbing (#147).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (stage == \"yanked\")\n" ++
+  "func IsTerminalReleaseStage(stage string) bool {\n" ++
+  "\treturn stage == \"yanked\"\n" ++
+  "}\n\n" ++
+  renderGoTransitionFn "CanTransitionReleaseStage"
+    ("// CanTransitionReleaseStage enforces the Lean SSOTIr release_ledgers.release_stage FSM (#147).\n" ++
+     "//\n" ++
+     "//lean:ensures from == \"yanked\" ==> !result\n" ++
+     "//lean:ensures (from == \"published\" && to != \"yanked\") ==> !result\n")
+    releaseStagesFSM ++ "\n" ++
+  "// IsTerminalMergeQueueStatus reports whether a merge_queue.status is absorbing (#147).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (status == \"merged\" || status == \"aborted\")\n" ++
+  "func IsTerminalMergeQueueStatus(status string) bool {\n" ++
+  "\treturn status == \"merged\" || status == \"aborted\"\n" ++
+  "}\n\n" ++
+  renderGoTransitionFn "CanTransitionMergeQueueStatus"
+    ("// CanTransitionMergeQueueStatus enforces the Lean SSOTIr merge_queue.status FSM (#147).\n" ++
+     "//\n" ++
+     "//lean:ensures (from == \"merged\" || from == \"aborted\") ==> !result\n")
+    mergeQueueFSM ++ "\n" ++
+  "// IsTerminalCollabChainStage reports whether a collab_chains.stage is absorbing (#147).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (stage == \"completed\" || stage == \"aborted\")\n" ++
+  "func IsTerminalCollabChainStage(stage string) bool {\n" ++
+  "\treturn stage == \"completed\" || stage == \"aborted\"\n" ++
+  "}\n\n" ++
+  renderGoTransitionFn "CanTransitionCollabChainStage"
+    ("// CanTransitionCollabChainStage enforces the Lean SSOTIr collab_chains.stage FSM (#147).\n" ++
+     "//\n" ++
+     "//lean:ensures (from == \"completed\" || from == \"aborted\") ==> !result\n")
+    collabChainsFSM
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -564,7 +659,34 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/run/collab.go", method := "ConsultPeer"
       forbiddenCall := "*.MarkEffectDispatched"
       reason := "#131 ConsultPeer must not split MarkEffectDispatched into a separate Tx" }
+  , { file := "internal/api/collab_release.go", method := "handlePublishRelease"
+      requiredCall := "policy.CanTransitionReleaseStage"
+      reason := "#147 handlePublishRelease must guard release_ledgers.release_stage via policy.CanTransitionReleaseStage" }
+  , { file := "internal/api/collab_release.go", method := "handleAdvanceChainHop"
+      requiredCall := "policy.CanTransitionCollabChainStage"
+      reason := "#147 handleAdvanceChainHop must guard collab_chains.stage via policy.CanTransitionCollabChainStage" }
+  , { file := "internal/automation/scm_proxy.go", method := "CompleteMerge"
+      requiredCall := "policy.CanTransitionMergeQueueStatus"
+      reason := "#147 CompleteMerge must guard merge_queue.status via policy.CanTransitionMergeQueueStatus" }
   ]
+
+theorem release_yanked_absorbing_and_published_yank_only :
+    releaseStagesFSM.states.all (fun toS =>
+      !(releaseStagesFSM.canTransition "yanked" toS) &&
+      (releaseStagesFSM.canTransition "published" toS == (toS == "yanked"))) = true := by
+  decide
+
+theorem merge_queue_terminals_absorbing :
+    mergeQueueFSM.states.all (fun toS =>
+      !(mergeQueueFSM.canTransition "merged" toS) &&
+      !(mergeQueueFSM.canTransition "aborted" toS)) = true := by
+  decide
+
+theorem collab_chain_terminals_absorbing :
+    collabChainsFSM.states.all (fun toS =>
+      !(collabChainsFSM.canTransition "completed" toS) &&
+      !(collabChainsFSM.canTransition "aborted" toS)) = true := by
+  decide
 
 theorem ast_wiring_covers_all_fsms :
     let reqs := astMethodWiringRules.map (·.requiredCall)
@@ -573,7 +695,10 @@ theorem ast_wiring_covers_all_fsms :
     reqs.contains "policy.CanTransitionApprovalStatus" = true ∧
     reqs.contains "policy.CanFinalizeEffect" = true ∧
     reqs.contains "policy.CanTransitionUsageState" = true ∧
-    reqs.contains "policy.CanRefundLedgerForEffect" = true := by
+    reqs.contains "policy.CanRefundLedgerForEffect" = true ∧
+    reqs.contains "policy.CanTransitionReleaseStage" = true ∧
+    reqs.contains "policy.CanTransitionMergeQueueStatus" = true ∧
+    reqs.contains "policy.CanTransitionCollabChainStage" = true := by
   decide
 
 end LeanRein.SSOTIr

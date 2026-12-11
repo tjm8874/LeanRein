@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
 func (s *Server) registerCollabAndReleaseRoutes(mux *http.ServeMux) {
@@ -94,12 +96,16 @@ func (s *Server) handleAdvanceChainHop(w http.ResponseWriter, r *http.Request) {
 		).Scan(&stage, &hops, &maxHops, &spent, &reserved, &budget); e != nil {
 			return e
 		}
+		curStage := stage
 		if hops >= maxHops || spent+reserved+body.ReserveMicroUSD > budget {
 			stage = "waiting_human_checkpoint"
 		} else {
 			stage = body.NextStage
 			hops++
 			reserved += body.ReserveMicroUSD
+		}
+		if policy.IsTerminalCollabChainStage(curStage) || !policy.CanTransitionCollabChainStage(curStage, stage) {
+			return fmt.Errorf("collab_chains.stage illegal FSM transition %s -> %s", curStage, stage)
 		}
 		_, e := tx.ExecContext(r.Context(),
 			"UPDATE collab_chains SET stage = ?, hop_count = ?, reserved_micro_usd = ?, updated_at = ? WHERE chain_id = ?",
@@ -334,6 +340,13 @@ func (s *Server) handlePublishRelease(w http.ResponseWriter, r *http.Request) {
 	relID := r.PathValue("release_id")
 	now := time.Now().Unix()
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		var curStage string
+		if e := tx.QueryRowContext(r.Context(), "SELECT release_stage FROM release_ledgers WHERE release_id = ?", relID).Scan(&curStage); e != nil {
+			return e
+		}
+		if policy.IsTerminalReleaseStage(curStage) || !policy.CanTransitionReleaseStage(curStage, "published") {
+			return fmt.Errorf("release_ledgers.release_stage illegal FSM transition %s -> published", curStage)
+		}
 		_, e := tx.ExecContext(r.Context(),
 			"UPDATE release_ledgers SET release_stage = 'published', post_release_smoke_status = 'passed', post_release_smoke_at = ?, published_at = ? WHERE release_id = ?",
 			now, now, relID,

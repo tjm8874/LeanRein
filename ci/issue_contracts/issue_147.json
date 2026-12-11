@@ -1,0 +1,21 @@
+{
+  "issue": 147,
+  "base_commit": "38af6ed",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue146_147_test.go",
+  "repro_test": "TestIssue147_ReleaseMergeChainFSMGuardsAndTriggers",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/SSOTIr.lean",
+      "pattern": "def releaseStagesFSM : StateMachine"
+    },
+    {
+      "file": "internal/policy/machines_gen.go",
+      "pattern": "func CanTransitionReleaseStage\\("
+    },
+    {
+      "file": "db/schema.sql",
+      "pattern": "CREATE TRIGGER release_ledgers_stage_fsm_guard"
+    }
+  ]
+}
