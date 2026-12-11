@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.17.0",
+  "schema_version": "1.17.1",
   "product": "LeanRein",
   "target_phase": "v1_ssot_hardened",
   "gates": {

@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.17.0`)
+# LeanRein Core API Reference (`v1.17.1`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,12 +9,12 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.17.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.17.1` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **104 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **111 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1274,7 +1274,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (104 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (111 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1411,3 +1411,10 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 102 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_session_token_guard` | Machine-extracted go2lean CanApproveWithSessionToken forbids session_token for high-risk or critical scopes (#151) |
 | 103 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_device_key_guard` | Machine-extracted go2lean CanApproveWithDeviceKey forbids device_key for high-risk or critical scopes (#151) |
 | 104 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_hardware_device_kind_guard` | Machine-extracted go2lean IsHardwareBiometricDeviceKind restricts hardware attestation to enrolled biometric_wearable/smartphone_pwa (#151) |
+| 105 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.read_only_ceiling` | Client design: Ask and Plan only allow reads, and every task effect needs a core grant |
+| 106 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.approval_bound` | Client design: Approval requires the current binding, a nonempty digest and a core grant |
+| 107 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.override_requires_review` | Client design: Trust-core override requires fresh visual review with hardware assurance |
+| 108 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.success_is_confirmed` | Client design: Only a completed snapshot of the selected project and run can signal success |
+| 109 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.cancel_preserves_terminal` | Client design: A cancel request preserves all terminal states |
+| 110 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.cursor_never_regresses` | Client design: Applying an event batch cannot decrease the session cursor |
+| 111 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.replay_is_idempotent` | Client design: Reapplying the same event batch preserves the resulting cursor |

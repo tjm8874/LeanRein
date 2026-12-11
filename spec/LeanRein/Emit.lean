@@ -7,6 +7,7 @@
 -/
 import LeanRein.ConfigSchema
 import LeanRein.ApprovalAcl
+import LeanRein.ClientSurface
 import LeanRein.CapabilityRouter
 import LeanRein.Constants
 import LeanRein.SQLSchemaSSOT
@@ -178,7 +179,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.17.0\",\n" ++
+  "  \"schema_version\": \"1.17.1\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++
@@ -242,7 +243,7 @@ def renderPolicyWiringRulesJson : String :=
     optReq ++ optForbid ++
     ", \"reason\": \"" ++ escapeJsonString r.reason ++ "\"}")
   "{\n" ++
-  "  \"schema_version\": \"1.17.0\",\n" ++
+  "  \"schema_version\": \"1.17.1\",\n" ++
   "  \"generated_by\": \"lake exe leanrein-gen --emit-policy-wiring\",\n" ++
   "  \"forbidden_cliff_patterns\": [\n" ++ String.intercalate ",\n" cliffJson ++ "\n  ],\n" ++
   "  \"ast_method_wiring_rules\": [\n" ++ String.intercalate ",\n" astJson ++ "\n  ]\n" ++
@@ -252,6 +253,12 @@ end LeanRein.Emit
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["--client-entries"] =>
+    IO.println LeanRein.ClientSurface.entryRows
+    return 0
+  | ["--client-states"] =>
+    IO.println LeanRein.ClientSurface.stateRows
+    return 0
   | ["--emit", outPath] =>
     let expected := LeanRein.Emit.renderCanonicalJson
     IO.FS.writeFile outPath expected

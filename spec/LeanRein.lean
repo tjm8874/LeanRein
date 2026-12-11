@@ -9,6 +9,7 @@ import LeanRein.CapabilityRouter
 import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.ApprovalAcl
+import LeanRein.ClientSurface
 import LeanRein.HashEdit
 import LeanRein.OracleKernel
 import LeanRein.GoRefinement
@@ -341,6 +342,27 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.approval_hardware_device_kind_guard"
       summary := "Machine-extracted go2lean IsHardwareBiometricDeviceKind restricts hardware attestation to enrolled biometric_wearable/smartphone_pwa (#151)" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.read_only_ceiling"
+      summary := "Client design: Ask and Plan only allow reads, and every task effect needs a core grant" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.approval_bound"
+      summary := "Client design: Approval requires the current binding, a nonempty digest and a core grant" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.override_requires_review"
+      summary := "Client design: Trust-core override requires fresh visual review with hardware assurance" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.success_is_confirmed"
+      summary := "Client design: Only a completed snapshot of the selected project and run can signal success" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.cancel_preserves_terminal"
+      summary := "Client design: A cancel request preserves all terminal states" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.cursor_never_regresses"
+      summary := "Client design: Applying an event batch cannot decrease the session cursor" }
+  , { file := "spec/LeanRein/ClientSurface.lean"
+      declName := "LeanRein.ClientSurface.replay_is_idempotent"
+      summary := "Client design: Reapplying the same event batch preserves the resulting cursor" }
   ]
 
 end LeanRein

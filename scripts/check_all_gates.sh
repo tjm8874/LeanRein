@@ -109,6 +109,7 @@ python3 "$ROOT_DIR/ci/check_lean_spec_faithfulness.py" "$ROOT_DIR/spec" --env-ch
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-triggers ../db/schema.sql)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-contract ../config/sql_schema_contract.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-policy-wiring ../ci/policy_wiring_rules.gen.json)
+python3 "$ROOT_DIR/ci/check_client_spec.py"
 
 echo "=== [Gate 2] 6-Document Sync (README EN/JA + ARCHITECTURE JP/EN x MD/HTML), Theorem Reference & Slimness Check ==="
 python3 - <<'PY'
@@ -242,4 +243,4 @@ python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 python3 "$ROOT_DIR/ci/check_stateful_conformance.py"
 
-echo "=== ALL LEANREIN v1.17.0 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.17.1 GATES PASSED ==="
