@@ -106,14 +106,17 @@ def query_method_contract(
         if norm_file is None or r_file == norm_file:
             matched_rules.append(r)
 
-    if norm_file is None and len(candidate_files) == 1:
-        norm_file = next(iter(candidate_files))
-
     ambiguous_candidates: list[dict[str, str]] = []
     if norm_file is None and len(candidate_files) > 1:
         ambiguous_candidates = [
             {"file": f, "method": method} for f in sorted(candidate_files)
         ]
+
+    # (#154) When --file is omitted and the method resolves to a unique file, reuse that
+    # resolved file path when matching issue contract callsites so results match --file.
+    effective_file = norm_file
+    if effective_file is None and len(candidate_files) == 1:
+        effective_file = next(iter(candidate_files))
 
     unresolved: list[dict[str, str]] = []
     if not matched_rules:
@@ -212,7 +215,7 @@ def query_method_contract(
             cs_file = _norm_rel(cs.get("file", ""))
             cs_pat = cs.get("pattern", "")
             cs_patterns.append(f"{cs_file}:{cs_pat}")
-            if norm_file and cs_file == norm_file and method in cs_pat:
+            if effective_file and cs_file == effective_file and method in cs_pat:
                 match_reasons.append(f"callsite_method:{cs_file}")
             elif any(sym and sym in cs_pat for sym in target_bare):
                 match_reasons.append(f"callsite_symbol:{cs_pat}")
@@ -238,7 +241,7 @@ def query_method_contract(
     unresolved.sort(key=lambda x: (x["kind"], x.get("target", ""), x["detail"]))
 
     return {
-        "query": {"file": norm_file, "method": method},
+        "query": {"file": norm_file, "resolved_file": effective_file, "method": method},
         "read_only": True,
         "verification_disclaimer": (
             "Static read-only SSOT reverse lookup. Presence of a theorem mapping, lock, "

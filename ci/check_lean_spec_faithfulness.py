@@ -714,7 +714,11 @@ def _declarations(source: str):
         offset += len(lines[line - 1])
 
 
-def generate_premise_mutants(lean_text: str, target_theorems: set[str] | None = None) -> list[dict]:
+def generate_premise_mutants(
+    lean_text: str,
+    target_theorems: set[str] | None = None,
+    matched_decls_out: list[str] | None = None,
+) -> list[dict]:
     """Remove one comparison premise at a time from selected declarations."""
     mutants: list[dict] = []
     prop_guard_re = re.compile(r"(<=|≤|>=|≥|<|>|=|!=|≠|\bNeZero\b|\bFalse\b)")
@@ -722,6 +726,8 @@ def generate_premise_mutants(lean_text: str, target_theorems: set[str] | None = 
     for thm_name, begin in _declarations(lean_text):
         if target_theorems is not None and thm_name not in target_theorems:
             continue
+        if matched_decls_out is not None:
+            matched_decls_out.append(thm_name)
         end = lean_text.find(":=", begin)
         if end < 0:
             continue
@@ -761,8 +767,11 @@ def run_spec_premise_mutation(
 ) -> dict:
     """Spec Premise Mutation Testing: drop one guard hypothesis at a time; a surviving mutant flags a dead premise."""
     target_theorems: set[str] | None = None
-    matched = set()
+    matched: list[str] = []
     if locks_file:
+        if not locks_file.is_file():
+            return {"status": "FAIL", "detail": f"locks file not found: {locks_file}",
+                    "matched_declarations": 0, "total_mutants": 0, "killed": 0, "survived": 0, "mutants": []}
         target_theorems = set()
         lock_data = json.loads(locks_file.read_text(encoding="utf-8"))
         if isinstance(lock_data, dict):
@@ -795,9 +804,7 @@ def run_spec_premise_mutation(
             continue
         rel = fp.relative_to(root).as_posix()
         src = fp.read_text(encoding="utf-8", errors="replace")
-        matched.update(name for name, _ in _declarations(src)
-                       if target_theorems is None or name in target_theorems)
-        mutations = generate_premise_mutants(src, target_theorems)
+        mutations = generate_premise_mutants(src, target_theorems, matched_decls_out=matched)
         if mutations and check_fn is None and not checker(src, root):
             raise RuntimeError(f"unmodified Lean source failed: {rel}")
         for mut in mutations:
