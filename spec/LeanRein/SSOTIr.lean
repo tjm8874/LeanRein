@@ -643,12 +643,24 @@ structure AstWiringRule where
 /-- Single source of truth for Gate 2F per-(file, method) Go AST wiring rules (#134, #135).
     Emitted one-way to `ci/policy_wiring_rules.gen.json` by `lake exe leanrein-gen`. -/
 def astMethodWiringRules : List AstWiringRule :=
-  [ { file := "internal/api/v120_routes.go", method := "handleCancelRun"
+  [ { file := "internal/run/control.go", method := "CancelRun"
       requiredCall := "policy.CanTransitionRunStatus"
-      reason := "handleCancelRun must guard runs.status via policy.CanTransitionRunStatus" }
-  , { file := "internal/api/v120_routes.go", method := "handleCancelRun"
+      reason := "CancelRun must guard runs.status via policy.CanTransitionRunStatus" }
+  , { file := "internal/run/control.go", method := "CancelRun"
       requiredCall := "policy.CanTransitionUsageState"
-      reason := "#134 handleCancelRun must guard usage_ledger.state refund via policy.CanTransitionUsageState" }
+      reason := "#134 CancelRun must guard usage_ledger.state refund via policy.CanTransitionUsageState" }
+  , { file := "internal/run/control.go", method := "CancelRun"
+      requiredCall := "policy.CanRefundOnCancel"
+      reason := "CancelRun must preserve in-flight reservations" }
+  , { file := "internal/run/control.go", method := "SetTakeover"
+      requiredCall := "policy.IsTerminalRunStatus"
+      reason := "SetTakeover must preserve absorbing states" }
+  , { file := "internal/api/v120_routes.go", method := "handleCancelRun"
+      requiredCall := "run.CancelRun"
+      reason := "Cancellation goes through the core transaction" }
+  , { file := "internal/api/sessions_runs.go", method := "setTakeover"
+      requiredCall := "run.SetTakeover"
+      reason := "Takeover goes through the core transaction" }
   , { file := "internal/api/v120_routes.go", method := "stepRunPersistent"
       requiredCall := "policy.CanStepRunStatus"
       reason := "stepRunPersistent must guard runs.status via policy.CanStepRunStatus" }

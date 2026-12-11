@@ -23,3 +23,8 @@
 /internal/automation/                    @tjm8874
 /internal/tools/                         @tjm8874
 /tests/sqlite_adversarial_test.py        @tjm8874
+/internal/run/control.go                 @tjm8874
+/internal/capability/keychain.go         @tjm8874
+/internal/api/auth.go                    @tjm8874
+/web/app.js                              @tjm8874
+/web/index.html                          @tjm8874

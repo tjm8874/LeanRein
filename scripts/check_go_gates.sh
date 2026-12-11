@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# LeanRein Pure-Go Gate Verifier (Gate 2A-D Bloat/License/5-Target/23-Theorem/PWA, Gate 3-5 Unit/ABBA/Red-Team)
+# LeanRein Pure-Go Gate Verifier (Gate 2A-D Bloat/License/5-Target/Lean/PWA, Gate 3-5 Unit/ABBA/Red-Team)
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "=== [Go Gate 2A] Prod LOC (<= 15,000), Test LOC (<= 10,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
+echo "=== [Go Gate 2A] Trusted implementation (<= 15,000) and review units (<= 2,000), Test LOC (<= 10,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
+python3 ci/test_audit.py
+python3 ci/check_audit.py
 python3 - <<'PY'
 import pathlib, subprocess
 
@@ -30,7 +32,7 @@ for p in go_files:
     if lines > max_lines:
         max_lines, max_file = lines, str(p)
     assert lines <= 500, f"{p} exceeds 500-line per-file limit ({lines} lines)"
-assert prod_loc <= 15000, f"Prod handwritten Go LOC {prod_loc} exceeds 15,000 cap"
+
 assert test_loc <= 10000, f"Test Go LOC {test_loc} exceeds 10,000 cap"
 
 gomod = (root / "go.mod").read_text(encoding="utf-8")
@@ -44,7 +46,7 @@ mods = subprocess.check_output(
 direct_deps = [m.strip() for m in mods if m.strip()]
 assert len(direct_deps) <= 20, f"Direct dependencies ({len(direct_deps)}) exceed cap of 20: {direct_deps}"
 print(
-    f"[Go Gate 2A] OK: {prod_files} prod Go files ({prod_loc}/15000 LOC), "
+    f"[Go Gate 2A] OK: {prod_files} non-test Go files ({prod_loc} gross LOC), "
     f"{test_files} test Go files ({test_loc}/10000 LOC), "
     f"max file {max_file}={max_lines}L <=500L, {len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs."
 )
@@ -136,10 +138,10 @@ python3 "$ROOT_DIR/scripts/check_policy_wiring.py"
 echo "=== [Go Gate 2G] Issue-Bound Verification Contracts Check ==="
 python3 "$ROOT_DIR/scripts/verify_issue_close.py"
 
-echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, 23-Theorem API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
+echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, Lean API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
 CGO_ENABLED=0 go test -v ./...
 
-echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 64-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
+echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 70-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
 python3 "$ROOT_DIR/tests/e2e_blackbox_gate5.py" "$HOST_BIN"
 
 echo "=== ALL LEANREIN PHASE 1-3 GO GATES (GATES 0-5) PASSED ==="

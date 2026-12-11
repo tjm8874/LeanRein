@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tjm8874/LeanRein/internal/profile"
 	"github.com/tjm8874/LeanRein/internal/policy"
+	"github.com/tjm8874/LeanRein/internal/profile"
 	"github.com/tjm8874/LeanRein/internal/run"
 	"github.com/tjm8874/LeanRein/internal/session"
 	"github.com/tjm8874/LeanRein/internal/tools"
@@ -30,84 +30,30 @@ func (s *Server) registerV120Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/mcp/verify-pins", s.handleVerifyMCPToolPins)
 }
 
-// handleCancelRun cancels an active/waiting run, cancels prepared un-dispatched effects,
-// and releases their reserved budget (#30).
+func writeControlError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "run not found"})
+		return
+	}
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "run control transaction failed"})
+}
+
 func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	runID := r.PathValue("run_id")
 	var body struct {
 		Reason string `json:"reason"`
 	}
-	_ = decodeJSON(r, &body)
-	if body.Reason == "" {
-		body.Reason = "user_cancelled"
+	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid cancellation request"})
+		return
 	}
-	now := time.Now().Unix()
-	var canceledEffects int64
-	if err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-		var cur string
-		if err := tx.QueryRowContext(r.Context(), "SELECT status FROM runs WHERE run_id = ?", runID).Scan(&cur); err != nil {
-			return err
-		}
-		if !policy.CanTransitionRunStatus(cur, "cancelled") {
-			return nil
-		}
-		if _, err := tx.ExecContext(r.Context(),
-			"UPDATE runs SET status = 'cancelled', stop_reason = ?, finished_at = ? WHERE run_id = ?",
-			body.Reason, now, runID,
-		); err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(r.Context(),
-			"UPDATE external_effects SET status = 'canceled_before_dispatch', updated_at = ? WHERE run_id = ? AND status = 'prepared'",
-			now, runID,
-		)
-		if err != nil {
-			return err
-		}
-		canceledEffects, _ = res.RowsAffected()
-		// (#63, #82, #91, #97, #111) Fail-closed on COUNT errors; only refund non-chain or
-		// explicitly canceled-before-dispatch reservations so in-flight chain inference can settle cleanly.
-		var inFlight int
-		if err := tx.QueryRowContext(r.Context(),
-			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
-		).Scan(&inFlight); err != nil {
-			return fmt.Errorf("check in-flight effects: %w", err)
-		}
-		var activeInf int
-		if err := tx.QueryRowContext(r.Context(),
-			"SELECT COUNT(*) FROM collab_hops WHERE run_id = ? AND status = 'dispatched'", runID,
-		).Scan(&activeInf); err != nil {
-			return fmt.Errorf("check active collab hops: %w", err)
-		}
-		if policy.CanRefundOnCancel(inFlight, activeInf) && canceledEffects > 0 && policy.CanTransitionUsageState("reserved", "refunded") {
-			if _, err = tx.ExecContext(r.Context(),
-				`UPDATE collab_chains
-				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
-				      SELECT SUM(reserved_micro_usd) FROM usage_ledger
-				       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
-				    ), 0))
-				  WHERE chain_id IN (
-				    SELECT DISTINCT chain_id FROM usage_ledger
-				     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
-				  )`, runID, runID,
-			); err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(r.Context(),
-				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
-				runID,
-			)
-		}
-		return err
-	}); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+	result, err := run.CancelRun(r.Context(), s.Store, s.ProjectID, runID, body.Reason)
+	if err != nil {
+		writeControlError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"run_id":           runID,
-		"status":           "cancelled",
-		"stop_reason":      body.Reason,
-		"canceled_effects": canceledEffects,
+		"run_id": runID, "status": result.Status, "stop_reason": result.StopReason, "canceled_effects": result.CanceledEffects,
 	})
 }
 
@@ -236,39 +182,6 @@ func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, ne
 }
 
 var errRunTerminal = errors.New("run is already in a terminal state")
-
-// setTakeoverTx updates human_takeover and atomically clears paused_takeover on return-control (#85, #113-4).
-func (s *Server) setTakeoverTx(ctx context.Context, runID string, val int) error {
-	return s.Store.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var curStatus string
-		if err := tx.QueryRowContext(ctx, "SELECT status FROM runs WHERE run_id = ?", runID).Scan(&curStatus); err != nil {
-			return err
-		}
-		// (#113-4) Never overwrite stop_reason or loop_state_json on a terminal (cancelled/completed/failed) run!
-		if policy.IsTerminalRunStatus(curStatus) {
-			return nil
-		}
-		if val == 0 {
-			var rawState string
-			if err := tx.QueryRowContext(ctx, "SELECT COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ?", runID).Scan(&rawState); err == nil && rawState != "" && rawState != "{}" {
-				var st run.LoopState
-				if json.Unmarshal([]byte(rawState), &st) == nil && st.Stop == run.StopPausedTakeover {
-					st.Stop = run.StopRunning
-					st.HumanTakeover = false
-					if upd, mErr := json.Marshal(st); mErr == nil {
-						_, e := tx.ExecContext(ctx,
-							"UPDATE runs SET human_takeover = 0, loop_state_json = ?, stop_reason = 'running' WHERE run_id = ?",
-							string(upd), runID,
-						)
-						return e
-					}
-				}
-			}
-		}
-		_, e := tx.ExecContext(ctx, "UPDATE runs SET human_takeover = ? WHERE run_id = ?", val, runID)
-		return e
-	})
-}
 
 // stepRunPersistent atomically verifies active run status, advances LoopState in SQLite `runs.loop_state_json`,
 // and records a `run_spans` row inside a single WithWriteTx (#28, #33, #70).

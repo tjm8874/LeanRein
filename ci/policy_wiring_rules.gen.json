@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.16.0",
+  "schema_version": "1.17.0",
   "generated_by": "lake exe leanrein-gen --emit-policy-wiring",
   "forbidden_cliff_patterns": [
     {"regex": "\\b(?:bps|riskBps|usedBps|minConf)\\s*(?:<=|>=|<|>|==|=)\\s*(?:1500|2500|7500|9500)\\b", "description": "risk/quota cliff bps literal (use policy.* constant)"},
@@ -10,8 +10,12 @@
     {"regex": "\\bpendingCount\\s*(?:<=|>=|<|>|==)\\s*20\\b", "description": "compaction pending cliff literal (use policy.MaxCompactionPending)"}
   ],
   "ast_method_wiring_rules": [
-    {"file": "internal/api/v120_routes.go", "method": "handleCancelRun", "required_call": "policy.CanTransitionRunStatus", "reason": "handleCancelRun must guard runs.status via policy.CanTransitionRunStatus"},
-    {"file": "internal/api/v120_routes.go", "method": "handleCancelRun", "required_call": "policy.CanTransitionUsageState", "reason": "#134 handleCancelRun must guard usage_ledger.state refund via policy.CanTransitionUsageState"},
+    {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanTransitionRunStatus", "reason": "CancelRun must guard runs.status via policy.CanTransitionRunStatus"},
+    {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanTransitionUsageState", "reason": "#134 CancelRun must guard usage_ledger.state refund via policy.CanTransitionUsageState"},
+    {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanRefundOnCancel", "reason": "CancelRun must preserve in-flight reservations"},
+    {"file": "internal/run/control.go", "method": "SetTakeover", "required_call": "policy.IsTerminalRunStatus", "reason": "SetTakeover must preserve absorbing states"},
+    {"file": "internal/api/v120_routes.go", "method": "handleCancelRun", "required_call": "run.CancelRun", "reason": "Cancellation goes through the core transaction"},
+    {"file": "internal/api/sessions_runs.go", "method": "setTakeover", "required_call": "run.SetTakeover", "reason": "Takeover goes through the core transaction"},
     {"file": "internal/api/v120_routes.go", "method": "stepRunPersistent", "required_call": "policy.CanStepRunStatus", "reason": "stepRunPersistent must guard runs.status via policy.CanStepRunStatus"},
     {"file": "internal/store/approval.go", "method": "DecideApprovalRejected", "required_call": "policy.CanTransitionApprovalStatus", "reason": "#135 DecideApprovalRejected must guard approvals.status via policy.CanTransitionApprovalStatus"},
     {"file": "internal/store/approval.go", "method": "ApproveWithSessionToken", "required_call": "policy.CanTransitionApprovalStatus", "reason": "#135 ApproveWithSessionToken must guard approvals.status via policy.CanTransitionApprovalStatus"},

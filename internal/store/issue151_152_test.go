@@ -83,7 +83,7 @@ func TestIssue151_PairedDevicesFSMAndApprovalGuards(t *testing.T) {
 }
 
 // TestIssue152_PreEditMethodContractReverseLookup verifies #152:
-// 1. Real repo query for (internal/api/v120_routes.go, handleCancelRun) returns both
+// 1. Real repo query for (internal/run/control.go, CancelRun) returns both
 //    CanTransitionRunStatus & CanTransitionUsageState + Bridge theorems + #134 without stepRunPersistent.
 // 2. Real repo query for (internal/run/collab.go, ConsultPeer) returns 1 required + 2 forbidden rules.
 // 3. Temp fixture verifies unresolved theorem mapping, multi-file same-method ambiguity + disambiguation,
@@ -113,10 +113,10 @@ func TestIssue152_PreEditMethodContractReverseLookup(t *testing.T) {
 		beforeHashes[i] = hashFile(wf)
 	}
 
-	// 1. handleCancelRun
-	outCancel, err := exec.Command("python3", script, "--repo-root", root, "--file", "internal/api/v120_routes.go", "--method", "handleCancelRun", "--json").CombinedOutput()
+	// 1. CancelRun
+	outCancel, err := exec.Command("python3", script, "--repo-root", root, "--file", "internal/run/control.go", "--method", "CancelRun", "--json").CombinedOutput()
 	if err != nil {
-		t.Fatalf("#152 handleCancelRun lookup failed: %v\n%s", err, string(outCancel))
+		t.Fatalf("#152 CancelRun lookup failed: %v\n%s", err, string(outCancel))
 	}
 	var cancelRep struct {
 		HandlerStatus string `json:"handler_verification_status"`
@@ -136,24 +136,24 @@ func TestIssue152_PreEditMethodContractReverseLookup(t *testing.T) {
 		} `json:"related_issue_contracts"`
 	}
 	if err := json.Unmarshal(outCancel, &cancelRep); err != nil {
-		t.Fatalf("unmarshal handleCancelRun: %v", err)
+		t.Fatalf("unmarshal CancelRun: %v", err)
 	}
 	if cancelRep.HandlerStatus != "not_executed_static_lookup_only" {
 		t.Fatalf("#152 unexpected handler_verification_status: %q", cancelRep.HandlerStatus)
 	}
 	seenTargets := map[string]string{}
 	for _, r := range cancelRep.Rules {
-		if r.Method != "handleCancelRun" {
-			t.Fatalf("#152 leaked rule from method %q into handleCancelRun", r.Method)
+		if r.Method != "CancelRun" {
+			t.Fatalf("#152 leaked rule from method %q into CancelRun", r.Method)
 		}
 		seenTargets[r.Target] = r.Theorem.BridgeTheorem
 	}
 	if seenTargets["policy.CanTransitionRunStatus"] != "LeanRein.Bridge.fsm_run_terminal_absorbing" ||
 		seenTargets["policy.CanTransitionUsageState"] != "LeanRein.Bridge.fsm_usage_ledger_reserved_only" {
-		t.Fatalf("#152 handleCancelRun missing expected Bridge theorems: %+v", seenTargets)
+		t.Fatalf("#152 CancelRun missing expected Bridge theorems: %+v", seenTargets)
 	}
 	if _, leaked := seenTargets["policy.CanStepRunStatus"]; leaked {
-		t.Fatalf("#152 stepRunPersistent rule leaked into handleCancelRun")
+		t.Fatalf("#152 stepRunPersistent rule leaked into CancelRun")
 	}
 	found134 := false
 	for _, c := range cancelRep.RelatedContracts {
@@ -162,7 +162,7 @@ func TestIssue152_PreEditMethodContractReverseLookup(t *testing.T) {
 		}
 	}
 	if !found134 {
-		t.Fatalf("#152 handleCancelRun missing #134 reference-only contract: %+v", cancelRep.RelatedContracts)
+		t.Fatalf("#152 CancelRun missing #134 reference-only contract: %+v", cancelRep.RelatedContracts)
 	}
 
 	// 2. ConsultPeer

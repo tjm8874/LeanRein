@@ -59,6 +59,8 @@ func TestGate0SCMGuardMergeQueueAndFiveAssetAutoYank(t *testing.T) {
 		"internal/principal/risk.go",
 		"internal/automation/scm_proxy.go",
 		"internal/tools/sandbox.go",
+		"internal/run/control.go", "internal/api/auth.go", "internal/capability/keychain.go",
+		"web/app.js", "web/index.html",
 		"CODEOWNERS",
 	}
 	for _, coreFile := range protectedVariants {

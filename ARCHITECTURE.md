@@ -217,7 +217,7 @@ Lean 4 は抽象状態機械の不変条件を機械証明し（[spec/LeanRein.l
 
 - **Gate 0 (`Immutable Trust Core` 保護、[ci/trust_core.paths](ci/trust_core.paths))**：`spec/**/*.lean`、`db/schema.sql`、`config/default.leanrein.json`、`api/openapi.v1.yaml`、`capability/catalog.json`、`config/rubrics/**`、`ci/**`、`scripts/check_all_gates.sh`、`tests/{goldens,planted_faults}/**`（無断 `t.Skip` 追加禁止含む）、`CODEOWNERS`、`.leanrein/{task,trusted_instructions}.json` を保護。例外変更は人間 `owner` の画面差分付き生体承認 `trust_core_override`（`>= 9500 bps`, `visual_diff_capable = 1`, 15分失効）のみ。
 - **Gate 1 (Formal & Codegen)**：`cd spec && lake build` ＋ `python3 ci/check_lean_axioms.py`（`0 sorry`・未承認公理ゼロ）＋ `lake exe leanrein-gen --check ../config/default.leanrein.json`。
-- **Gate 2 (Hygiene, Bloat Guard & 4-Doc Sync)**：手書き Go `<= 15,000`行・単一ファイル `<= 500`行、`go.mod` 直接依存 `<= 20`（外部 LLM SDK `0`個）、MIT/Apache-2.0/BSD-3-Clause のみ許可、全5 Tier-1 実バイナリ `<= 30 MB`・起動 `p95 <= 50ms`、日英 MD/HTML 4文書の12章構造・定理参照同期検査。
+- **Gate 2 (Hygiene, Bloat Guard & 4-Doc Sync)**：[監査対象実装](doc/Audit.md) `<= 15,000`行（各監査単位 `<= 2,000`行）・単一ファイル `<= 500`行、`go.mod` 直接依存 `<= 20`（外部 LLM SDK `0`個）、MIT/Apache-2.0/BSD-3-Clause のみ許可、全5 Tier-1 実バイナリ `<= 30 MB`・起動 `p95 <= 50ms`、日英 MD/HTML 4文書の12章構造・定理参照同期検査。
 - **Gate 3 (Oracle, Per-Target Pure-Go SQLite & Planted-Fault `>= 90%`)**：`python3 tests/sqlite_adversarial_test.py`（51通常表＋2 FTS5＋48トリガ逆境回帰）および全5ターゲット実バイナリでの日本語 `trigram` FTS5・MCP `2026-07-28` 往復・`wazero` 2秒強制停止・OSサンドボックス秘密読取失敗・Planted-Fault 殺傷率 `>= 90%`。
 - **Gate 4 (Statistical ABBA)**：SQLite Writer/FTS 交互 ABBA 必須（v1 出荷時は Phase 4 対象の `webrtc_voice_slo` と非GPU変更時の `gpu_abba` のみ `not_applicable` 許容）。
 - **Gate 5 (Red-Team Eval, Approval-Fatigue Budget & Weekly Canary)**：`pass^4`、最小参照比オーバーヘッド `<= 1.20x`、`approvals_per_resolved_issue` 中央値 `<= 3`、および週次カナリア劣化検知。

@@ -1,0 +1,110 @@
+{
+  "cmd/leanrein/main.go": {
+    "dispatchCLI.DB": 2
+  },
+  "internal/api/collab_release.go": {
+    "handleAddReleaseReceipt.WithWriteTx": 1,
+    "handleAdvanceChainHop.WithWriteTx": 1,
+    "handleCreateChain.WithWriteTx": 1,
+    "handleCreateCollabRound.WithWriteTx": 1,
+    "handleCreateRelease.WithWriteTx": 1,
+    "handleEvaluateQuorum.DB": 2,
+    "handleGetRelease.DB": 1,
+    "handleMutateCollabRound.WithWriteTx": 1,
+    "handleMutateReleaseReceipt.WithWriteTx": 1,
+    "handlePublishRelease.WithWriteTx": 1,
+    "handleRecordReleaseRecheck.DB": 1,
+    "handleRecordReleaseRecheck.WithWriteTx": 1,
+    "handleSubmitVerdict.WithWriteTx": 1
+  },
+  "internal/api/devices.go": {
+    "handleListDevices.DB": 1,
+    "handleRevokeDevice.DB": 1
+  },
+  "internal/api/devices_approvals.go": {
+    "handleCreateApproval.DB": 1,
+    "handleDelegatedApproval.DB": 3,
+    "handleDelegatedApproval.WithWriteTx": 1,
+    "handleListApprovals.DB": 1
+  },
+  "internal/api/egress_outbox.go": {
+    "handleAddSpaceMember.WithWriteTx": 1,
+    "handleClaimOutboxLease.WithWriteTx": 1,
+    "handleCreatePeerConnector.WithWriteTx": 1,
+    "handleGetOutboxEffect.DB": 1,
+    "handlePreparePeerDispatch.WithWriteTx": 1,
+    "handleUpdateMemberConsent.WithWriteTx": 1,
+    "handleUpdateProjectEgress.WithWriteTx": 1
+  },
+  "internal/api/phase3_routes.go": {
+    "handleSandboxExec.DB": 1
+  },
+  "internal/api/server.go": {
+    "handleStatus.DB": 1,
+    "handleUpsertQuotaWindow.WithWriteTx": 1,
+    "handleUsage.DB": 1
+  },
+  "internal/api/sessions_runs.go": {
+    "handleCreateRun.WithWriteTx": 1,
+    "handleEscalateRunTaint.DB": 1,
+    "handleEscalateRunTaint.WithWriteTx": 1,
+    "handleGetRun.DB": 1,
+    "handleMutateShareItem.WithWriteTx": 1
+  },
+  "internal/api/v120_routes.go": {
+    "handleGetRunTrace.DB": 1,
+    "serveWithIdempotency.WithWriteTx": 2,
+    "stepRunPersistent.WithWriteTx": 1
+  },
+  "internal/automation/release_factory.go": {
+    "RecheckPublishedAssets.DB": 2,
+    "RecheckPublishedAssets.WithWriteTx": 1,
+    "VerifyAndPublishFiveAssets.WithWriteTx": 1
+  },
+  "internal/automation/scm_proxy.go": {
+    "CompleteMerge.WithWriteTx": 1,
+    "EnqueueMerge.WithWriteTx": 1,
+    "ValidateAndRecordSCM.WithWriteTx": 1
+  },
+  "internal/mcp/broker.go": {
+    "handleCollectRunResult.DB": 2,
+    "handleConsultPeer.DB": 1,
+    "handleGetRunStatus.DB": 1,
+    "handleListModelsAndQuota.DB": 1,
+    "startScheduledIdempotent.DB": 1,
+    "startScheduledIdempotent.WithWriteTx": 1
+  },
+  "internal/profile/quarantine.go": {
+    "PinStdioMCPServer.WithWriteTx": 1,
+    "ScanAndQuarantineSkill.WithWriteTx": 1,
+    "VerifyOrPinMCPTools.WithWriteTx": 1,
+    "VerifyStdioMCPBeforeLaunch.DB": 1,
+    "VerifyStdioMCPBeforeLaunch.WithWriteTx": 1,
+    "WriteMemoryGoverned.WithWriteTx": 1
+  },
+  "internal/run/collab.go": {
+    "ConsultPeer.DB": 1,
+    "ConsultPeer.WithWriteTx": 1,
+    "RunCrossFamilyReview.WithWriteTx": 2
+  },
+  "internal/run/control.go": {
+    "CancelRun.WithWriteTx": 1,
+    "SetTakeover.WithWriteTx": 1
+  },
+  "internal/run/rewind.go": {
+    "CaptureStepSnapshot.WithWriteTx": 1,
+    "RewindToStep.DB": 1
+  },
+  "internal/session/session.go": {
+    "AppendEvent.WithWriteTx": 1,
+    "CompactSessionWithDBFacts.DB": 2,
+    "CreateFrozenShare.WithWriteTx": 1,
+    "DeleteEventWithTombstone.WithWriteTx": 1,
+    "ForkSession.WithWriteTx": 1,
+    "ListShareItems.DB": 1,
+    "MaxVisibleSessionTaint.DB": 1,
+    "SearchEventsTrigram.DB": 1,
+    "SpillToolOverflowArtifact.WithWriteTx": 1,
+    "VisibleEvents.DB": 2
+  }
+}
