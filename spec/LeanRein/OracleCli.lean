@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import LeanRein.ApprovalAcl
 import LeanRein.AgentLoop
 import LeanRein.BudgetLedger
@@ -74,29 +75,50 @@ private def evalTraceLine (line : String) : String :=
     | none => "err|bad_cap"
   | _ => "err|bad_format"
 
-private def evalRelForkLine (line : String) : String :=
-  -- Input: `<leafSid>|<s1:parent:forkSeq,...>|<e1:sid:taint,...>`
-  match line.splitOn "|" with
-  | [leaf, sStr, eStr] =>
-    let sessions : List LeanRein.RelationalSqlSpec.SessionRow :=
-      (if sStr.isEmpty then [] else sStr.splitOn ",").filterMap (fun row =>
-        match row.splitOn ":" with
-        | [sid, pid, fseq] =>
-          some { id := sid
-               , parentSessionId := if pid.isEmpty then none else some pid
-               , forkedAtEventId := fseq.toNat? }
-        | _ => none)
-    let events : List LeanRein.RelationalSqlSpec.EventRow :=
-      (if eStr.isEmpty then [] else eStr.splitOn ",").filterMap (fun row =>
-        match row.splitOn ":" with
-        | [eid, sid, tc] =>
-          eid.toNat?.map (fun n => { eventId := n, sessionId := sid, taintClass := tc })
-        | _ => none)
-    -- (#137) For valid acyclic same-project session graphs, `sessions.length` is an exact
-    -- upper bound on ancestor chain depth (no arbitrary 32-step truncation). Cycle safety
-    -- and same-project isolation are enforced separately by `sessionAncestryCTE` in SQLite.
-    toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf sessions.length)
-  | _ => "err"
+private def parseSessionJson (j : Lean.Json) : Except String LeanRein.RelationalSqlSpec.SessionRow := do
+  let arr ← j.getArr?
+  if h : arr.size = 3 then
+    let sid ← arr[0].getStr?
+    let pid ← match arr[1] with
+      | .null => pure none
+      | .str "" => pure none
+      | .str s => pure (some s)
+      | _ => throw "session parent_session_id must be string or null"
+    let fseq ← match arr[2] with
+      | .null => pure none
+      | .num n =>
+        if n.exponent == 0 && n.mantissa >= 0 then
+          pure (some n.mantissa.toNat)
+        else
+          throw "session forked_at_event_id must be non-negative integer"
+      | _ => throw "session forked_at_event_id must be integer or null"
+    return { id := sid, parentSessionId := pid, forkedAtEventId := fseq }
+  else
+    throw s!"session tuple must have 3 elements, got {arr.size}"
+
+private def parseEventJson (j : Lean.Json) : Except String LeanRein.RelationalSqlSpec.EventRow := do
+  let arr ← j.getArr?
+  if h : arr.size = 3 then
+    let eid ← arr[0].getNat?
+    let sid ← arr[1].getStr?
+    let tc ← arr[2].getStr?
+    return { eventId := eid, sessionId := sid, taintClass := tc }
+  else
+    throw s!"event tuple must have 3 elements, got {arr.size}"
+
+private def evalRelForkLine (line : String) : Except String String := do
+  -- (#140) Reversible JSON per line so session IDs containing `,`, `:`, or `|` are preserved losslessly:
+  -- {"leaf":"<sid>","sessions":[["<sid>","<parent|null>",<forkSeq|null>],...],"events":[[<eid>,"<sid>","<taint>"],...]}
+  let root ← Lean.Json.parse line
+  let leaf ← root.getObjValAs? String "leaf"
+  let sArr ← (← root.getObjVal? "sessions").getArr?
+  let eArr ← (← root.getObjVal? "events").getArr?
+  let sessions ← sArr.toList.mapM parseSessionJson
+  let events ← eArr.toList.mapM parseEventJson
+  -- (#137) For valid acyclic same-project session graphs, `sessions.length` is an exact
+  -- upper bound on ancestor chain depth (no arbitrary 32-step truncation). Cycle safety
+  -- and same-project isolation are enforced separately by `sessionAncestryCTE` in SQLite.
+  return toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf sessions.length)
 
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -175,7 +197,11 @@ def main (args : List String) : IO UInt32 := do
     for ln in raw.splitOn "\n" do
       let t := ln.trimAscii.toString
       if !t.isEmpty then
-        IO.println (evalRelForkLine t)
+        match evalRelForkLine t with
+        | .ok out => IO.println out
+        | .error msg =>
+          IO.eprintln s!"rel-fork-batch decode error: {msg}"
+          return 2
     return 0
   | _ =>
     IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall|trace-batch|rel-fork-batch> ..."

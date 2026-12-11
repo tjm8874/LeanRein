@@ -1,0 +1,13 @@
+{
+  "issue": 141,
+  "base_commit": "c66d533",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue139_141_142_regression_test.go",
+  "repro_test": "TestIssue141_Tier4DBErrorPropagatesWithoutBudgetCommit",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger.go",
+      "pattern": "chain %q reserve update failed: %w"
+    }
+  ]
+}

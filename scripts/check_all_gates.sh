@@ -101,6 +101,7 @@ echo "=== [Gate 1] Lean 4 Formal Proofs, Independent Kernel Replay, Axiom Audit 
 (cd "$ROOT_DIR/spec" && lake build)
 python3 "$ROOT_DIR/ci/check_lean_independent.py"
 python3 "$ROOT_DIR/ci/check_lean_axioms.py"
+python3 "$ROOT_DIR/ci/check_lean_spec_faithfulness.py" "$ROOT_DIR/spec"
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check ../config/default.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-oracle ../config/oracle_vectors.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-go-constants ../internal/policy/constants_gen.go)
@@ -234,4 +235,4 @@ python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 python3 "$ROOT_DIR/ci/check_stateful_conformance.py"
 
-echo "=== ALL LEANREIN v1.12.1 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.12.2 GATES PASSED ==="

@@ -168,7 +168,9 @@ func (s *Store) reserve6TierTx(ctx context.Context, tx *sql.Tx, req ReserveReque
 				`UPDATE collab_chains SET reserved_micro_usd = reserved_micro_usd + ?, updated_at = ? WHERE chain_id = ?`,
 				req.ReserveMicroUSD, now.Unix(), req.ChainID,
 			); err != nil {
-				return fmt.Errorf("%w: chain_max (%v)", ErrBudgetExceeded, err)
+				// (#141) Preserve underlying DB error via %w without wrapping ErrBudgetExceeded,
+				// so PrepareReserveAndDispatchPeerAtomic rolls back the outer Tx instead of committing failed.
+				return fmt.Errorf("chain %q reserve update failed: %w", req.ChainID, err)
 			}
 		}
 
@@ -242,22 +244,8 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 		if !policy.CanTransitionUsageState(curState, state) {
 			return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", reservationID, curState, state)
 		}
-		if chainID.Valid && chainID.String != "" {
-			var curRes int64
-			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM collab_chains WHERE chain_id = ?", chainID.String).Scan(&curRes); err != nil {
-				return err
-			}
-			nextRes := int64(policy.NextChainReserved(int(curRes), int(reserved)))
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE collab_chains
-				    SET reserved_micro_usd = ?,
-				        spent_micro_usd    = spent_micro_usd + ?,
-				        updated_at         = ?
-				  WHERE chain_id = ?`,
-				nextRes, settled, now, chainID.String,
-			); err != nil {
-				return err
-			}
+		if err := releaseChainReservationTx(ctx, tx, chainID, reserved, settled, now); err != nil {
+			return err
 		}
 		_, err = tx.ExecContext(ctx,
 			`UPDATE usage_ledger
@@ -449,7 +437,8 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		if resID != "" {
 			var reserved int64
 			var curLedgerState string
-			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd, state FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved, &curLedgerState); err != nil {
+			var chainID sql.NullString
+			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd, state, chain_id FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved, &curLedgerState, &chainID); err != nil {
 				return err
 			}
 			// (#134) Route usage_ledger.state transition through Lean-generated policy.CanTransitionUsageState.
@@ -469,6 +458,10 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			}
 			if n, _ := res.RowsAffected(); n != 1 {
 				return fmt.Errorf("usage_ledger reservation %s already finalized or missing (rows=%d)", resID, n)
+			}
+			// (#139) Release collab_chains reservation & credit settled spend atomically after ledger finalize succeeds.
+			if err := releaseChainReservationTx(ctx, tx, chainID, reserved, finalSettled, now); err != nil {
+				return err
 			}
 		}
 		if effectID != "" {

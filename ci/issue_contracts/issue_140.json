@@ -1,0 +1,17 @@
+{
+  "issue": 140,
+  "base_commit": "c66d533",
+  "test_pkg": "./internal/session",
+  "test_file": "internal/session/fork_oracle_parity_test.go",
+  "repro_test": "TestIssue140_ForkOraclePreservesSpecialCharSessionIDs",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/OracleCli.lean",
+      "pattern": "Lean\\.Json\\.parse"
+    },
+    {
+      "file": "ci/check_stateful_conformance.py",
+      "pattern": "_encode_rel_fork_json"
+    }
+  ]
+}

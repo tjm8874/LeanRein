@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "LeanRein Sovereign Multi-LLM Control Plane API"
-  version: "1.12.1"
+  version: "1.12.2"
   description: "Frozen /api/v1/* REST, SSE, and Streamable HTTP MCP contract enforced by 80 locked Lean 4 theorems and 53 SQLite triggers."
 servers:
   - url: "http://127.0.0.1:8420"

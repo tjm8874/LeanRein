@@ -81,20 +81,8 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 				return err
 			}
 			settled := int64(policy.BoundedSettlement("settled_uncancelable_unknown", int(reserved), 0))
-			if chainID.Valid && chainID.String != "" {
-				var curRes int64
-				if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM collab_chains WHERE chain_id = ?", chainID.String).Scan(&curRes); err != nil {
-					return err
-				}
-				nextRes := int64(policy.NextChainReserved(int(curRes), int(reserved)))
-				if _, err := tx.ExecContext(ctx,
-					`UPDATE collab_chains
-					    SET reserved_micro_usd = ?, spent_micro_usd = spent_micro_usd + ?, updated_at = ?
-					  WHERE chain_id = ?`,
-					nextRes, settled, now, chainID.String,
-				); err != nil {
-					return err
-				}
+			if err := releaseChainReservationTx(ctx, tx, chainID, reserved, settled, now); err != nil {
+				return err
 			}
 			if policy.CanTransitionUsageState("reserved", "settled_uncancelable_unknown") {
 				if _, err := tx.ExecContext(ctx,
@@ -124,6 +112,29 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 		return nil
 	})
 	return staleRuns, staleEff, err
+}
+
+// releaseChainReservationTx atomically releases reserved_micro_usd and adds settled_micro_usd
+// to collab_chains within the caller's write transaction (#139). Shared by SettleReservation,
+// FinalizePeerDispatchAtomic, and RecoverStaleRunsAndLeases.
+func releaseChainReservationTx(ctx context.Context, tx *sql.Tx, chainID sql.NullString, reserved, settled, now int64) error {
+	if !chainID.Valid || chainID.String == "" {
+		return nil
+	}
+	var curRes int64
+	if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd FROM collab_chains WHERE chain_id = ?", chainID.String).Scan(&curRes); err != nil {
+		return err
+	}
+	nextRes := int64(policy.NextChainReserved(int(curRes), int(reserved)))
+	_, err := tx.ExecContext(ctx,
+		`UPDATE collab_chains
+		    SET reserved_micro_usd = ?,
+		        spent_micro_usd    = spent_micro_usd + ?,
+		        updated_at         = ?
+		  WHERE chain_id = ?`,
+		nextRes, settled, now, chainID.String,
+	)
+	return err
 }
 
 // CountStaleRuns returns the count of runs requiring reconciliation or past heartbeat timeout (#30).

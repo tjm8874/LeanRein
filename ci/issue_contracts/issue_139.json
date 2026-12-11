@@ -1,0 +1,17 @@
+{
+  "issue": 139,
+  "base_commit": "c66d533",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue139_141_142_regression_test.go",
+  "repro_test": "TestIssue139_FinalizePeerDispatchReleasesChainReservation",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger.go",
+      "pattern": "releaseChainReservationTx\\("
+    },
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "func releaseChainReservationTx\\("
+    }
+  ]
+}

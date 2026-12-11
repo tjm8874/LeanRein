@@ -238,8 +238,13 @@ def main() -> int:
             print("Run `python3 ci/check_lean_axioms.py --update-locks` after owner review.", file=sys.stderr)
             return 1
 
+    gates_manifest = json.loads((ROOT / "ci/gates_manifest.json").read_text(encoding="utf-8"))
+    g3_schema = gates_manifest["gates"]["gate3_differential_and_sqlite_kernel"]
+    schema_tables = g3_schema["expected_regular_tables"]
+    schema_triggers = g3_schema["expected_triggers"]
+
     receipt = {
-        "schema_version": "1.12.1",
+        "schema_version": "1.12.2",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
         "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],
@@ -254,8 +259,9 @@ def main() -> int:
             f"kitproj/go2lean {policy_manifest['go2lean_version']} ({policy_manifest['go2lean_rev']})",
             "Go2Lean Lean runtime allowlist (" + ", ".join(policy_manifest["tcb_allowlist"]) + ")",
             "ci/check_lean_axioms.py",
+            "ci/check_lean_spec_faithfulness.py",
             "ci/check_guard_mutation.py",
-            "db/schema.sql (52 tables / 53 triggers)",
+            f"db/schema.sql ({schema_tables} tables / {schema_triggers} triggers)",
         ],
     }
     receipt_txt = json.dumps(receipt, indent=2, sort_keys=True) + "\n"

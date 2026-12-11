@@ -270,6 +270,18 @@ def check_100_relational_sql_trees() -> None:
         + "  FROM events e JOIN anc ON e.session_id = anc.id WHERE e.event_id <= anc.max_ev"
     )
 
+    import json
+
+    def _encode_rel_fork_json(leaf_sid: str, sess_rows: list[tuple[str, str, int | None]], ev_rows: list[tuple[int, str, str]]) -> str:
+        return json.dumps(
+            {
+                "leaf": leaf_sid,
+                "sessions": [[sid, pid or None, fseq] for sid, pid, fseq in sess_rows],
+                "events": [[eid, sid, tc] for eid, sid, tc in ev_rows],
+            },
+            separators=(",", ":"),
+        )
+
     rng = random.Random(13301)
     taints = ["none", "repo_pinned", "external"]
     cases = []
@@ -279,22 +291,28 @@ def check_100_relational_sql_trees() -> None:
     # with root repo_pinned event at event_id=1 and fork boundary exact (1) vs after (event_id=2 > 1).
     for depth in (0, 31, 32, 33):
         for ev_id in (1, 2):
-            sessions = [("d0", "", "")]
+            sessions: list[tuple[str, str, int | None]] = [("d0", "", None)]
             for step in range(1, depth + 1):
-                sessions.append((f"d{step}", f"d{step - 1}", "1"))
+                sessions.append((f"d{step}", f"d{step - 1}", 1))
             events = [(ev_id, "d0", "repo_pinned")]
             leaf = f"d{depth}"
             cases.append((f"depth={depth},ev={ev_id}", leaf, sessions, events))
-            s_str = ",".join(f"{a}:{b}:{c}" for a, b, c in sessions)
-            e_str = ",".join(f"{a}:{b}:{c}" for a, b, c in events)
-            batch_lines.append(f"{leaf}|{s_str}|{e_str}")
+            batch_lines.append(_encode_rel_fork_json(leaf, sessions, events))
+
+    # (#140) Special-character session IDs containing `,`, `:`, and `|` (lossless JSON oracle encoding).
+    for special_child in ("child,one", "sub:a|b,c"):
+        for ev_id in (1, 2):
+            sessions = [("sp0", "", None), (special_child, "sp0", 1)]
+            events = [(ev_id, "sp0", "repo_pinned")]
+            cases.append((f"special={special_child},ev={ev_id}", special_child, sessions, events))
+            batch_lines.append(_encode_rel_fork_json(special_child, sessions, events))
 
     for idx in range(100):
         n_sess = rng.randint(2, 7)
-        sessions = [("t0", "", "")]
+        sessions = [("t0", "", None)]
         for i in range(1, n_sess):
             parent = f"t{rng.randint(0, i - 1)}"
-            fork_seq = str(rng.randint(1, 5))
+            fork_seq = rng.randint(1, 5)
             sessions.append((f"t{i}", parent, fork_seq))
         events = []
         for eid in range(1, 8):
@@ -303,9 +321,7 @@ def check_100_relational_sql_trees() -> None:
             events.append((eid, sid, tc))
         leaf = f"t{n_sess - 1}"
         cases.append((f"rand#{idx}", leaf, sessions, events))
-        s_str = ",".join(f"{a}:{b}:{c}" for a, b, c in sessions)
-        e_str = ",".join(f"{a}:{b}:{c}" for a, b, c in events)
-        batch_lines.append(f"{leaf}|{s_str}|{e_str}")
+        batch_lines.append(_encode_rel_fork_json(leaf, sessions, events))
 
     oracle_outs, oracle_ms = _run_oracle_batch("rel-fork-batch", batch_lines)
     for (label, leaf, sessions, events), want_rank in zip(cases, oracle_outs):
@@ -335,8 +351,14 @@ def check_100_relational_sql_trees() -> None:
             f"Relational SQL CTE mismatch on {label} (leaf={leaf}): prod_sqlite={sql_rank} vs lean={want_rank}"
         )
 
+    # (#140) Verify malformed rel-fork-batch JSON line fails closed (non-zero exit).
+    oracle_bin = ROOT / "spec/.lake/build/bin/leanrein-oracle"
+    cmd = [str(oracle_bin), "rel-fork-batch"] if oracle_bin.is_file() else ["lake", "exe", "leanrein-oracle", "rel-fork-batch"]
+    bad = subprocess.run(cmd, cwd=str(ROOT / "spec"), input="not-valid-json\n", capture_output=True, text=True)
+    assert bad.returncode != 0, "#140 malformed rel-fork-batch input must fail closed with non-zero exit!"
+
     print(
-        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 boundary chains + 100/100 random fork trees "
+        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 + 4/4 special-char IDs + 100/100 random fork trees "
         f"matched Lean RelationalSqlSpec via production sessionAncestryCTE (oracle batch={oracle_ms:.1f}ms)."
     )
 
