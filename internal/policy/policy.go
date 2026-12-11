@@ -175,3 +175,20 @@ func IsSafeTargetRef(ref string) bool {
 	}
 	return true
 }
+
+// CanAutoReconcileChainBalance reports whether a collab_chains balance discrepancy
+// is uniquely backed by finalized usage_ledger rows and safe to auto-correct (#143).
+// Never auto-overwrites unbacked initial balances (finalizedCnt <= 0) or manual
+// adjustments where excess reserved exceeds finalized reservations or spent exceeds ledger.
+//
+//lean:ensures finalizedCnt <= 0 ==> !result
+//lean:ensures beforeRes <= ledgerRes ==> !result
+//lean:ensures ledgerSettled < beforeSpent ==> !result
+func CanAutoReconcileChainBalance(finalizedCnt, beforeRes, beforeSpent, ledgerRes, ledgerSettled, ledgerFinalizedRes int) bool {
+	if finalizedCnt <= 0 || beforeRes <= ledgerRes || ledgerSettled < beforeSpent {
+		return false
+	}
+	deltaRes := beforeRes - ledgerRes
+	deltaSpent := ledgerSettled - beforeSpent
+	return deltaRes <= ledgerFinalizedRes && deltaSpent <= deltaRes
+}

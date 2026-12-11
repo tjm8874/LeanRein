@@ -147,4 +147,9 @@ theorem CanRefundLedgerForEffect.correct : CanRefundLedgerForEffect.spec := by
   go_verify [CanRefundLedgerForEffect]
 go_spec CanRefundLedgerForEffect.correct
 
+theorem CanAutoReconcileChainBalance.correct : CanAutoReconcileChainBalance.spec := by
+  intro finalizedCnt beforeRes beforeSpent ledgerRes ledgerSettled ledgerFinalizedRes
+  go_verify [CanAutoReconcileChainBalance]
+go_spec CanAutoReconcileChainBalance.correct
+
 end LeanRein.Policy

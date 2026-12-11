@@ -241,4 +241,4 @@ python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 python3 "$ROOT_DIR/ci/check_stateful_conformance.py"
 
-echo "=== ALL LEANREIN v1.12.2 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.13.0 GATES PASSED ==="

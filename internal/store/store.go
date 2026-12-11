@@ -110,6 +110,10 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if _, err := s.ReconcileChainBalances(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("reconcile chain balances: %w", err)
+	}
 	return s, nil
 }
 

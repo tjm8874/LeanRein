@@ -230,17 +230,10 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 			return fmt.Errorf("lookup reservation %s: %w", reservationID, err)
 		}
 		state := "settled"
-		settled := actualMicroUSD
-		if settled < 0 {
-			settled = 0
-		}
-		if settled > reserved {
-			settled = reserved
-		}
 		if refund {
 			state = "refunded"
-			settled = 0
 		}
+		settled := int64(policy.BoundedSettlement(state, int(reserved), int(actualMicroUSD)))
 		if !policy.CanTransitionUsageState(curState, state) {
 			return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", reservationID, curState, state)
 		}

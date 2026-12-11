@@ -1,0 +1,21 @@
+{
+  "issue": 145,
+  "base_commit": "de0b0bc",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue143_144_145_test.go",
+  "repro_test": "TestIssue145_ITFTraceDirectReplayAndDST",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/RelationalSqlSpec.lean",
+      "pattern": "theorem multitable_chain_monus_conserves"
+    },
+    {
+      "file": "spec/LeanRein/OracleCli.lean",
+      "pattern": "itf-trace-batch"
+    },
+    {
+      "file": "ci/check_stateful_conformance.py",
+      "pattern": "check_sqlite_tlp_and_partial_index_equivalence"
+    }
+  ]
+}

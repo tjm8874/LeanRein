@@ -137,6 +137,86 @@ func releaseChainReservationTx(ctx context.Context, tx *sql.Tx, chainID sql.Null
 	return err
 }
 
+// ChainBalanceDiff reports a discrepancy between `collab_chains` materialized balances
+// and `usage_ledger` history (#143). Discrepancies uniquely backed by finalized ledger rows
+// (e.g., v1.12.1 peer settlements that did not release chain reservations) are auto-corrected
+// transactionally; unbacked initial balances or manual adjustments are reported without overwriting.
+type ChainBalanceDiff struct {
+	ChainID               string
+	BeforeReserved        int64
+	BeforeSpent           int64
+	LedgerReserved        int64
+	LedgerSettled         int64
+	LedgerFinalizedRes    int64
+	AutoCorrected         bool
+}
+
+// ReconcileChainBalances detects discrepancies between `collab_chains` and `usage_ledger`,
+// atomically correcting only ledger-backed v1.12.1 leak diffs while preserving active
+// reservations, normal chains, and unbacked/manual balances (#143).
+func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff, error) {
+	now := s.nowUnix()
+	var diffs []ChainBalanceDiff
+	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx,
+			`SELECT c.chain_id, c.reserved_micro_usd, c.spent_micro_usd,
+			        COALESCE(SUM(CASE WHEN u.state = 'reserved' THEN u.reserved_micro_usd ELSE 0 END), 0) AS l_res,
+			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown') THEN u.settled_micro_usd ELSE 0 END), 0) AS l_set,
+			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown','refunded') THEN u.reserved_micro_usd ELSE 0 END), 0),
+			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown','refunded') THEN 1 ELSE 0 END), 0)
+			   FROM collab_chains c
+			   LEFT JOIN usage_ledger u ON u.chain_id = c.chain_id
+			  GROUP BY c.chain_id, c.reserved_micro_usd, c.spent_micro_usd
+			 HAVING c.reserved_micro_usd != l_res OR c.spent_micro_usd != l_set`,
+		)
+		if err != nil {
+			return err
+		}
+		type cand struct {
+			d            ChainBalanceDiff
+			finalizedCnt int
+		}
+		var cands []cand
+		for rows.Next() {
+			var c cand
+			if err := rows.Scan(
+				&c.d.ChainID, &c.d.BeforeReserved, &c.d.BeforeSpent,
+				&c.d.LedgerReserved, &c.d.LedgerSettled, &c.d.LedgerFinalizedRes, &c.finalizedCnt,
+			); err != nil {
+				rows.Close()
+				return err
+			}
+			cands = append(cands, c)
+		}
+		rowsErr := rows.Err()
+		rows.Close()
+		if rowsErr != nil {
+			return rowsErr
+		}
+		for _, c := range cands {
+			// (#143) Route auto-reconciliation safety predicate through Lean-verified policy.CanAutoReconcileChainBalance.
+			if policy.CanAutoReconcileChainBalance(
+				c.finalizedCnt, int(c.d.BeforeReserved), int(c.d.BeforeSpent),
+				int(c.d.LedgerReserved), int(c.d.LedgerSettled), int(c.d.LedgerFinalizedRes),
+			) {
+				_, uErr := tx.ExecContext(ctx,
+					`UPDATE collab_chains
+					    SET reserved_micro_usd = ?, spent_micro_usd = ?, updated_at = ?
+					  WHERE chain_id = ?`,
+					c.d.LedgerReserved, c.d.LedgerSettled, now, c.d.ChainID,
+				)
+				if uErr != nil {
+					return uErr
+				}
+				c.d.AutoCorrected = true
+			}
+			diffs = append(diffs, c.d)
+		}
+		return rowsErr
+	})
+	return diffs, err
+}
+
 // CountStaleRuns returns the count of runs requiring reconciliation or past heartbeat timeout (#30).
 func (s *Store) CountStaleRuns(ctx context.Context, staleAfterSec int64) int {
 	if staleAfterSec <= 0 {

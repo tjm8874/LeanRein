@@ -407,6 +407,8 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.RelationalSqlSpec.relational_fork_cte_monotone", policy.EscalateTaintRank(0, 2) == 2 && policy.EscalateTaintRank(2, 0) == 2},
 		{"LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated", policy.IsEventVisibleInFork(1, 1) && !policy.IsEventVisibleInFork(2, 1)},
 		{"LeanRein.RelationalSqlSpec.relational_usage_summary_conserves", policy.BoundedSettlement("settled_uncancelable_unknown", 250, 0) == 250},
+		{"LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves", policy.NextChainReserved(200, 50) == 150 && policy.NextChainReserved(50, 50) == 0},
+		{"LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger", !policy.CanRefundLedgerForEffect("confirmed") && !policy.CanRefundLedgerForEffect("reconcile_required")},
 		{"LeanRein.Bridge.fsm_run_terminal_absorbing", !policy.CanTransitionRunStatus("completed", "running") && !policy.CanTransitionRunStatus("cancelled", "running") && !policy.CanTransitionRunStatus("reconcile_required", "completed") && policy.CanTransitionRunStatus("reconcile_required", "cancelled") && policy.CanTransitionRunStatus("running", "completed")},
 		{"LeanRein.Bridge.fsm_run_can_step_guard", !policy.CanStepRunStatus("reconcile_required") && !policy.CanStepRunStatus("completed") && policy.CanStepRunStatus("running")},
 		{"LeanRein.Bridge.fsm_approval_pending_only", policy.CanTransitionApprovalStatus("pending", "approved") && !policy.CanTransitionApprovalStatus("approved", "rejected")},
@@ -422,6 +424,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.budget_quota_evacuate_cliff", !policy.ShouldEvacuateQuota(94) && policy.ShouldEvacuateQuota(95)},
 		{"LeanRein.Bridge.fsm_usage_ledger_reserved_only", policy.CanTransitionUsageState("reserved", "settled") && policy.CanTransitionUsageState("reserved", "refunded") && !policy.CanTransitionUsageState("settled", "refunded") && !policy.CanTransitionUsageState("refunded", "settled")},
 		{"LeanRein.Bridge.peer_joint_refund_guard_sound", !policy.CanRefundLedgerForEffect("confirmed") && !policy.CanRefundLedgerForEffect("reconcile_required") && policy.CanRefundLedgerForEffect("prepared")},
+		{"LeanRein.Bridge.reconcile_chain_balance_safe", policy.CanAutoReconcileChainBalance(1, 50, 0, 0, 20, 50) && !policy.CanAutoReconcileChainBalance(0, 200000, 0, 0, 0, 0)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !tc.ok {

@@ -363,9 +363,123 @@ def check_100_relational_sql_trees() -> None:
     )
 
 
+def check_sqlite_tlp_and_partial_index_equivalence() -> None:
+    """Gate 3 (#145, clean-room SQLancer TLP + NOT INDEXED equivalence):
+    1. Verifies partial index `idx_external_effects_receipt_joint_guard` is used by EXPLAIN QUERY PLAN
+       (no `SCAN e` regression) and produces 100% identical results to `NOT INDEXED` full scan.
+    2. Verifies SQLancer 3-valued logic partitioning (WHERE P ∪ WHERE NOT (P) ∪ WHERE (P) IS NULL == ALL)
+       across `external_effects`, `usage_ledger`, and `events` containing NULL columns."""
+    con = _init_trace_db(10_000)
+    # Seed boundary rows with NULL and non-NULL external_receipt_id, chain_id, and run_id
+    con.execute(
+        "INSERT INTO collab_chains(chain_id, session_id, project_id, stage, lead_editor_principal_id, lead_model_family, max_collab_hops, chain_budget_micro_usd, reserved_micro_usd, spent_micro_usd, created_at, updated_at) "
+        "VALUES ('ch-tlp','s1','p1','drafting',NULL,'human',5,5000,100,0,1,1)"
+    )
+    eff_rows = [
+        ("e-null-1", None, "confirmed"),
+        ("e-null-2", None, "reconcile_required"),
+        ("e-res-1", "res:r1", "confirmed"),
+        ("e-unk-1", "settled_unknown:r2", "confirmed"),
+        ("e-rec-1", "reconciled:r3", "reconcile_required"),
+        ("e-fail-1", "res:r4", "failed"),
+        ("e-prep-1", "res:r5", "prepared"),
+    ]
+    for eid, rcpt, st in eff_rows:
+        con.execute(
+            "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, external_receipt_id, status, updated_at) "
+            "VALUES (?,'p1',NULL,'r-tlp','s1','scm_merge','main',?,'sha',?,?,1)",
+            (eid, "ik-" + eid, rcpt, st),
+        )
+    ledger_rows = [
+        ("u-null-1", None, 100, 0, "reserved"),
+        ("u-ch-1", "ch-tlp", 100, 0, "reserved"),
+        ("u-ch-2", "ch-tlp", 50, 20, "settled"),
+        ("u-null-2", None, 50, 0, "refunded"),
+    ]
+    for uid, cid, res_u, set_u, st in ledger_rows:
+        con.execute(
+            "INSERT INTO usage_ledger(reservation_id, run_id, chain_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
+            "VALUES (?,NULL,?,'r-tlp','p1','human:owner','2026-12-11','0.9.5','local','qwen',?,?,?,1)",
+            (uid, cid, res_u, set_u, st),
+        )
+    for eid, tc in [(1, "none"), (2, "repo_pinned"), (3, "external")]:
+        con.execute(
+            "INSERT INTO events(event_id, session_id, run_id, turn_seq, kind, taint_class, parts_json, text_content, created_at) "
+            "VALUES (?, 's1', NULL, ?, 'user_msg', ?, '[]', 'ev', 1)",
+            (eid, eid, tc),
+        )
+
+    # 1. EXPLAIN QUERY PLAN partial-index check + NOT INDEXED exact result equivalence
+    for probe_res in ("r1", "r2", "r3", "r4", "r5", "missing"):
+        params = (f"res:{probe_res}", f"settled_unknown:{probe_res}", f"reconciled:{probe_res}")
+        plan = " | ".join(
+            row[3]
+            for row in con.execute(
+                "EXPLAIN QUERY PLAN SELECT effect_id FROM external_effects e "
+                "WHERE e.external_receipt_id IN (?,?,?) AND e.status IN ('confirmed','reconcile_required')",
+                params,
+            ).fetchall()
+        )
+        assert "SEARCH e USING INDEX idx_external_effects_receipt_joint_guard" in plan and "SCAN e" not in plan, (
+            f"#145 partial index plan regression: {plan}"
+        )
+        idx_res = sorted(
+            r[0]
+            for r in con.execute(
+                "SELECT effect_id FROM external_effects e "
+                "WHERE e.external_receipt_id IN (?,?,?) AND e.status IN ('confirmed','reconcile_required')",
+                params,
+            ).fetchall()
+        )
+        scan_res = sorted(
+            r[0]
+            for r in con.execute(
+                "SELECT effect_id FROM external_effects e NOT INDEXED "
+                "WHERE e.external_receipt_id IN (?,?,?) AND e.status IN ('confirmed','reconcile_required')",
+                params,
+            ).fetchall()
+        )
+        assert idx_res == scan_res, f"#145 partial-index vs NOT INDEXED mismatch for {probe_res}: {idx_res} != {scan_res}"
+
+    # 2. SQLancer TLP 3-valued partitioning: (WHERE P) ∪ (WHERE NOT (P)) ∪ (WHERE (P) IS NULL) == ALL
+    tlp_checks = [
+        (
+            "external_effects",
+            "effect_id",
+            "(external_receipt_id IN ('res:r1','settled_unknown:r2','reconciled:r3') AND status IN ('confirmed','reconcile_required'))",
+        ),
+        (
+            "usage_ledger",
+            "reservation_id",
+            "(chain_id = 'ch-tlp' AND state = 'reserved')",
+        ),
+        (
+            "events",
+            "event_id",
+            "(run_id = 'r-tlp' OR taint_class = 'external')",
+        ),
+    ]
+    for tbl, pk, pred in tlp_checks:
+        all_pks = sorted(r[0] for r in con.execute(f"SELECT {pk} FROM {tbl}").fetchall())
+        t_pks = [r[0] for r in con.execute(f"SELECT {pk} FROM {tbl} WHERE {pred}").fetchall()]
+        f_pks = [r[0] for r in con.execute(f"SELECT {pk} FROM {tbl} WHERE NOT ({pred})").fetchall()]
+        n_pks = [r[0] for r in con.execute(f"SELECT {pk} FROM {tbl} WHERE ({pred}) IS NULL").fetchall()]
+        combined = sorted(t_pks + f_pks + n_pks)
+        assert len(combined) == len(set(combined)) and combined == all_pks, (
+            f"#145 TLP partition violation on {tbl}: all={all_pks} vs T={t_pks} F={f_pks} N={n_pks}"
+        )
+
+    con.close()
+    print(
+        "[Gate 3 SQLite TLP & Partial-Index Equivalence] OK: 6/6 partial-index vs NOT INDEXED probes "
+        "and 3/3 TLP 3-valued NULL partitions verified 100% equivalent."
+    )
+
+
 def main() -> int:
     check_500_stateful_traces()
     check_100_relational_sql_trees()
+    check_sqlite_tlp_and_partial_index_equivalence()
     return 0
 
 

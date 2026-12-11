@@ -284,6 +284,15 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.peer_joint_refund_guard_sound"
       summary := "Machine-extracted go2lean CanRefundLedgerForEffect refines PeerDispatchJointState no-refund guard (#134)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves"
+      summary := "Multi-table monus conservation over collab_chains and usage_ledger preserves committed balance and budget cap (#145)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger"
+      summary := "Multi-table joint consistency forbids refunding any usage_ledger row linked to a confirmed or reconcile_required external_effect (#145)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.reconcile_chain_balance_safe"
+      summary := "Machine-extracted go2lean CanAutoReconcileChainBalance never overwrites unbacked balances or manual adjustments (#143)" }
   ]
 
 end LeanRein

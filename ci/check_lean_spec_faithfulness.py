@@ -184,28 +184,82 @@ def _has_nonneg_guard(var: str, context: str) -> bool:
     return any(re.search(p, context) for p in patterns)
 
 
-def _check_vacuous_hypotheses(hyps: str, nat_vars: set[str]) -> list[str]:
-    """Detect trivially unsatisfiable hypothesis conjunctions."""
+def _extract_typed_vars(sig: str, type_name: str) -> set[str]:
+    """Extract variable names explicitly typed as `type_name` (e.g., `Nat` or `Int`) from binders."""
+    out: set[str] = set()
+    for m in re.finditer(rf"[\(\{{]\s*([A-Za-z_][A-Za-z0-9_\s]*?)\s*:\s*{re.escape(type_name)}\b", sig):
+        for tok in m.group(1).split():
+            if tok and tok[0].isalpha() or tok.startswith("_"):
+                out.add(tok)
+    return out
+
+
+def _split_top_level_binders(hyps: str) -> list[str]:
+    """Extract top-level `(...)` / `[...]` binder bodies with balanced delimiter tracking."""
+    binders: list[str] = []
+    depth = 0
+    start = -1
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    close_ch = ""
+    for i, ch in enumerate(hyps):
+        if depth == 0 and ch in pairs:
+            depth = 1
+            start = i + 1
+            close_ch = pairs[ch]
+        elif depth > 0:
+            if ch in pairs and pairs[ch] == close_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    binders.append(hyps[start:i])
+    return binders
+
+
+_NON_CONJUNCTIVE_RE = re.compile(r"(?:∨|\\/|→|->|↔|<->|¬|\bNot\b|\bOr\b)")
+
+
+def _check_vacuous_hypotheses(hyps: str, nat_vars: set[str], int_vars: set[str] | None = None) -> list[str]:
+    """Detect trivially unsatisfiable hypothesis conjunctions (#144: disjunction & Rat/dense-order safe)."""
     reasons: list[str] = []
-    # Check direct `False` binder like `(h : False)`
-    if re.search(r":\s*False\b", hyps):
-        reasons.append("hypothesis assumes `False` directly")
-    # Literal contradictions like `(h : 1 = 2)` or `(h : 3 < 2)`
-    for m in LITERAL_EQ_RE.finditer(hyps):
+    int_like_vars = set(nat_vars) | set(int_vars or set())
+    binders = _split_top_level_binders(hyps)
+    conjunctive_props: list[str] = []
+
+    for b in binders:
+        if ":" not in b:
+            continue
+        prop = b.split(":", 1)[1].strip()
+        # Check direct `False` binder like `(h : False)`
+        if re.fullmatch(r"False", prop):
+            reasons.append("hypothesis assumes `False` directly")
+            continue
+        # (#144) Never collapse disjunctions, implications, or negations into a single interval!
+        if _NON_CONJUNCTIVE_RE.search(prop):
+            continue
+        conjunctive_props.append(prop)
+
+    conj_text = " ∧ ".join(conjunctive_props)
+    # Literal contradictions like `(h : 1 = 2)` or `(h : 3 < 2)` in conjunctive hypotheses only
+    for m in LITERAL_EQ_RE.finditer(conj_text):
         if int(m.group(1)) != int(m.group(2)):
             reasons.append(f"contradictory literal equality `{m.group(0)}`")
-    for m in LITERAL_LT_RE.finditer(hyps):
+    for m in LITERAL_LT_RE.finditer(conj_text):
         if not (int(m.group(1)) < int(m.group(2))):
             reasons.append(f"contradictory literal inequality `{m.group(0)}`")
-    for m in LITERAL_GT_RE.finditer(hyps):
+    for m in LITERAL_GT_RE.finditer(conj_text):
         if not (int(m.group(1)) > int(m.group(2))):
             reasons.append(f"contradictory literal inequality `{m.group(0)}`")
 
-    # Track integer interval [lo, hi] and forbidden exact values per variable
+    # Track integer interval [lo, hi] and forbidden exact values ONLY for explicitly typed Nat/Int vars (#144).
     bounds: dict[str, list[int | None]] = {v: [0, None] for v in nat_vars}
+    for v in (int_vars or set()):
+        bounds.setdefault(v, [None, None])
     neq_vals: dict[str, set[int]] = {}
 
     def _upd(var: str, op: str, val: int) -> None:
+        if var not in int_like_vars:
+            return
         lo, hi = bounds.get(var, [None, None])
         if op in ("<=", "≤"):
             hi = val if hi is None else min(hi, val)
@@ -224,11 +278,11 @@ def _check_vacuous_hypotheses(hyps: str, nat_vars: set[str]) -> list[str]:
 
     flip = {"<": ">", ">": "<", "<=": ">=", "≤": "≥", ">=": "<=", "≥": "≤", "=": "=", "!=": "!=", "≠": "≠"}
 
-    # Only scan hypothesis propositions (inside `(... : ...)` or `[... : ...]`)
-    for m in BOUND_VAR_OP_NUM_RE.finditer(hyps):
-        _upd(m.group(1), m.group(2), int(m.group(3)))
-    for m in BOUND_NUM_OP_VAR_RE.finditer(hyps):
-        _upd(m.group(3), flip[m.group(2)], int(m.group(1)))
+    for prop in conjunctive_props:
+        for m in BOUND_VAR_OP_NUM_RE.finditer(prop):
+            _upd(m.group(1), m.group(2), int(m.group(3)))
+        for m in BOUND_NUM_OP_VAR_RE.finditer(prop):
+            _upd(m.group(3), flip[m.group(2)], int(m.group(1)))
 
     for var, (lo, hi) in sorted(bounds.items()):
         if lo is not None and hi is not None:
@@ -286,13 +340,14 @@ def lint_lean_dir(root: Path) -> dict:
                 )
                 hyps, concl = _split_hypotheses_and_conclusion(sig_after_name)
                 nat_vars = _extract_nat_vars(hyps)
+                int_vars = _extract_typed_vars(hyps, "Int")
                 # Guard context includes hypotheses and explicit `→`/`->` antecedents ONLY (never the final conclusion!)
                 arrow_parts = re.split(r"(?:→|->)", concl)
                 antecedents = " ".join(arrow_parts[:-1]) if len(arrow_parts) > 1 else ""
                 guard_ctx = hyps + " " + antecedents
 
-                # 1. Vacuous hypothesis check (always enforced)
-                for reason in _check_vacuous_hypotheses(hyps, nat_vars):
+                # 1. Vacuous hypothesis check (always enforced; #144 disjunction & Rat-safe)
+                for reason in _check_vacuous_hypotheses(hyps, nat_vars, int_vars):
                     findings.append({
                         "file": rel,
                         "line": decl_start_line,

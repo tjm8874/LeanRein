@@ -66,7 +66,7 @@ type RunIDArgs struct {
 func (b *Broker) NewServer() *sdkmcp.Server {
 	srv := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    "leanrein",
-		Version: "1.12.2",
+		Version: "1.13.0",
 	}, nil)
 
 	objOut := map[string]any{"type": "object"}

@@ -1,0 +1,17 @@
+{
+  "issue": 144,
+  "base_commit": "de0b0bc",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue143_144_145_test.go",
+  "repro_test": "TestIssue144_FaithfulnessLinterDisjunctionAndRat",
+  "required_production_callsites": [
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "_NON_CONJUNCTIVE_RE"
+    },
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "_extract_typed_vars"
+    }
+  ]
+}

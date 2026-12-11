@@ -75,6 +75,60 @@ private def evalTraceLine (line : String) : String :=
     | none => "err|bad_cap"
   | _ => "err|bad_format"
 
+private def evalItfTraceLine (line : String) : Except String String := do
+  -- (#145) Quint-compatible ITF JSON trace emitter for direct Go Store DST replay.
+  -- Input: `<cap>|<ev1>,<ev2>,...`
+  match line.splitOn "|" with
+  | [capStr, evsStr] =>
+    match capStr.toNat? with
+    | some cap =>
+      let initSt := LeanRein.StatefulConformance.initTraceState cap true
+      let toks := if evsStr.isEmpty then [] else evsStr.splitOn ","
+      let initObj : Lean.Json := Lean.Json.mkObj
+        [ ("#meta", Lean.Json.mkObj [("index", Lean.Json.num 0)])
+        , ("action", Lean.Json.str "init")
+        , ("ok", Lean.Json.bool true)
+        , ("reserved", Lean.Json.num initSt.reserved)
+        , ("settled", Lean.Json.num initSt.settled)
+        , ("refunded", Lean.Json.num initSt.refunded)
+        , ("committed", Lean.Json.num initSt.committedTotal)
+        , ("joint", Lean.Json.str (jointToWire initSt.joint))
+        , ("egress_allowed", Lean.Json.bool initSt.egressAllowed)
+        ]
+      let mut st := initSt
+      let mut states : Array Lean.Json := #[initObj]
+      let mut idx : Nat := 1
+      for tok in toks do
+        match parseTraceEvent tok with
+        | some ev =>
+          let (nxt, ok) := LeanRein.StatefulConformance.traceStep st ev
+          st := nxt
+          states := states.push (Lean.Json.mkObj
+            [ ("#meta", Lean.Json.mkObj [("index", Lean.Json.num idx)])
+            , ("action", Lean.Json.str tok)
+            , ("ok", Lean.Json.bool ok)
+            , ("reserved", Lean.Json.num st.reserved)
+            , ("settled", Lean.Json.num st.settled)
+            , ("refunded", Lean.Json.num st.refunded)
+            , ("committed", Lean.Json.num st.committedTotal)
+            , ("joint", Lean.Json.str (jointToWire st.joint))
+            , ("egress_allowed", Lean.Json.bool st.egressAllowed)
+            ])
+          idx := idx + 1
+        | none =>
+          throw s!"unknown trace event token: {tok}"
+      let doc := Lean.Json.mkObj
+        [ ("#meta", Lean.Json.mkObj
+            [ ("format", Lean.Json.str "ITF")
+            , ("source", Lean.Json.str "LeanRein.StatefulConformance")
+            , ("cap", Lean.Json.num cap)
+            ])
+        , ("states", Lean.Json.arr states)
+        ]
+      return doc.compress
+    | none => throw s!"invalid cap: {capStr}"
+  | _ => throw s!"invalid trace line format: {line}"
+
 private def parseSessionJson (j : Lean.Json) : Except String LeanRein.RelationalSqlSpec.SessionRow := do
   let arr ← j.getArr?
   if h : arr.size = 3 then
@@ -190,6 +244,18 @@ def main (args : List String) : IO UInt32 := do
       let t := ln.trimAscii.toString
       if !t.isEmpty then
         IO.println (evalTraceLine t)
+    return 0
+  | ["itf-trace-batch"] =>
+    let stdin ← IO.getStdin
+    let raw ← stdin.readToEnd
+    for ln in raw.splitOn "\n" do
+      let t := ln.trimAscii.toString
+      if !t.isEmpty then
+        match evalItfTraceLine t with
+        | .ok out => IO.println out
+        | .error msg =>
+          IO.eprintln s!"itf-trace-batch error: {msg}"
+          return 2
     return 0
   | ["rel-fork-batch"] =>
     let stdin ← IO.getStdin

@@ -183,4 +183,7 @@ theorem fsm_usage_ledger_reserved_only : LeanRein.Policy.CanTransitionUsageState
 theorem peer_joint_refund_guard_sound : LeanRein.Policy.CanRefundLedgerForEffect.spec :=
   LeanRein.Policy.CanRefundLedgerForEffect.correct
 
+theorem reconcile_chain_balance_safe : LeanRein.Policy.CanAutoReconcileChainBalance.spec :=
+  LeanRein.Policy.CanAutoReconcileChainBalance.correct
+
 end LeanRein.Bridge

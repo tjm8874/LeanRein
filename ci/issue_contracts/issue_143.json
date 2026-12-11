@@ -1,0 +1,17 @@
+{
+  "issue": 143,
+  "base_commit": "de0b0bc",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue143_144_145_test.go",
+  "repro_test": "TestIssue143_LegacyChainBalanceReconciliationOnOpen",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "func \\(s \\*Store\\) ReconcileChainBalances\\("
+    },
+    {
+      "file": "internal/store/store.go",
+      "pattern": "s\\.ReconcileChainBalances\\("
+    }
+  ]
+}

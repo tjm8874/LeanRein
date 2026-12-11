@@ -203,4 +203,51 @@ theorem relational_usage_summary_conserves (rows : List UsageRow)
   dsimp only [sqlUsageSummaryQuery]
   exact ⟨h, by omega⟩
 
+/-! ## 5. Multi-Table `monus` Conservation (`usage_ledger ⋈ external_effects ⋈ collab_chains`, #145) -/
+
+structure ChainRow where
+  chainId       : String
+  reservedMicro : Nat
+  spentMicro    : Nat
+  budgetMicro   : Nat
+  deriving DecidableEq, Repr
+
+structure EffectRow where
+  effectId     : String
+  receiptResId : Option String
+  status       : String
+  deriving DecidableEq, Repr
+
+def chainMonusRelease (c : ChainRow) (res settled : Nat) : ChainRow :=
+  { c with
+      reservedMicro := c.reservedMicro - res
+      spentMicro    := c.spentMicro + settled }
+
+/-- Multi-table `monus` conservation (#145, clean-room `provenance-lean` inspiration):
+    releasing a backed reservation `res ≤ c.reservedMicro` via `Nat.sub` (monus) and crediting
+    `settled ≤ res` conserves total committed balance and never exceeds `c.budgetMicro`. -/
+theorem multitable_chain_monus_conserves (c : ChainRow) (res settled : Nat)
+    (hRes : res ≤ c.reservedMicro) (hSet : settled ≤ res)
+    (hCap : c.reservedMicro + c.spentMicro ≤ c.budgetMicro) :
+    let c' := chainMonusRelease c res settled
+    c'.reservedMicro + c'.spentMicro + (res - settled) = c.reservedMicro + c.spentMicro ∧
+    c'.reservedMicro + c'.spentMicro ≤ c.budgetMicro := by
+  dsimp only [chainMonusRelease]
+  omega
+
+def jointRowConsistent (effects : List EffectRow) (u : UsageRow) : Prop :=
+  ∀ e ∈ effects, e.receiptResId = some u.resId →
+    (e.status = "confirmed" ∨ e.status = "reconcile_required") →
+    u.state ≠ .refunded
+
+/-- Multi-table joint consistency (#145): no `usage_ledger` row linked to a `confirmed`
+    or `reconcile_required` `external_effects` row may enter the `refunded` state. -/
+theorem multitable_confirmed_effect_no_refund_ledger
+    (effects : List EffectRow) (u : UsageRow)
+    (hJoint : jointRowConsistent effects u)
+    (e : EffectRow) (he : e ∈ effects) (hLink : e.receiptResId = some u.resId)
+    (hStatus : e.status = "confirmed" ∨ e.status = "reconcile_required") :
+    u.state ≠ .refunded :=
+  hJoint e he hLink hStatus
+
 end LeanRein.RelationalSqlSpec

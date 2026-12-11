@@ -373,4 +373,17 @@ abbrev IsSafeTargetRef.spec : Prop :=
   ∀ (ref : GoString),
     ⦃ True ⦄ IsSafeTargetRef ref ⦃ fun result => (result = true) → (ref ≠ (default : GoString)) ⦄
 
+/-- `func CanAutoReconcileChainBalance(finalizedCnt int, beforeRes int, beforeSpent int, ledgerRes int, ledgerSettled int, ledgerFinalizedRes int) bool` (policy.go:187) -/
+def CanAutoReconcileChainBalance (finalizedCnt : Int64) (beforeRes : Int64) (beforeSpent : Int64) (ledgerRes : Int64) (ledgerSettled : Int64) (ledgerFinalizedRes : Int64) : GoM Bool := do
+  if ((finalizedCnt ≤ 0) ∨ (beforeRes ≤ ledgerRes)) ∨ (ledgerSettled < beforeSpent) then
+    return false
+  let deltaRes : Int64 := beforeRes - ledgerRes
+  let deltaSpent : Int64 := ledgerSettled - beforeSpent
+  return decide ((deltaRes ≤ ledgerFinalizedRes) ∧ (deltaSpent ≤ deltaRes))
+
+/-- The contract of `CanAutoReconcileChainBalance`. -/
+abbrev CanAutoReconcileChainBalance.spec : Prop :=
+  ∀ (finalizedCnt : Int64) (beforeRes : Int64) (beforeSpent : Int64) (ledgerRes : Int64) (ledgerSettled : Int64) (ledgerFinalizedRes : Int64),
+    ⦃ True ⦄ CanAutoReconcileChainBalance finalizedCnt beforeRes beforeSpent ledgerRes ledgerSettled ledgerFinalizedRes ⦃ fun result => ((finalizedCnt.toInt ≤ 0) → (¬ (result = true))) ∧ ((beforeRes.toInt ≤ ledgerRes.toInt) → (¬ (result = true))) ∧ ((ledgerSettled.toInt < beforeSpent.toInt) → (¬ (result = true))) ⦄
+
 end LeanRein.Policy
