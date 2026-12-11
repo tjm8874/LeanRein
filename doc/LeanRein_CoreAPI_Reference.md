@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.15.0`)
+# LeanRein Core API Reference (`v1.16.0`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,12 +9,12 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.15.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.16.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
 | Public HTTP REST / SSE / MCP Operations | **70 operations** across **66 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
-| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**58 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **97 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
+| Formal Verification Catalog | **104 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1404,3 +1404,10 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 95 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_transitions` | Machine-extracted go2lean CanTransitionMergeQueueStatus blocks transitions out of merged/aborted (#147) |
 | 96 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_terminal` | Machine-extracted go2lean IsTerminalCollabChainStage identifies completed/aborted as absorbing (#147) |
 | 97 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_transitions` | Machine-extracted go2lean CanTransitionCollabChainStage blocks transitions out of completed/aborted (#147) |
+| 98 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.paired_devices_revoked_absorbing` | Lean SSOTIr paired_devices.status FSM makes revoked strictly absorbing (revoked -> active impossible, #151) |
+| 99 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_active` | Machine-extracted go2lean IsPairedDeviceActive identifies active paired devices (#151) |
+| 100 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_terminal` | Machine-extracted go2lean IsTerminalPairedDeviceStatus identifies revoked as absorbing (#151) |
+| 101 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_transitions` | Machine-extracted go2lean CanTransitionPairedDeviceStatus allows only active -> revoked (#151) |
+| 102 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_session_token_guard` | Machine-extracted go2lean CanApproveWithSessionToken forbids session_token for high-risk or critical scopes (#151) |
+| 103 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_device_key_guard` | Machine-extracted go2lean CanApproveWithDeviceKey forbids device_key for high-risk or critical scopes (#151) |
+| 104 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_hardware_device_kind_guard` | Machine-extracted go2lean IsHardwareBiometricDeviceKind restricts hardware attestation to enrolled biometric_wearable/smartphone_pwa (#151) |

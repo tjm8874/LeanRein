@@ -204,4 +204,22 @@ theorem fsm_collab_chain_terminal : LeanRein.Policy.IsTerminalCollabChainStage.s
 theorem fsm_collab_chain_transitions : LeanRein.Policy.CanTransitionCollabChainStage.spec :=
   LeanRein.Policy.CanTransitionCollabChainStage.correct
 
+theorem fsm_paired_device_active : LeanRein.Policy.IsPairedDeviceActive.spec :=
+  LeanRein.Policy.IsPairedDeviceActive.correct
+
+theorem fsm_paired_device_terminal : LeanRein.Policy.IsTerminalPairedDeviceStatus.spec :=
+  LeanRein.Policy.IsTerminalPairedDeviceStatus.correct
+
+theorem fsm_paired_device_transitions : LeanRein.Policy.CanTransitionPairedDeviceStatus.spec :=
+  LeanRein.Policy.CanTransitionPairedDeviceStatus.correct
+
+theorem approval_session_token_guard : LeanRein.Policy.CanApproveWithSessionToken.spec :=
+  LeanRein.Policy.CanApproveWithSessionToken.correct
+
+theorem approval_device_key_guard : LeanRein.Policy.CanApproveWithDeviceKey.spec :=
+  LeanRein.Policy.CanApproveWithDeviceKey.correct
+
+theorem approval_hardware_device_kind_guard : LeanRein.Policy.IsHardwareBiometricDeviceKind.spec :=
+  LeanRein.Policy.IsHardwareBiometricDeviceKind.correct
+
 end LeanRein.Bridge

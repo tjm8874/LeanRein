@@ -330,6 +330,13 @@ def main() -> int:
         con.execute("INSERT INTO paired_devices VALUES ('dev_phone','human:owner','smartphone_pwa','iPhone FaceID','pem_phone',1,1,0,'active',1000,NULL)")
         con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,0,'active',1000,NULL)")
         con.execute("INSERT INTO paired_devices VALUES ('dev_cli','human:owner','desktop_cli','Laptop CLI','pem_cli',0,1,0,'active',1000,NULL)")
+        con.execute("INSERT INTO paired_devices VALUES ('dev_rev','human:owner','desktop_cli','Revoked CLI','pem_rev',0,1,0,'active',1000,NULL)")
+        con.execute("UPDATE paired_devices SET status='revoked', revoked_at=1001 WHERE device_id='dev_rev'")
+    expect_abort(
+        con,
+        "paired_devices revoked -> active un-revocation rejected (#151)",
+        "UPDATE paired_devices SET status='active', revoked_at=NULL WHERE device_id='dev_rev'",
+    )
 
     # Trust core override requires visual_diff_capable=1 + hardware_biometric_visual_diff + 1-time challenge bound to target_approval_id & summary_sha256
     with con:

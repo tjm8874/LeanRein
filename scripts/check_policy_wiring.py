@@ -23,10 +23,12 @@ MANIFEST_PATH = ROOT / "ci/policy_manifest.json"
 WIRING_RULES_PATH = ROOT / "ci/policy_wiring_rules.gen.json"
 
 
-def load_lean_wiring_rules() -> tuple[list[tuple[re.Pattern[str], str]], list[dict]]:
+def load_lean_wiring_rules(
+    wiring_rules_path: pathlib.Path = WIRING_RULES_PATH,
+) -> tuple[list[tuple[re.Pattern[str], str]], list[dict]]:
     """Load Lean-generated Gate 2F cliff regexes and Go AST method wiring rules (#135).
     Zero handwritten cliff numeric literals or per-FSM wiring arrays in Python."""
-    raw = json.loads(WIRING_RULES_PATH.read_text(encoding="utf-8"))
+    raw = json.loads(wiring_rules_path.read_text(encoding="utf-8"))
     cliffs = [
         (re.compile(item["regex"]), item["description"])
         for item in raw["forbidden_cliff_patterns"]

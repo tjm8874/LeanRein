@@ -144,9 +144,11 @@ def renderGoConstants : String :=
   "\tQuotaEvacuatePct       = " ++ toString LeanRein.Constants.quotaEvacuatePct ++ "\n" ++
   "\tMaxCompactionPending   = " ++ toString LeanRein.Constants.maxCompactionPending ++ "\n" ++
   "\tMaxInlineOverflowBytes = " ++ toString LeanRein.Constants.maxInlineOverflowBytes ++ "\n" ++
-  "\tMaxChallengeTTLSec     = " ++ toString LeanRein.Constants.maxChallengeTTLSec ++ "\n" ++
-  "\tDefaultIdleTTLSec      = " ++ toString LeanRein.Constants.defaultIdleTTLSec ++ "\n" ++
-  "\tDefaultHardTTLSec      = " ++ toString LeanRein.Constants.defaultHardTTLSec ++ "\n" ++
+  "\tDefaultChallengeTTLSec  = " ++ toString LeanRein.Constants.defaultChallengeTTLSec ++ "\n" ++
+  "\tMaxChallengeTTLSec      = " ++ toString LeanRein.Constants.maxChallengeTTLSec ++ "\n" ++
+  "\tDefaultIdleTTLSec       = " ++ toString LeanRein.Constants.defaultIdleTTLSec ++ "\n" ++
+  "\tDefaultHardTTLSec       = " ++ toString LeanRein.Constants.defaultHardTTLSec ++ "\n" ++
+  "\tApprovalHardTTLMaxSec   = " ++ toString LeanRein.Constants.approvalHardTTLMaxSec ++ "\n" ++
   "\tCanonicalRegularTables  = " ++ toString LeanRein.Constants.canonicalRegularTables ++ "\n" ++
   "\tCanonicalTotalTables    = " ++ toString LeanRein.Constants.canonicalTotalTables ++ "\n" ++
   "\tCanonicalTriggers       = " ++ toString LeanRein.Constants.canonicalTriggers ++ "\n" ++
@@ -156,6 +158,7 @@ def renderGoConstants : String :=
   "\tLegacyV120Triggers      = " ++ toString LeanRein.Constants.legacyV120Triggers ++ "\n" ++
   "\tLegacyV180Triggers      = " ++ toString LeanRein.Constants.legacyV180Triggers ++ "\n" ++
   "\tLegacyV1120Triggers     = " ++ toString LeanRein.Constants.legacyV1120Triggers ++ "\n" ++
+  "\tLegacyV1140Triggers     = " ++ toString LeanRein.Constants.legacyV1140Triggers ++ "\n" ++
   ")\n"
 
 private def renderStrArray (xs : List String) : String :=
@@ -175,7 +178,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.15.0\",\n" ++
+  "  \"schema_version\": \"1.16.0\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++
@@ -239,7 +242,7 @@ def renderPolicyWiringRulesJson : String :=
     optReq ++ optForbid ++
     ", \"reason\": \"" ++ escapeJsonString r.reason ++ "\"}")
   "{\n" ++
-  "  \"schema_version\": \"1.15.0\",\n" ++
+  "  \"schema_version\": \"1.16.0\",\n" ++
   "  \"generated_by\": \"lake exe leanrein-gen --emit-policy-wiring\",\n" ++
   "  \"forbidden_cliff_patterns\": [\n" ++ String.intercalate ",\n" cliffJson ++ "\n  ],\n" ++
   "  \"ast_method_wiring_rules\": [\n" ++ String.intercalate ",\n" astJson ++ "\n  ]\n" ++

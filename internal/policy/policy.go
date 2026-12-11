@@ -197,3 +197,49 @@ func CanAutoReconcileChainBalance(finalizedCnt, beforeRes, beforeSpent, ledgerRe
 	deltaSpent := ledgerSettled - beforeSpent
 	return deltaRes == ledgerFinalizedRes && deltaSpent <= deltaRes
 }
+
+// CanApproveWithSessionToken reports whether an interactive approval may be granted
+// using session_token assurance (#151). High-risk (>= HighRiskBiometricBps) and critical
+// scopes (scm_merge, scm_release, trust_core_override) always forbid session_token.
+//
+//lean:ensures riskBps >= 7500 ==> !result
+//lean:ensures (scope == "scm_merge" || scope == "scm_release" || scope == "trust_core_override") ==> !result
+func CanApproveWithSessionToken(riskBps int, scope string) bool {
+	if riskBps >= HighRiskBiometricBps {
+		return false
+	}
+	if scope == "scm_merge" || scope == "scm_release" || scope == "trust_core_override" {
+		return false
+	}
+	return true
+}
+
+// CanApproveWithDeviceKey reports whether an interactive approval may be granted
+// using a non-biometric device_key signature (#151). High-risk (>= HighRiskBiometricBps)
+// and critical scopes (scm_merge, scm_release, trust_core_override) require WebAuthn UV.
+//
+//lean:ensures riskBps >= 7500 ==> !result
+//lean:ensures (scope == "scm_merge" || scope == "scm_release" || scope == "trust_core_override") ==> !result
+func CanApproveWithDeviceKey(riskBps int, scope string) bool {
+	if riskBps >= HighRiskBiometricBps {
+		return false
+	}
+	if scope == "scm_merge" || scope == "scm_release" || scope == "trust_core_override" {
+		return false
+	}
+	return true
+}
+
+// IsHardwareBiometricDeviceKind reports whether an enrolled paired device is a
+// hardware biometric kind (biometric_wearable or smartphone_pwa) with both
+// biometric_capable and visual_diff_capable flags enabled (#151).
+//
+//lean:ensures !bioCap ==> !result
+//lean:ensures !visCap ==> !result
+//lean:ensures (deviceKind != "biometric_wearable" && deviceKind != "smartphone_pwa") ==> !result
+func IsHardwareBiometricDeviceKind(deviceKind string, bioCap, visCap bool) bool {
+	if !bioCap || !visCap {
+		return false
+	}
+	return deviceKind == "biometric_wearable" || deviceKind == "smartphone_pwa"
+}

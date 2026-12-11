@@ -396,6 +396,7 @@ def check_l4_leanrein_oracle_diff() -> None:
         ("release_ledgers", ["merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked"]),
         ("merge_queue", ["queued", "verifying", "merged", "aborted"]),
         ("collab_chains", ["scouting", "drafting", "parallel_review", "synthesizing", "gate_verifying", "waiting_human_checkpoint", "completed", "aborted"]),
+        ("paired_devices", ["active", "revoked"]),
     ]
     fsm_checked = 0
     for machine, states in fsm_cases:
@@ -476,6 +477,12 @@ def check_l4_leanrein_oracle_diff() -> None:
                         (fr,),
                     )
                     stmt = ("UPDATE collab_chains SET stage = ? WHERE chain_id = 'ch-fsm'", (to,))
+                elif machine == "paired_devices":
+                    con.execute(
+                        "INSERT INTO paired_devices VALUES ('dev-fsm','human:owner','desktop_cli','CLI','pem',0,1,0,?,1,NULL)",
+                        (fr,),
+                    )
+                    stmt = ("UPDATE paired_devices SET status = ? WHERE device_id = 'dev-fsm'", (to,))
                 else:
                     con.execute(
                         "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
@@ -639,6 +646,15 @@ def check_go_behavioral_guard_mutations() -> None:
             "./internal/store",
             "TestSSOTGuardBehavioralBoundaries/G07_UsageLedgerFSMTerminalGuard",
             "G07_USAGE_LEDGER_FSM_GUARD_BROKEN",
+        ),
+        (
+            "G08_approval_session_token_guard",
+            "internal/policy/policy.go",
+            "func CanApproveWithSessionToken(riskBps int, scope string) bool {\n\tif riskBps >= HighRiskBiometricBps {",
+            "func CanApproveWithSessionToken(riskBps int, scope string) bool {\n\treturn true\n\tif riskBps >= HighRiskBiometricBps {",
+            "./internal/store",
+            "TestIssue151_PairedDevicesFSMAndApprovalGuards",
+            "G08_SESSION_TOKEN_GUARD_BROKEN",
         ),
     ]
 

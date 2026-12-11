@@ -194,4 +194,34 @@ theorem CanTransitionCollabChainStage.correct : CanTransitionCollabChainStage.sp
   )
 go_spec CanTransitionCollabChainStage.correct
 
+theorem IsPairedDeviceActive.correct : IsPairedDeviceActive.spec := by
+  intro status
+  go_verify [IsPairedDeviceActive]
+go_spec IsPairedDeviceActive.correct
+
+theorem IsTerminalPairedDeviceStatus.correct : IsTerminalPairedDeviceStatus.spec := by
+  intro status
+  go_verify [IsTerminalPairedDeviceStatus]
+go_spec IsTerminalPairedDeviceStatus.correct
+
+theorem CanTransitionPairedDeviceStatus.correct : CanTransitionPairedDeviceStatus.spec := by
+  intro «from» to
+  go_verify [CanTransitionPairedDeviceStatus]
+go_spec CanTransitionPairedDeviceStatus.correct
+
+theorem CanApproveWithSessionToken.correct : CanApproveWithSessionToken.spec := by
+  intro riskBps scope
+  go_verify [CanApproveWithSessionToken]
+go_spec CanApproveWithSessionToken.correct
+
+theorem CanApproveWithDeviceKey.correct : CanApproveWithDeviceKey.spec := by
+  intro riskBps scope
+  go_verify [CanApproveWithDeviceKey]
+go_spec CanApproveWithDeviceKey.correct
+
+theorem IsHardwareBiometricDeviceKind.correct : IsHardwareBiometricDeviceKind.spec := by
+  intro deviceKind bioCap visCap
+  go_verify [IsHardwareBiometricDeviceKind]
+go_spec IsHardwareBiometricDeviceKind.correct
+
 end LeanRein.Policy

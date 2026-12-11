@@ -251,7 +251,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers
 	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
 	isLegacyV180To111 := reg == policy.CanonicalRegularTables && trg == policy.LegacyV180Triggers
-	isLegacyV1120 := reg == policy.CanonicalRegularTables && (trg == policy.LegacyV1120Triggers || trg == policy.CanonicalTriggers)
+	isLegacyV1120 := reg == policy.CanonicalRegularTables && (trg == policy.LegacyV1120Triggers || trg == policy.LegacyV1140Triggers || trg == policy.CanonicalTriggers)
 	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180To111 || isLegacyV1120) {
 		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, %d/%d, %d/%d, or %d/%d)",
 			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
@@ -307,8 +307,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		if isLegacyV180To111 && len(existingTrgs) != policy.LegacyV180Triggers {
 			return fmt.Errorf("v1.8.0-v1.11.0 migration requires %d verified triggers, got %d", policy.LegacyV180Triggers, len(existingTrgs))
 		}
-		if isLegacyV1120 && len(existingTrgs) != policy.LegacyV1120Triggers && len(existingTrgs) != policy.CanonicalTriggers {
-			return fmt.Errorf("v1.12.0-v1.13.0 migration requires %d or %d verified triggers, got %d", policy.LegacyV1120Triggers, policy.CanonicalTriggers, len(existingTrgs))
+		if isLegacyV1120 && len(existingTrgs) != policy.LegacyV1120Triggers && len(existingTrgs) != policy.LegacyV1140Triggers && len(existingTrgs) != policy.CanonicalTriggers {
+			return fmt.Errorf("v1.12.0-v1.15.0 migration requires %d, %d, or %d verified triggers, got %d", policy.LegacyV1120Triggers, policy.LegacyV1140Triggers, policy.CanonicalTriggers, len(existingTrgs))
 		}
 		existingIdxs := map[string]bool{}
 		if idxRows, iErr := s.db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'"); iErr == nil {

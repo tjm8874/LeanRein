@@ -323,3 +323,30 @@ func CanTransitionCollabChainStage(from, to string) bool {
 	}
 	return false
 }
+
+// IsPairedDeviceActive reports whether a paired_devices.status is active (#151).
+//
+//lean:ensures result == (status == "active")
+func IsPairedDeviceActive(status string) bool {
+	return status == "active"
+}
+
+// IsTerminalPairedDeviceStatus reports whether a paired_devices.status is absorbing (#151).
+//
+//lean:ensures result == (status == "revoked")
+func IsTerminalPairedDeviceStatus(status string) bool {
+	return status == "revoked"
+}
+
+// CanTransitionPairedDeviceStatus enforces the Lean SSOTIr paired_devices.status FSM (#151).
+//
+//lean:ensures result == (from == "active" && to == "revoked")
+func CanTransitionPairedDeviceStatus(from, to string) bool {
+	if from == "active" {
+		if to == "revoked" {
+			return true
+		}
+		return false
+	}
+	return false
+}

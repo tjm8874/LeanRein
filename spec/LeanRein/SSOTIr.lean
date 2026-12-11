@@ -258,8 +258,26 @@ def collabChainsFSM : StateMachine :=
       ]
   }
 
+/-- Paired devices status FSM (`paired_devices.status`, #151):
+    `revoked` is strictly absorbing (`revoked -> active` un-revocation is impossible). -/
+def pairedDevicesFSM : StateMachine :=
+  { name := "paired_devices"
+    tableName := "paired_devices"
+    columnName := "status"
+    triggerName := "paired_devices_status_fsm_guard"
+    goPrefix := "PairedDeviceStatus"
+    states := ["active", "revoked"]
+    terminalStates := ["revoked"]
+    frozenStates := ["revoked"]
+    transitions := [("active", "revoked")]
+  }
+
+/-- Enrolled hardware biometric device kinds eligible for hardware attestation (#151). -/
+def hardwareBiometricDeviceKinds : List String :=
+  ["biometric_wearable", "smartphone_pwa"]
+
 def allStateMachines : List StateMachine :=
-  [runsFSM, approvalsFSM, externalEffectsFSM, usageLedgerFSM, releaseStagesFSM, mergeQueueFSM, collabChainsFSM]
+  [runsFSM, approvalsFSM, externalEffectsFSM, usageLedgerFSM, releaseStagesFSM, mergeQueueFSM, collabChainsFSM, pairedDevicesFSM]
 
 /-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
 
@@ -308,7 +326,7 @@ def allSchemaEnumDomains : List SchemaEnumDomain :=
   , { tableName := "merge_policies", columnName := "allowed_actions", allowedValues := ["merge_only", "merge_and_release"] }
   , { tableName := "merge_queue", columnName := "status", allowedValues := mergeQueueFSM.states }
   , { tableName := "paired_devices", columnName := "device_kind", allowedValues := ["biometric_wearable", "smartphone_pwa", "desktop_cli", "web_browser"] }
-  , { tableName := "paired_devices", columnName := "status", allowedValues := ["active", "revoked"] }
+  , { tableName := "paired_devices", columnName := "status", allowedValues := pairedDevicesFSM.states }
   , { tableName := "approvals", columnName := "required_role", allowedValues := ["owner", "admin", "member"] }
   , { tableName := "approvals", columnName := "action_scope", allowedValues := actionScopeValues }
   , { tableName := "approvals", columnName := "decision_mode", allowedValues := ["interactive", "delegated_policy"] }
@@ -468,7 +486,24 @@ def renderGoMachines : String :=
     ("// CanTransitionCollabChainStage enforces the Lean SSOTIr collab_chains.stage FSM (#147).\n" ++
      "//\n" ++
      "//lean:ensures (from == \"completed\" || from == \"aborted\") ==> !result\n")
-    collabChainsFSM
+    collabChainsFSM ++ "\n" ++
+  "// IsPairedDeviceActive reports whether a paired_devices.status is active (#151).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (status == \"active\")\n" ++
+  "func IsPairedDeviceActive(status string) bool {\n" ++
+  "\treturn status == \"active\"\n" ++
+  "}\n\n" ++
+  "// IsTerminalPairedDeviceStatus reports whether a paired_devices.status is absorbing (#151).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (status == \"revoked\")\n" ++
+  "func IsTerminalPairedDeviceStatus(status string) bool {\n" ++
+  "\treturn status == \"revoked\"\n" ++
+  "}\n\n" ++
+  renderGoTransitionFn "CanTransitionPairedDeviceStatus"
+    ("// CanTransitionPairedDeviceStatus enforces the Lean SSOTIr paired_devices.status FSM (#151).\n" ++
+     "//\n" ++
+     "//lean:ensures result == (from == \"active\" && to == \"revoked\")\n")
+    pairedDevicesFSM
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -668,6 +703,24 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/automation/scm_proxy.go", method := "CompleteMerge"
       requiredCall := "policy.CanTransitionMergeQueueStatus"
       reason := "#147 CompleteMerge must guard merge_queue.status via policy.CanTransitionMergeQueueStatus" }
+  , { file := "internal/store/approval.go", method := "RevokeDevice"
+      requiredCall := "policy.CanTransitionPairedDeviceStatus"
+      reason := "#151 RevokeDevice must guard paired_devices.status via policy.CanTransitionPairedDeviceStatus" }
+  , { file := "internal/store/approval.go", method := "IssueChallenge"
+      requiredCall := "policy.IsPairedDeviceActive"
+      reason := "#151 IssueChallenge must guard paired_devices.status via policy.IsPairedDeviceActive" }
+  , { file := "internal/store/approval.go", method := "ApproveWithSessionToken"
+      requiredCall := "policy.CanApproveWithSessionToken"
+      reason := "#151 ApproveWithSessionToken must enforce high-risk/critical-scope session_token ban via policy.CanApproveWithSessionToken" }
+  , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
+      requiredCall := "policy.IsPairedDeviceActive"
+      reason := "#151 ApproveWithDeviceProof must guard paired_devices.status via policy.IsPairedDeviceActive" }
+  , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
+      requiredCall := "policy.CanApproveWithDeviceKey"
+      reason := "#151 ApproveWithDeviceProof must enforce high-risk/critical-scope device_key ban via policy.CanApproveWithDeviceKey" }
+  , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
+      requiredCall := "policy.IsHardwareBiometricDeviceKind"
+      reason := "#151 ApproveWithDeviceProof must verify hardware biometric device kind via policy.IsHardwareBiometricDeviceKind" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
@@ -688,6 +741,12 @@ theorem collab_chain_terminals_absorbing :
       !(collabChainsFSM.canTransition "aborted" toS)) = true := by
   decide
 
+theorem paired_devices_revoked_absorbing :
+    pairedDevicesFSM.states.all (fun fromS =>
+      pairedDevicesFSM.states.all (fun toS =>
+        pairedDevicesFSM.canTransition fromS toS == (fromS == "active" && toS == "revoked"))) = true := by
+  decide
+
 theorem ast_wiring_covers_all_fsms :
     let reqs := astMethodWiringRules.map (·.requiredCall)
     reqs.contains "policy.CanTransitionRunStatus" = true ∧
@@ -698,7 +757,12 @@ theorem ast_wiring_covers_all_fsms :
     reqs.contains "policy.CanRefundLedgerForEffect" = true ∧
     reqs.contains "policy.CanTransitionReleaseStage" = true ∧
     reqs.contains "policy.CanTransitionMergeQueueStatus" = true ∧
-    reqs.contains "policy.CanTransitionCollabChainStage" = true := by
+    reqs.contains "policy.CanTransitionCollabChainStage" = true ∧
+    reqs.contains "policy.CanTransitionPairedDeviceStatus" = true ∧
+    reqs.contains "policy.IsPairedDeviceActive" = true ∧
+    reqs.contains "policy.CanApproveWithSessionToken" = true ∧
+    reqs.contains "policy.CanApproveWithDeviceKey" = true ∧
+    reqs.contains "policy.IsHardwareBiometricDeviceKind" = true := by
   decide
 
 end LeanRein.SSOTIr

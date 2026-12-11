@@ -67,6 +67,15 @@ func (s *Store) PairDevice(ctx context.Context, d DeviceRegistration) error {
 func (s *Store) RevokeDevice(ctx context.Context, deviceID string) error {
 	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var curStatus string
+		if err := tx.QueryRowContext(ctx,
+			"SELECT status FROM paired_devices WHERE device_id = ?", deviceID,
+		).Scan(&curStatus); err != nil {
+			return fmt.Errorf("device %s not found: %w", deviceID, err)
+		}
+		if policy.IsTerminalPairedDeviceStatus(curStatus) || !policy.CanTransitionPairedDeviceStatus(curStatus, "revoked") {
+			return fmt.Errorf("device %s cannot transition %s -> revoked", deviceID, curStatus)
+		}
 		_, err := tx.ExecContext(ctx,
 			"UPDATE paired_devices SET status = 'revoked', revoked_at = ? WHERE device_id = ?",
 			now, deviceID,
@@ -104,7 +113,7 @@ func (s *Store) CreatePendingApproval(ctx context.Context, r PendingApprovalReq)
 		idleTTL = r.IdleTTLOverride
 	}
 	idleExp := now + idleTTL
-	hardExp := now + 86400
+	hardExp := now + policy.ApprovalHardTTLMaxSec
 	if hardExp < idleExp {
 		hardExp = idleExp
 	}
@@ -158,7 +167,7 @@ func (c ChallengePayload) SigningMessage() []byte {
 
 func (s *Store) IssueChallenge(ctx context.Context, challengeID, approvalID, deviceID string, ttlSec int64) (ChallengePayload, error) {
 	if ttlSec <= 0 || ttlSec > policy.MaxChallengeTTLSec {
-		ttlSec = 180
+		ttlSec = policy.DefaultChallengeTTLSec
 	}
 	var cp ChallengePayload
 	now := s.nowUnix()
@@ -183,7 +192,7 @@ func (s *Store) IssueChallenge(ctx context.Context, challengeID, approvalID, dev
 		).Scan(&devOwner, &devStatus); err != nil {
 			return fmt.Errorf("device %s not found: %w", deviceID, err)
 		}
-		if devStatus != "active" {
+		if !policy.IsPairedDeviceActive(devStatus) {
 			return fmt.Errorf("device %s is not active (status=%s)", deviceID, devStatus)
 		}
 		var memberCnt int
@@ -259,15 +268,19 @@ func (s *Store) DecideApprovalRejected(ctx context.Context, approvalID, decidedB
 func (s *Store) ApproveWithSessionToken(ctx context.Context, approvalID, authenticatedPrincipal string) error {
 	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
-		var status string
+		var status, scope string
+		var riskBps int
 		var idleExp, hardExp int64
 		if err := tx.QueryRowContext(ctx,
-			"SELECT status, idle_expires_at, hard_expires_at FROM approvals WHERE approval_id = ?", approvalID,
-		).Scan(&status, &idleExp, &hardExp); err != nil {
+			"SELECT status, action_scope, risk_score_bps, idle_expires_at, hard_expires_at FROM approvals WHERE approval_id = ?", approvalID,
+		).Scan(&status, &scope, &riskBps, &idleExp, &hardExp); err != nil {
 			return err
 		}
 		if !policy.CanTransitionApprovalStatus(status, "approved") {
 			return fmt.Errorf("%w (current=%s)", ErrApprovalNotPending, status)
+		}
+		if !policy.CanApproveWithSessionToken(riskBps, scope) {
+			return ErrWebAuthnUVRequired
 		}
 		if now > idleExp || now > hardExp {
 			return ErrApprovalExpired
@@ -307,7 +320,7 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 		).Scan(&devOwner, &devKind, &pubPEM, &devStatus, &bioCap, &visCap, &lastSignCount); err != nil {
 			return fmt.Errorf("device %s lookup failed: %w", deviceID, err)
 		}
-		if devStatus != "active" {
+		if !policy.IsPairedDeviceActive(devStatus) {
 			return fmt.Errorf("device %s is %s", deviceID, devStatus)
 		}
 		if decidedBy == "" {
@@ -395,7 +408,7 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 				if webauthn.ExpectedDiffSHA != "" {
 					wantDiff = webauthn.ExpectedDiffSHA
 				}
-				enrolledHardware := (devKind == "biometric_wearable" || devKind == "smartphone_pwa") && bioCap == 1 && visCap == 1
+				enrolledHardware := policy.IsHardwareBiometricDeviceKind(devKind, bioCap == 1, visCap == 1)
 				uvBit := len(webauthn.AuthenticatorData) >= 33 && (webauthn.AuthenticatorData[32]&0x04) != 0
 				if !policy.VerifyHardwareBiometricAssurance(enrolledHardware, uvBit) ||
 					webauthn.DisplayedDiffSHA == "" || webauthn.DisplayedDiffSHA != wantDiff {
@@ -415,7 +428,7 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 			if err := verifySignature(pubKey, cp.SigningMessage(), rawSignature); err != nil {
 				return fmt.Errorf("cryptographic signature verification failed: %w", err)
 			}
-			if riskBps >= policy.HighRiskBiometricBps || apprScope == "scm_merge" || apprScope == "scm_release" || apprScope == "trust_core_override" {
+			if !policy.CanApproveWithDeviceKey(riskBps, apprScope) {
 				return ErrWebAuthnUVRequired
 			}
 			derivedAssurance = "device_key"

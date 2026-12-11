@@ -1,0 +1,17 @@
+{
+  "issue": 152,
+  "base_commit": "47a8e38",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue151_152_test.go",
+  "repro_test": "TestIssue152_PreEditMethodContractReverseLookup",
+  "required_production_callsites": [
+    {
+      "file": "scripts/query_method_contract.py",
+      "pattern": "from check_policy_wiring import load_lean_wiring_rules"
+    },
+    {
+      "file": "scripts/query_method_contract.py",
+      "pattern": "def query_method_contract\\("
+    }
+  ]
+}

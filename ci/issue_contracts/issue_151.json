@@ -1,0 +1,21 @@
+{
+  "issue": 151,
+  "base_commit": "47a8e38",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue151_152_test.go",
+  "repro_test": "TestIssue151_PairedDevicesFSMAndApprovalGuards",
+  "required_production_callsites": [
+    {
+      "file": "db/schema.sql",
+      "pattern": "CREATE TRIGGER paired_devices_status_fsm_guard"
+    },
+    {
+      "file": "internal/store/approval.go",
+      "pattern": "policy\\.CanApproveWithSessionToken\\("
+    },
+    {
+      "file": "internal/store/approval.go",
+      "pattern": "policy\\.CanTransitionPairedDeviceStatus\\("
+    }
+  ]
+}

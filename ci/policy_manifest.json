@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.15.0",
+  "schema_version": "1.16.0",
   "go2lean_version": "v0.5.0",
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "policy_package": "internal/policy",
@@ -47,6 +47,12 @@
     { "go_func": "IsTerminalMergeQueueStatus", "bridge_theorem": "LeanRein.Bridge.fsm_merge_queue_terminal", "obligation": "LeanRein.Policy.IsTerminalMergeQueueStatus.spec" },
     { "go_func": "CanTransitionMergeQueueStatus", "bridge_theorem": "LeanRein.Bridge.fsm_merge_queue_transitions", "obligation": "LeanRein.Policy.CanTransitionMergeQueueStatus.spec" },
     { "go_func": "IsTerminalCollabChainStage", "bridge_theorem": "LeanRein.Bridge.fsm_collab_chain_terminal", "obligation": "LeanRein.Policy.IsTerminalCollabChainStage.spec" },
-    { "go_func": "CanTransitionCollabChainStage", "bridge_theorem": "LeanRein.Bridge.fsm_collab_chain_transitions", "obligation": "LeanRein.Policy.CanTransitionCollabChainStage.spec" }
+    { "go_func": "CanTransitionCollabChainStage", "bridge_theorem": "LeanRein.Bridge.fsm_collab_chain_transitions", "obligation": "LeanRein.Policy.CanTransitionCollabChainStage.spec" },
+    { "go_func": "IsPairedDeviceActive", "bridge_theorem": "LeanRein.Bridge.fsm_paired_device_active", "obligation": "LeanRein.Policy.IsPairedDeviceActive.spec" },
+    { "go_func": "IsTerminalPairedDeviceStatus", "bridge_theorem": "LeanRein.Bridge.fsm_paired_device_terminal", "obligation": "LeanRein.Policy.IsTerminalPairedDeviceStatus.spec" },
+    { "go_func": "CanTransitionPairedDeviceStatus", "bridge_theorem": "LeanRein.Bridge.fsm_paired_device_transitions", "obligation": "LeanRein.Policy.CanTransitionPairedDeviceStatus.spec" },
+    { "go_func": "CanApproveWithSessionToken", "bridge_theorem": "LeanRein.Bridge.approval_session_token_guard", "obligation": "LeanRein.Policy.CanApproveWithSessionToken.spec" },
+    { "go_func": "CanApproveWithDeviceKey", "bridge_theorem": "LeanRein.Bridge.approval_device_key_guard", "obligation": "LeanRein.Policy.CanApproveWithDeviceKey.spec" },
+    { "go_func": "IsHardwareBiometricDeviceKind", "bridge_theorem": "LeanRein.Bridge.approval_hardware_device_kind_guard", "obligation": "LeanRein.Policy.IsHardwareBiometricDeviceKind.spec" }
   ]
 }

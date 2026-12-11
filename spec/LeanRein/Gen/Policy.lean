@@ -385,6 +385,37 @@ abbrev CanTransitionCollabChainStage.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionCollabChainStage «from» to ⦃ fun result => ((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) → (¬ (result = true)) ⦄
 
+/-- `func IsPairedDeviceActive(status string) bool` (machines_gen.go:330) -/
+def IsPairedDeviceActive (status : GoString) : GoM Bool := do
+  return decide (status = (GoString.ofList [97, 99, 116, 105, 118, 101]))
+
+/-- The contract of `IsPairedDeviceActive`. -/
+abbrev IsPairedDeviceActive.spec : Prop :=
+  ∀ (status : GoString),
+    ⦃ True ⦄ IsPairedDeviceActive status ⦃ fun result => (result = true) ↔ (status = (GoString.ofList [97, 99, 116, 105, 118, 101])) ⦄
+
+/-- `func IsTerminalPairedDeviceStatus(status string) bool` (machines_gen.go:337) -/
+def IsTerminalPairedDeviceStatus (status : GoString) : GoM Bool := do
+  return decide (status = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))
+
+/-- The contract of `IsTerminalPairedDeviceStatus`. -/
+abbrev IsTerminalPairedDeviceStatus.spec : Prop :=
+  ∀ (status : GoString),
+    ⦃ True ⦄ IsTerminalPairedDeviceStatus status ⦃ fun result => (result = true) ↔ (status = (GoString.ofList [114, 101, 118, 111, 107, 101, 100])) ⦄
+
+/-- `func CanTransitionPairedDeviceStatus(from string, to string) bool` (machines_gen.go:344) -/
+def CanTransitionPairedDeviceStatus («from» : GoString) (to : GoString) : GoM Bool := do
+  if «from» = (GoString.ofList [97, 99, 116, 105, 118, 101]) then
+    if to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]) then
+      return true
+    return false
+  return false
+
+/-- The contract of `CanTransitionPairedDeviceStatus`. -/
+abbrev CanTransitionPairedDeviceStatus.spec : Prop :=
+  ∀ («from» : GoString) (to : GoString),
+    ⦃ True ⦄ CanTransitionPairedDeviceStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [97, 99, 116, 105, 118, 101])) ∧ (to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then
@@ -527,5 +558,42 @@ def CanAutoReconcileChainBalance (finalizedCnt : Int64) (beforeRes : Int64) (bef
 abbrev CanAutoReconcileChainBalance.spec : Prop :=
   ∀ (finalizedCnt : Int64) (beforeRes : Int64) (beforeSpent : Int64) (ledgerRes : Int64) (ledgerSettled : Int64) (ledgerFinalizedRes : Int64),
     ⦃ True ⦄ CanAutoReconcileChainBalance finalizedCnt beforeRes beforeSpent ledgerRes ledgerSettled ledgerFinalizedRes ⦃ fun result => ((finalizedCnt.toInt ≤ 0) → (¬ (result = true))) ∧ ((beforeRes.toInt ≤ ledgerRes.toInt) → (¬ (result = true))) ∧ ((beforeSpent.toInt ≠ 0) → (¬ (result = true))) ∧ ((ledgerSettled.toInt ≤ beforeSpent.toInt) → (¬ (result = true))) ∧ ((result = true) → ((beforeRes.toInt - ledgerRes.toInt) = ledgerFinalizedRes.toInt)) ∧ ((result = true) → ((ledgerSettled.toInt - beforeSpent.toInt) ≤ (beforeRes.toInt - ledgerRes.toInt))) ⦄
+
+/-- `func CanApproveWithSessionToken(riskBps int, scope string) bool` (policy.go:207) -/
+def CanApproveWithSessionToken (riskBps : Int64) (scope : GoString) : GoM Bool := do
+  if riskBps ≥ 7500 then
+    return false
+  if ((scope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (scope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (scope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])) then
+    return false
+  return true
+
+/-- The contract of `CanApproveWithSessionToken`. -/
+abbrev CanApproveWithSessionToken.spec : Prop :=
+  ∀ (riskBps : Int64) (scope : GoString),
+    ⦃ True ⦄ CanApproveWithSessionToken riskBps scope ⦃ fun result => ((riskBps.toInt ≥ 7500) → (¬ (result = true))) ∧ ((((scope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (scope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (scope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))) → (¬ (result = true))) ⦄
+
+/-- `func CanApproveWithDeviceKey(riskBps int, scope string) bool` (policy.go:223) -/
+def CanApproveWithDeviceKey (riskBps : Int64) (scope : GoString) : GoM Bool := do
+  if riskBps ≥ 7500 then
+    return false
+  if ((scope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (scope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (scope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])) then
+    return false
+  return true
+
+/-- The contract of `CanApproveWithDeviceKey`. -/
+abbrev CanApproveWithDeviceKey.spec : Prop :=
+  ∀ (riskBps : Int64) (scope : GoString),
+    ⦃ True ⦄ CanApproveWithDeviceKey riskBps scope ⦃ fun result => ((riskBps.toInt ≥ 7500) → (¬ (result = true))) ∧ ((((scope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (scope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (scope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))) → (¬ (result = true))) ⦄
+
+/-- `func IsHardwareBiometricDeviceKind(deviceKind string, bioCap bool, visCap bool) bool` (policy.go:240) -/
+def IsHardwareBiometricDeviceKind (deviceKind : GoString) (bioCap : Bool) (visCap : Bool) : GoM Bool := do
+  if (!bioCap) || (!visCap) then
+    return false
+  return decide ((deviceKind = (GoString.ofList [98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 119, 101, 97, 114, 97, 98, 108, 101])) ∨ (deviceKind = (GoString.ofList [115, 109, 97, 114, 116, 112, 104, 111, 110, 101, 95, 112, 119, 97])))
+
+/-- The contract of `IsHardwareBiometricDeviceKind`. -/
+abbrev IsHardwareBiometricDeviceKind.spec : Prop :=
+  ∀ (deviceKind : GoString) (bioCap : Bool) (visCap : Bool),
+    ⦃ True ⦄ IsHardwareBiometricDeviceKind deviceKind bioCap visCap ⦃ fun result => ((¬ (bioCap = true)) → (¬ (result = true))) ∧ ((¬ (visCap = true)) → (¬ (result = true))) ∧ (((deviceKind ≠ (GoString.ofList [98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 119, 101, 97, 114, 97, 98, 108, 101])) ∧ (deviceKind ≠ (GoString.ofList [115, 109, 97, 114, 116, 112, 104, 111, 110, 101, 95, 112, 119, 97]))) → (¬ (result = true))) ⦄
 
 end LeanRein.Policy

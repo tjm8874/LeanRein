@@ -1740,6 +1740,16 @@ BEGIN
   SELECT RAISE(ABORT, 'collab_chains.stage illegal FSM transition');
 END;
 
+CREATE TRIGGER paired_devices_status_fsm_guard
+BEFORE UPDATE OF status ON paired_devices
+WHEN OLD.status != NEW.status
+  AND NOT (
+      (OLD.status = 'active' AND NEW.status = 'revoked')
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'paired_devices.status illegal FSM transition');
+END;
+
 CREATE TRIGGER usage_ledger_joint_invariant_guard
 BEFORE UPDATE ON usage_ledger
 WHEN NEW.settled_micro_usd < 0

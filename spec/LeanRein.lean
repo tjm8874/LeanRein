@@ -320,6 +320,27 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.fsm_collab_chain_transitions"
       summary := "Machine-extracted go2lean CanTransitionCollabChainStage blocks transitions out of completed/aborted (#147)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.paired_devices_revoked_absorbing"
+      summary := "Lean SSOTIr paired_devices.status FSM makes revoked strictly absorbing (revoked -> active impossible, #151)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_paired_device_active"
+      summary := "Machine-extracted go2lean IsPairedDeviceActive identifies active paired devices (#151)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_paired_device_terminal"
+      summary := "Machine-extracted go2lean IsTerminalPairedDeviceStatus identifies revoked as absorbing (#151)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.fsm_paired_device_transitions"
+      summary := "Machine-extracted go2lean CanTransitionPairedDeviceStatus allows only active -> revoked (#151)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.approval_session_token_guard"
+      summary := "Machine-extracted go2lean CanApproveWithSessionToken forbids session_token for high-risk or critical scopes (#151)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.approval_device_key_guard"
+      summary := "Machine-extracted go2lean CanApproveWithDeviceKey forbids device_key for high-risk or critical scopes (#151)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.approval_hardware_device_kind_guard"
+      summary := "Machine-extracted go2lean IsHardwareBiometricDeviceKind restricts hardware attestation to enrolled biometric_wearable/smartphone_pwa (#151)" }
   ]
 
 end LeanRein

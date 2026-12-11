@@ -24,9 +24,11 @@ def maxCompactionPending   : Nat := 20
 def maxInlineOverflowBytes : Nat := 4096
 
 /-! ## Approval & Challenge TTL Cliffs (seconds) -/
-def maxChallengeTTLSec : Nat := 300
-def defaultIdleTTLSec  : Nat := 900
-def defaultHardTTLSec  : Nat := 3600
+def defaultChallengeTTLSec : Nat := 180
+def maxChallengeTTLSec     : Nat := 300
+def defaultIdleTTLSec      : Nat := 900
+def defaultHardTTLSec      : Nat := 3600
+def approvalHardTTLMaxSec  : Nat := 86400
 
 /-! ## SQLite Kernel Canonical & Legacy Schema Counts -/
 def baseCanonicalTriggers   : Nat := 50
@@ -40,6 +42,7 @@ def legacyV120RegularTables : Nat := 52
 def legacyV120Triggers      : Nat := 50
 def legacyV180Triggers      : Nat := 53
 def legacyV1120Triggers     : Nat := 55
+def legacyV1140Triggers     : Nat := 58
 
 /-! ## Formal Cliff Ordering & Positivity Theorems -/
 
@@ -55,9 +58,11 @@ theorem loop_and_ttl_cliffs_sound :
     stallWarnSteps < stallHaltSteps ∧
     0 < quotaEvacuatePct ∧
     quotaEvacuatePct < 100 ∧
-    0 < maxChallengeTTLSec ∧
+    0 < defaultChallengeTTLSec ∧
+    defaultChallengeTTLSec ≤ maxChallengeTTLSec ∧
     maxChallengeTTLSec ≤ defaultIdleTTLSec ∧
     defaultIdleTTLSec ≤ defaultHardTTLSec ∧
+    defaultHardTTLSec ≤ approvalHardTTLMaxSec ∧
     0 < maxCompactionPending := by
   decide
 
