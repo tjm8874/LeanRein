@@ -1,0 +1,17 @@
+{
+  "issue": 149,
+  "base_commit": "876cbd0",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue148_149_150_test.go",
+  "repro_test": "TestIssue149_LifetimeRefundedOverflowDoesNotBreakOpen",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "math\\.MaxInt64-finalizedRes"
+    },
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "overflow_unverifiable_history"
+    }
+  ]
+}

@@ -177,18 +177,23 @@ func IsSafeTargetRef(ref string) bool {
 }
 
 // CanAutoReconcileChainBalance reports whether a collab_chains balance discrepancy
-// is uniquely backed by finalized usage_ledger rows and safe to auto-correct (#143).
-// Never auto-overwrites unbacked initial balances (finalizedCnt <= 0) or manual
-// adjustments where excess reserved exceeds finalized reservations or spent exceeds ledger.
+// is provably a traceable v1.12.1 leak (all settled spend uncredited and excess
+// reservation matched 1-to-1 by finalized reservations) and safe to auto-correct (#143, #148).
+// Never auto-overwrites unbacked balances (finalizedCnt <= 0), chains with already-credited
+// spend (beforeSpent != 0, where manual reservations cannot be separated from settled history),
+// or any discrepancy whose excess reservation does not exactly equal finalized reservations.
 //
 //lean:ensures finalizedCnt <= 0 ==> !result
 //lean:ensures beforeRes <= ledgerRes ==> !result
-//lean:ensures ledgerSettled < beforeSpent ==> !result
+//lean:ensures beforeSpent != 0 ==> !result
+//lean:ensures ledgerSettled <= beforeSpent ==> !result
+//lean:ensures result ==> beforeRes - ledgerRes == ledgerFinalizedRes
+//lean:ensures result ==> ledgerSettled - beforeSpent <= beforeRes - ledgerRes
 func CanAutoReconcileChainBalance(finalizedCnt, beforeRes, beforeSpent, ledgerRes, ledgerSettled, ledgerFinalizedRes int) bool {
-	if finalizedCnt <= 0 || beforeRes <= ledgerRes || ledgerSettled < beforeSpent {
+	if finalizedCnt <= 0 || beforeRes <= ledgerRes || beforeSpent != 0 || ledgerSettled <= beforeSpent {
 		return false
 	}
 	deltaRes := beforeRes - ledgerRes
 	deltaSpent := ledgerSettled - beforeSpent
-	return deltaRes <= ledgerFinalizedRes && deltaSpent <= deltaRes
+	return deltaRes == ledgerFinalizedRes && deltaSpent <= deltaRes
 }

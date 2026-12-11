@@ -427,7 +427,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.budget_quota_evacuate_cliff", !policy.ShouldEvacuateQuota(94) && policy.ShouldEvacuateQuota(95)},
 		{"LeanRein.Bridge.fsm_usage_ledger_reserved_only", policy.CanTransitionUsageState("reserved", "settled") && policy.CanTransitionUsageState("reserved", "refunded") && !policy.CanTransitionUsageState("settled", "refunded") && !policy.CanTransitionUsageState("refunded", "settled")},
 		{"LeanRein.Bridge.peer_joint_refund_guard_sound", !policy.CanRefundLedgerForEffect("confirmed") && !policy.CanRefundLedgerForEffect("reconcile_required") && policy.CanRefundLedgerForEffect("prepared")},
-		{"LeanRein.Bridge.reconcile_chain_balance_safe", policy.CanAutoReconcileChainBalance(1, 50, 0, 0, 20, 50) && !policy.CanAutoReconcileChainBalance(0, 200000, 0, 0, 0, 0)},
+		{"LeanRein.Bridge.reconcile_chain_balance_safe", policy.CanAutoReconcileChainBalance(1, 50, 0, 0, 20, 50) && !policy.CanAutoReconcileChainBalance(0, 200000, 0, 0, 0, 0) && !policy.CanAutoReconcileChainBalance(1, 30, 20, 0, 20, 50)},
 		{"LeanRein.Bridge.fsm_release_terminal_yanked", policy.IsTerminalReleaseStage("yanked") && !policy.IsTerminalReleaseStage("published")},
 		{"LeanRein.Bridge.fsm_release_stage_monotonic", policy.CanTransitionReleaseStage("smoke_verifying", "published") && !policy.CanTransitionReleaseStage("yanked", "published")},
 		{"LeanRein.Bridge.fsm_merge_queue_terminal", policy.IsTerminalMergeQueueStatus("merged") && policy.IsTerminalMergeQueueStatus("aborted") && !policy.IsTerminalMergeQueueStatus("queued")},

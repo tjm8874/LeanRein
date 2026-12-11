@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"math"
 	"strings"
 	"time"
 
@@ -138,81 +139,124 @@ func releaseChainReservationTx(ctx context.Context, tx *sql.Tx, chainID sql.Null
 }
 
 // ChainBalanceDiff reports a discrepancy between `collab_chains` materialized balances
-// and `usage_ledger` history (#143). Discrepancies uniquely backed by finalized ledger rows
-// (e.g., v1.12.1 peer settlements that did not release chain reservations) are auto-corrected
-// transactionally; unbacked initial balances or manual adjustments are reported without overwriting.
+// and `usage_ledger` history (#143, #148, #149). Only provably traceable v1.12.1 leaks
+// are auto-corrected transactionally; manual reservations, ambiguous history, and
+// int64-overflowing historical sums are preserved untouched and reported in diagnostics.
 type ChainBalanceDiff struct {
-	ChainID               string
-	BeforeReserved        int64
-	BeforeSpent           int64
-	LedgerReserved        int64
-	LedgerSettled         int64
-	LedgerFinalizedRes    int64
-	AutoCorrected         bool
+	ChainID            string
+	BeforeReserved     int64
+	BeforeSpent        int64
+	LedgerReserved     int64
+	LedgerSettled      int64
+	LedgerFinalizedRes int64
+	HistoryOverflow    bool
+	AutoCorrected      bool
+	Reason             string
 }
 
 // ReconcileChainBalances detects discrepancies between `collab_chains` and `usage_ledger`,
-// atomically correcting only ledger-backed v1.12.1 leak diffs while preserving active
-// reservations, normal chains, and unbacked/manual balances (#143).
+// atomically correcting only provably traceable legacy leaks while preserving active
+// reservations, normal chains, manual balances, and int64-safe lifetime refunded history (#143, #148, #149).
 func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff, error) {
 	now := s.nowUnix()
 	var diffs []ChainBalanceDiff
 	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		// Step 1 (#149): Filter divergent chains using only active-reserved and settled rows so
+		// unbounded lifetime refunded reservation principals never trigger SQLite SUM integer overflow.
 		rows, err := tx.QueryContext(ctx,
 			`SELECT c.chain_id, c.reserved_micro_usd, c.spent_micro_usd,
 			        COALESCE(SUM(CASE WHEN u.state = 'reserved' THEN u.reserved_micro_usd ELSE 0 END), 0) AS l_res,
-			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown') THEN u.settled_micro_usd ELSE 0 END), 0) AS l_set,
-			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown','refunded') THEN u.reserved_micro_usd ELSE 0 END), 0),
-			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown','refunded') THEN 1 ELSE 0 END), 0)
+			        COALESCE(SUM(CASE WHEN u.state IN ('settled','settled_uncancelable_unknown') THEN u.settled_micro_usd ELSE 0 END), 0) AS l_set
 			   FROM collab_chains c
-			   LEFT JOIN usage_ledger u ON u.chain_id = c.chain_id
+			   LEFT JOIN usage_ledger u
+			     ON u.chain_id = c.chain_id
+			    AND u.state IN ('reserved','settled','settled_uncancelable_unknown')
 			  GROUP BY c.chain_id, c.reserved_micro_usd, c.spent_micro_usd
 			 HAVING c.reserved_micro_usd != l_res OR c.spent_micro_usd != l_set`,
 		)
 		if err != nil {
 			return err
 		}
-		type cand struct {
-			d            ChainBalanceDiff
-			finalizedCnt int
-		}
-		var cands []cand
+		var cands []ChainBalanceDiff
 		for rows.Next() {
-			var c cand
+			var d ChainBalanceDiff
 			if err := rows.Scan(
-				&c.d.ChainID, &c.d.BeforeReserved, &c.d.BeforeSpent,
-				&c.d.LedgerReserved, &c.d.LedgerSettled, &c.d.LedgerFinalizedRes, &c.finalizedCnt,
+				&d.ChainID, &d.BeforeReserved, &d.BeforeSpent,
+				&d.LedgerReserved, &d.LedgerSettled,
 			); err != nil {
 				rows.Close()
 				return err
 			}
-			cands = append(cands, c)
+			cands = append(cands, d)
 		}
 		rowsErr := rows.Err()
 		rows.Close()
 		if rowsErr != nil {
 			return rowsErr
 		}
-		for _, c := range cands {
-			// (#143) Route auto-reconciliation safety predicate through Lean-verified policy.CanAutoReconcileChainBalance.
-			if policy.CanAutoReconcileChainBalance(
-				c.finalizedCnt, int(c.d.BeforeReserved), int(c.d.BeforeSpent),
-				int(c.d.LedgerReserved), int(c.d.LedgerSettled), int(c.d.LedgerFinalizedRes),
-			) {
+		// Step 2 (#148, #149): For divergent chains only, accumulate finalized reservation
+		// evidence in exact overflow-checked int64 arithmetic (never floating point).
+		for _, d := range cands {
+			frows, fErr := tx.QueryContext(ctx,
+				`SELECT reserved_micro_usd
+				   FROM usage_ledger
+				  WHERE chain_id = ?
+				    AND state IN ('settled','settled_uncancelable_unknown','refunded')`,
+				d.ChainID,
+			)
+			if fErr != nil {
+				return fErr
+			}
+			var finalizedCnt int
+			var finalizedRes int64
+			var overflowed bool
+			for frows.Next() {
+				var r int64
+				if err := frows.Scan(&r); err != nil {
+					frows.Close()
+					return err
+				}
+				finalizedCnt++
+				if r < 0 || r > math.MaxInt64-finalizedRes {
+					overflowed = true
+					break
+				}
+				finalizedRes += r
+			}
+			frowsErr := frows.Err()
+			frows.Close()
+			if frowsErr != nil {
+				return frowsErr
+			}
+			d.LedgerFinalizedRes = finalizedRes
+			d.HistoryOverflow = overflowed
+
+			switch {
+			case overflowed:
+				d.Reason = "overflow_unverifiable_history"
+			case finalizedCnt <= 0:
+				d.Reason = "unbacked_no_finalized_ledger"
+			case policy.CanAutoReconcileChainBalance(
+				finalizedCnt, int(d.BeforeReserved), int(d.BeforeSpent),
+				int(d.LedgerReserved), int(d.LedgerSettled), int(finalizedRes),
+			):
 				_, uErr := tx.ExecContext(ctx,
 					`UPDATE collab_chains
 					    SET reserved_micro_usd = ?, spent_micro_usd = ?, updated_at = ?
 					  WHERE chain_id = ?`,
-					c.d.LedgerReserved, c.d.LedgerSettled, now, c.d.ChainID,
+					d.LedgerReserved, d.LedgerSettled, now, d.ChainID,
 				)
 				if uErr != nil {
 					return uErr
 				}
-				c.d.AutoCorrected = true
+				d.AutoCorrected = true
+				d.Reason = "auto_reconciled_legacy_leak"
+			default:
+				d.Reason = "ambiguous_manual_or_partial_history"
 			}
-			diffs = append(diffs, c.d)
+			diffs = append(diffs, d)
 		}
-		return rowsErr
+		return nil
 	})
 	return diffs, err
 }

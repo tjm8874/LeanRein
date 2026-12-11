@@ -21,10 +21,11 @@ import (
 const CurrentSchemaVersion = 95 // v0.9.5
 
 type Store struct {
-	db      *sql.DB
-	dbPath  string
-	writeM  sync.Mutex
-	NowFunc func() time.Time
+	db                    *sql.DB
+	dbPath                string
+	writeM                sync.Mutex
+	NowFunc               func() time.Time
+	startupReconcileDiffs []ChainBalanceDiff
 }
 
 var (
@@ -110,11 +111,24 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if _, err := s.ReconcileChainBalances(context.Background()); err != nil {
+	diffs, err := s.ReconcileChainBalances(context.Background())
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("reconcile chain balances: %w", err)
 	}
+	s.startupReconcileDiffs = diffs
 	return s, nil
+}
+
+// StartupReconcileDiffs returns a copy of any collab_chains vs usage_ledger balance
+// discrepancies detected during Open() (#148, #149).
+func (s *Store) StartupReconcileDiffs() []ChainBalanceDiff {
+	if len(s.startupReconcileDiffs) == 0 {
+		return nil
+	}
+	out := make([]ChainBalanceDiff, len(s.startupReconcileDiffs))
+	copy(out, s.startupReconcileDiffs)
+	return out
 }
 
 func (s *Store) Path() string { return s.dbPath }

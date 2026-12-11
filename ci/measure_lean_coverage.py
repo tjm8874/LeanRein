@@ -41,6 +41,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -932,80 +933,113 @@ def parse_go_files_batch(
     repo_root: Path,
     go_entries: list[tuple[str, Path, bool]],
     use_go_ast: bool = True,
-) -> tuple[dict[str, str], list[ConstRecord], list[FuncRecord], list[DecisionRecord]]:
-    """Parse all Go files using `go_ast_metrics.go` if `go` is installed, else Python fallback."""
+    require_go_ast: bool = False,
+) -> tuple[dict[str, str], list[ConstRecord], list[FuncRecord], list[DecisionRecord], str]:
+    """Parse all Go files using a compiled `go_ast_metrics.go` binary if `go` is installed, else Python fallback."""
     pkg_by_file: dict[str, str] = {}
     all_consts: list[ConstRecord] = []
     all_funcs: list[FuncRecord] = []
     all_decisions: list[DecisionRecord] = []
 
     if not go_entries:
-        return pkg_by_file, all_consts, all_funcs, all_decisions
+        return pkg_by_file, all_consts, all_funcs, all_decisions, "none"
 
     go_helper = SCRIPT_DIR / "go_ast_metrics.go"
     go_bin = shutil.which("go") if use_go_ast else None
 
+    if require_go_ast and (not go_bin or not go_helper.is_file()):
+        raise RuntimeError(
+            f"--require-go-ast specified but Go AST helper unavailable (go_bin={go_bin!r}, helper={go_helper})"
+        )
+
     if go_bin and go_helper.is_file():
         abs_paths = [str(p) for _, p, _ in go_entries]
         meta_by_abs = {str(p): (rel, is_gen) for rel, p, is_gen in go_entries}
-        proc = subprocess.run(
-            [go_bin, "run", str(go_helper), *abs_paths],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            payload = json.loads(proc.stdout)
-            for fm in payload:
-                if fm.get("error"):
-                    continue
-                rel, cfg_gen = meta_by_abs[fm["path"]]
-                is_gen = cfg_gen or bool(fm.get("is_generated", False))
-                pkg_by_file[rel] = fm.get("package", "")
-                for c in fm.get("constants", []):
-                    all_consts.append(
-                        ConstRecord(
-                            file=rel,
-                            lang="go",
-                            name=c["name"],
-                            line=c["line"],
-                            is_generated=is_gen,
-                            expr_idents=list(c.get("expr_idents") or []),
-                            doc=c.get("doc") or "",
-                        )
+        with tempfile.TemporaryDirectory(prefix="go_ast_metrics_") as tmp_dir:
+            bin_name = "go_ast_metrics.exe" if os.name == "nt" else "go_ast_metrics"
+            bin_path = Path(tmp_dir) / bin_name
+            build_proc = subprocess.run(
+                [go_bin, "build", "-o", str(bin_path), str(go_helper)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if build_proc.returncode != 0:
+                raise RuntimeError(
+                    f"go_ast_metrics build failed (rc={build_proc.returncode}): {build_proc.stderr.strip()}"
+                )
+            proc = subprocess.run(
+                [str(bin_path), *abs_paths],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            raise RuntimeError(
+                f"go_ast_metrics execution failed (rc={proc.returncode}): {proc.stderr.strip()}"
+            )
+        payload = json.loads(proc.stdout)
+        parse_errors = [
+            f"{fm.get('path', '<unknown>')}: {fm['error']}"
+            for fm in payload
+            if fm.get("error")
+        ]
+        if parse_errors:
+            raise RuntimeError(
+                f"go_ast_metrics failed to parse {len(parse_errors)} file(s): " + "; ".join(parse_errors[:5])
+            )
+        if len(payload) != len(go_entries):
+            raise RuntimeError(
+                f"go_ast_metrics returned {len(payload)} entries for {len(go_entries)} Go files"
+            )
+        for fm in payload:
+            rel, cfg_gen = meta_by_abs[fm["path"]]
+            is_gen = cfg_gen or bool(fm.get("is_generated", False))
+            pkg_by_file[rel] = fm.get("package", "")
+            for c in fm.get("constants", []):
+                all_consts.append(
+                    ConstRecord(
+                        file=rel,
+                        lang="go",
+                        name=c["name"],
+                        line=c["line"],
+                        is_generated=is_gen,
+                        expr_idents=list(c.get("expr_idents") or []),
+                        doc=c.get("doc") or "",
                     )
-                for f in fm.get("functions", []):
-                    all_funcs.append(
-                        FuncRecord(
-                            file=rel,
-                            lang="go",
-                            name=f["name"],
-                            start_line=f["start_line"],
-                            end_line=f["end_line"],
-                            loc=f["loc"],
-                            is_generated=is_gen,
-                            body_idents=list(f.get("body_idents") or []),
-                            doc=f.get("doc") or "",
-                        )
+                )
+            for f in fm.get("functions", []):
+                all_funcs.append(
+                    FuncRecord(
+                        file=rel,
+                        lang="go",
+                        name=f["name"],
+                        start_line=f["start_line"],
+                        end_line=f["end_line"],
+                        loc=f["loc"],
+                        is_generated=is_gen,
+                        body_idents=list(f.get("body_idents") or []),
+                        doc=f.get("doc") or "",
                     )
-                for d in fm.get("decisions", []):
-                    all_decisions.append(
-                        DecisionRecord(
-                            file=rel,
-                            lang="go",
-                            kind=d["kind"],
-                            category=d["category"],
-                            line=d["line"],
-                            enclosing_fn=d.get("enclosing_fn") or "",
-                            is_generated=is_gen,
-                            cond_idents=list(d.get("cond_idents") or []),
-                            magic_literals=list(d.get("magic_literals") or []),
-                            doc=d.get("doc") or "",
-                        )
+                )
+            for d in fm.get("decisions", []):
+                all_decisions.append(
+                    DecisionRecord(
+                        file=rel,
+                        lang="go",
+                        kind=d["kind"],
+                        category=d["category"],
+                        line=d["line"],
+                        enclosing_fn=d.get("enclosing_fn") or "",
+                        is_generated=is_gen,
+                        cond_idents=list(d.get("cond_idents") or []),
+                        magic_literals=list(d.get("magic_literals") or []),
+                        doc=d.get("doc") or "",
                     )
-            return pkg_by_file, all_consts, all_funcs, all_decisions
+                )
+        return pkg_by_file, all_consts, all_funcs, all_decisions, "go_ast"
 
-    # Fallback: pure-Python Go scanner
+    # Fallback: pure-Python Go scanner (explicit --no-go-ast or Go toolchain absent)
     for rel, path, cfg_gen in go_entries:
         text = path.read_text(encoding="utf-8", errors="replace")
         is_gen = cfg_gen or _is_generated_header(text)
@@ -1014,7 +1048,7 @@ def parse_go_files_batch(
         all_consts.extend(cs)
         all_funcs.extend(fs)
         all_decisions.extend(ds)
-    return pkg_by_file, all_consts, all_funcs, all_decisions
+    return pkg_by_file, all_consts, all_funcs, all_decisions, "python_fallback"
 
 
 # ---------------------------------------------------------------------------
@@ -1308,6 +1342,7 @@ def measure_repository(
     ratchet: bool = False,
     ratchet_tolerance: float = 0.0,
     use_go_ast: bool = True,
+    require_go_ast: bool = False,
     top_hotspots: int = 10,
 ) -> dict[str, Any]:
     repo_root = repo_root.resolve()
@@ -1367,7 +1402,9 @@ def measure_repository(
                 all_funcs.extend(fs)
                 all_decisions.extend(ds)
 
-    pkg_by_file, go_cs, go_fs, go_ds = parse_go_files_batch(repo_root, go_entries, use_go_ast=use_go_ast)
+    pkg_by_file, go_cs, go_fs, go_ds, go_parser_used = parse_go_files_batch(
+        repo_root, go_entries, use_go_ast=use_go_ast, require_go_ast=require_go_ast
+    )
     all_consts.extend(go_cs)
     all_funcs.extend(go_fs)
     all_decisions.extend(go_ds)
@@ -1534,6 +1571,8 @@ def measure_repository(
         "status": "PASS" if not violations else "FAIL",
         "repo_name": repo_root.name,
         "files_scanned": files_scanned,
+        "go_parser": go_parser_used,
+        "go_files_parsed": len(go_entries),
         "lean_spec": {
             "lean_files": lean_index.lean_files,
             "theorems_indexed": len(lean_index.short_theorems),
@@ -1555,6 +1594,7 @@ def format_report_text(rep: dict[str, Any], markdown: bool = False) -> str:
     lines.append(
         f"Lean Verification Coverage — {rep['repo_name']} "
         f"(status={rep['status']}, files={rep['files_scanned']}, "
+        f"go_parser={rep.get('go_parser', 'none')}[{rep.get('go_files_parsed', 0)}], "
         f"lean_theorems={ls['theorems_indexed']}, ssot_symbols={ls['ssot_exported_symbols']})"
     )
 
@@ -1649,6 +1689,7 @@ def main() -> int:
     ap.add_argument("--ratchet", action="store_true", help="Fail if any coverage metric regresses below --baseline")
     ap.add_argument("--ratchet-tolerance", type=float, default=0.0, help="Allowed percentage-point tolerance for ratchet")
     ap.add_argument("--no-go-ast", action="store_true", help="Force Python Go scanner instead of `go/ast` helper")
+    ap.add_argument("--require-go-ast", action="store_true", help="Fail if compiled `go/ast` helper cannot run (no silent Python fallback)")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
     ap.add_argument("--markdown", action="store_true", help="Emit Markdown tables")
     ap.add_argument("--write-json", default=None, help="Write JSON report to file path")
@@ -1685,19 +1726,28 @@ def main() -> int:
             extracted_functions = list(cov["extracted_functions"])
         thresholds = {k: float(v) for k, v in cfg.get("thresholds", {}).items()}
 
-    report = measure_repository(
-        repo_root=repo_root,
-        spec_dir=spec_dir,
-        exclude_globs=exclude_globs,
-        critical_globs=critical_globs or None,
-        generated_globs=generated_globs,
-        extracted_functions=extracted_functions,
-        thresholds=thresholds or None,
-        baseline_path=Path(args.baseline) if args.baseline else None,
-        ratchet=args.ratchet,
-        ratchet_tolerance=args.ratchet_tolerance,
-        use_go_ast=not args.no_go_ast,
-    )
+    if args.no_go_ast and args.require_go_ast:
+        print("FAIL: --no-go-ast and --require-go-ast are mutually exclusive", file=sys.stderr)
+        return 2
+
+    try:
+        report = measure_repository(
+            repo_root=repo_root,
+            spec_dir=spec_dir,
+            exclude_globs=exclude_globs,
+            critical_globs=critical_globs or None,
+            generated_globs=generated_globs,
+            extracted_functions=extracted_functions,
+            thresholds=thresholds or None,
+            baseline_path=Path(args.baseline) if args.baseline else None,
+            ratchet=args.ratchet,
+            ratchet_tolerance=args.ratchet_tolerance,
+            use_go_ast=not args.no_go_ast,
+            require_go_ast=args.require_go_ast,
+        )
+    except RuntimeError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
 
     if args.write_json:
         Path(args.write_json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

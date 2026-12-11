@@ -244,7 +244,7 @@ def main() -> int:
     schema_triggers = g3_schema["expected_triggers"]
 
     receipt = {
-        "schema_version": "1.14.0",
+        "schema_version": "1.15.0",
         "kernel_verdict": "PROVEN",
         "allowed_axioms": ["propext", "Quot.sound", "Classical.choice"],
         "forbidden_attributes": ["implemented_by", "extern", "unsafe", "native_decide", "opaque", "partial"],

@@ -234,6 +234,7 @@ echo "=== [Gate 2G] Lean 4 Verification Coverage & Critical-Domain Ratchet (v0.9
 python3 "$ROOT_DIR/ci/measure_lean_coverage.py" "$ROOT_DIR" \
   --config "$ROOT_DIR/ci/lean_coverage.toml" \
   --baseline "$ROOT_DIR/ci/lean_coverage_baseline.json" \
+  --require-go-ast \
   --ratchet
 
 echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite, Guard Mutation & Stateful Conformance (#53/#54/#68/#133) ==="
@@ -241,4 +242,4 @@ python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
 python3 "$ROOT_DIR/ci/check_stateful_conformance.py"
 
-echo "=== ALL LEANREIN v1.14.0 GATES PASSED ==="
+echo "=== ALL LEANREIN v1.15.0 GATES PASSED ==="

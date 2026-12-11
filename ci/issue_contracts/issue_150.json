@@ -1,0 +1,17 @@
+{
+  "issue": 150,
+  "base_commit": "876cbd0",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue148_149_150_test.go",
+  "repro_test": "TestIssue150_Gate2GUsesCompiledGoASTAcrossDirs",
+  "required_production_callsites": [
+    {
+      "file": "ci/measure_lean_coverage.py",
+      "pattern": "\"build\", \"-o\""
+    },
+    {
+      "file": "scripts/check_all_gates.sh",
+      "pattern": "--require-go-ast"
+    }
+  ]
+}
