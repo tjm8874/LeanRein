@@ -34,7 +34,7 @@
 
 <!-- BEGIN generated ClientSurface -->
 
-### 操作と API の対応（OpenAPI 1.17.1）
+### 操作と API の対応（OpenAPI 1.17.2）
 
 | CLI 設計名 | GUI の操作 | 公開 API の基礎操作 |
 |---|---|---|

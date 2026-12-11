@@ -2,12 +2,12 @@
   "schema_version": 1,
   "status": "PASS",
   "repo_name": "Harness",
-  "files_scanned": 49,
+  "files_scanned": 50,
   "go_parser": "go_ast",
-  "go_files_parsed": 48,
+  "go_files_parsed": 49,
   "lean_spec": {
-    "lean_files": 22,
-    "theorems_indexed": 150,
+    "lean_files": 23,
+    "theorems_indexed": 157,
     "ssot_exported_symbols": 63,
     "extracted_model_defs": 75
   },
@@ -22,32 +22,32 @@
       "verified_pct": 12.63
     },
     "functions": {
-      "total": 410,
+      "total": 412,
       "l1_generated_or_extracted": 47,
       "l2_ssot_wired": 44,
       "l3_theorem_anchored": 9,
-      "unverified": 310,
-      "ssot_wired_pct": 22.2,
-      "verified_pct": 24.39,
+      "unverified": 312,
+      "ssot_wired_pct": 22.09,
+      "verified_pct": 24.27,
       "loc_total": 11440,
-      "ssot_wired_loc_pct": 25.97,
-      "verified_loc_pct": 30.73
+      "ssot_wired_loc_pct": 25.72,
+      "verified_loc_pct": 30.48
     },
     "decisions": {
-      "total": 1759,
-      "lean_guarded": 186,
+      "total": 1756,
+      "lean_guarded": 177,
       "theorem_anchored": 106,
-      "unverified": 1467,
-      "lean_guarded_pct": 10.57,
-      "verified_pct": 16.6,
-      "unverified_magic_literals": 646,
+      "unverified": 1473,
+      "lean_guarded_pct": 10.08,
+      "verified_pct": 16.12,
+      "unverified_magic_literals": 644,
       "branches": {
-        "total": 1624,
-        "lean_guarded": 186,
+        "total": 1621,
+        "lean_guarded": 177,
         "theorem_anchored": 90,
-        "unverified": 1348,
-        "lean_guarded_pct": 11.45,
-        "verified_pct": 17.0
+        "unverified": 1354,
+        "lean_guarded_pct": 10.92,
+        "verified_pct": 16.47
       },
       "loops": {
         "total": 135,
@@ -77,25 +77,25 @@
       "unverified": 81,
       "ssot_wired_pct": 44.97,
       "verified_pct": 45.64,
-      "loc_total": 3412,
-      "ssot_wired_loc_pct": 62.54,
-      "verified_loc_pct": 62.9
+      "loc_total": 3388,
+      "ssot_wired_loc_pct": 62.28,
+      "verified_loc_pct": 62.63
     },
     "decisions": {
-      "total": 579,
-      "lean_guarded": 167,
+      "total": 571,
+      "lean_guarded": 159,
       "theorem_anchored": 16,
       "unverified": 396,
-      "lean_guarded_pct": 28.84,
-      "verified_pct": 31.61,
+      "lean_guarded_pct": 27.85,
+      "verified_pct": 30.65,
       "unverified_magic_literals": 266,
       "branches": {
-        "total": 552,
-        "lean_guarded": 167,
+        "total": 544,
+        "lean_guarded": 159,
         "theorem_anchored": 16,
         "unverified": 369,
-        "lean_guarded_pct": 30.25,
-        "verified_pct": 33.15
+        "lean_guarded_pct": 29.23,
+        "verified_pct": 32.17
       },
       "loops": {
         "total": 27,
@@ -119,32 +119,32 @@
         "verified_pct": 32.47
       },
       "functions": {
-        "total": 351,
+        "total": 353,
         "l1_generated_or_extracted": 38,
         "l2_ssot_wired": 44,
         "l3_theorem_anchored": 9,
-        "unverified": 260,
-        "ssot_wired_pct": 23.36,
-        "verified_pct": 25.93,
+        "unverified": 262,
+        "ssot_wired_pct": 23.23,
+        "verified_pct": 25.78,
         "loc_total": 10522,
-        "ssot_wired_loc_pct": 25.57,
-        "verified_loc_pct": 30.75
+        "ssot_wired_loc_pct": 25.29,
+        "verified_loc_pct": 30.47
       },
       "decisions": {
-        "total": 1662,
-        "lean_guarded": 177,
+        "total": 1659,
+        "lean_guarded": 168,
         "theorem_anchored": 106,
-        "unverified": 1379,
-        "lean_guarded_pct": 10.65,
-        "verified_pct": 17.03,
-        "unverified_magic_literals": 493,
+        "unverified": 1385,
+        "lean_guarded_pct": 10.13,
+        "verified_pct": 16.52,
+        "unverified_magic_literals": 491,
         "branches": {
-          "total": 1527,
-          "lean_guarded": 177,
+          "total": 1524,
+          "lean_guarded": 168,
           "theorem_anchored": 90,
-          "unverified": 1260,
-          "lean_guarded_pct": 11.59,
-          "verified_pct": 17.49
+          "unverified": 1266,
+          "lean_guarded_pct": 11.02,
+          "verified_pct": 16.93
         },
         "loops": {
           "total": 135,
@@ -242,7 +242,7 @@
       "file": "internal/api/sessions_runs.go",
       "unv_consts": 0,
       "unv_funcs": 20,
-      "unv_decisions": 60,
+      "unv_decisions": 61,
       "unv_loops": 1,
       "magic_literals": 12
     },

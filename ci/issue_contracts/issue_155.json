@@ -1,0 +1,17 @@
+{
+  "issue": 155,
+  "base_commit": "2728316",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue155_test.go",
+  "repro_test": "TestIssue155_ScoutingSelfTransitionMatchesLeanAndSQLite",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/SSOTIr.lean",
+      "pattern": "\\(\"scouting\", \"scouting\"\\)"
+    },
+    {
+      "file": "internal/policy/machines_gen.go",
+      "pattern": "from == \"scouting\""
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "issue": 153,
+  "base_commit": "2728316",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue153_154_test.go",
+  "repro_test": "TestIssue153_SpecMutationNamespaceMatchingAndZeroMutantGuard",
+  "required_production_callsites": [
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "def _active_namespace_at\\("
+    },
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "refusing vacuous 0-mutant pass"
+    }
+  ]
+}

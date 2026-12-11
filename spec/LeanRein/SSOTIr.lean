@@ -249,7 +249,7 @@ def collabChainsFSM : StateMachine :=
     terminalStates := ["completed", "aborted"]
     frozenStates := ["completed", "aborted"]
     transitions :=
-      [ ("scouting", "drafting"), ("scouting", "parallel_review"), ("scouting", "synthesizing"), ("scouting", "gate_verifying"), ("scouting", "waiting_human_checkpoint"), ("scouting", "completed"), ("scouting", "aborted")
+      [ ("scouting", "scouting"), ("scouting", "drafting"), ("scouting", "parallel_review"), ("scouting", "synthesizing"), ("scouting", "gate_verifying"), ("scouting", "waiting_human_checkpoint"), ("scouting", "completed"), ("scouting", "aborted")
       , ("drafting", "scouting"), ("drafting", "drafting"), ("drafting", "parallel_review"), ("drafting", "synthesizing"), ("drafting", "gate_verifying"), ("drafting", "waiting_human_checkpoint"), ("drafting", "completed"), ("drafting", "aborted")
       , ("parallel_review", "scouting"), ("parallel_review", "drafting"), ("parallel_review", "parallel_review"), ("parallel_review", "synthesizing"), ("parallel_review", "gate_verifying"), ("parallel_review", "waiting_human_checkpoint"), ("parallel_review", "completed"), ("parallel_review", "aborted")
       , ("synthesizing", "scouting"), ("synthesizing", "drafting"), ("synthesizing", "parallel_review"), ("synthesizing", "synthesizing"), ("synthesizing", "gate_verifying"), ("synthesizing", "waiting_human_checkpoint"), ("synthesizing", "completed"), ("synthesizing", "aborted")

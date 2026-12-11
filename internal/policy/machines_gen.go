@@ -270,31 +270,7 @@ func IsTerminalCollabChainStage(stage string) bool {
 //
 //lean:ensures (from == "completed" || from == "aborted") ==> !result
 func CanTransitionCollabChainStage(from, to string) bool {
-	if from == "scouting" {
-		if to == "drafting" {
-			return true
-		}
-		if to == "parallel_review" {
-			return true
-		}
-		if to == "synthesizing" {
-			return true
-		}
-		if to == "gate_verifying" {
-			return true
-		}
-		if to == "waiting_human_checkpoint" {
-			return true
-		}
-		if to == "completed" {
-			return true
-		}
-		if to == "aborted" {
-			return true
-		}
-		return false
-	}
-	if from == "drafting" || from == "parallel_review" || from == "synthesizing" || from == "gate_verifying" || from == "waiting_human_checkpoint" {
+	if from == "scouting" || from == "drafting" || from == "parallel_review" || from == "synthesizing" || from == "gate_verifying" || from == "waiting_human_checkpoint" {
 		if to == "scouting" {
 			return true
 		}

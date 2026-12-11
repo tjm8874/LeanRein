@@ -259,11 +259,12 @@ func TestAPIBoundary_AgentLoopTheorems(t *testing.T) {
 	}
 
 	// 3. LeanRein.AgentLoop.hop_limit_safe_checkpoint (max_collab_hops=2, budget=1000)
+	// (#155) Same-stage scouting -> scouting continuation must succeed and increment hop & reserved.
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/chains", map[string]any{"chain_id": "ch-hop", "max_collab_hops": 2, "chain_budget_micro_usd": 1000}, nil)
-	_, h1, _ := rig.callJSON(http.MethodPost, "/api/v1/chains/ch-hop/advance", map[string]any{"next_stage": "drafting", "reserve_micro_usd": 400}, nil)
-	_, h2, _ := rig.callJSON(http.MethodPost, "/api/v1/chains/ch-hop/advance", map[string]any{"next_stage": "parallel_review", "reserve_micro_usd": 600}, nil)
-	if int(h1["hop_count"].(float64)) != 1 || int(h2["hop_count"].(float64)) != 2 || int(h2["reserved_micro_usd"].(float64)) != 1000 {
-		t.Fatalf("expected exact boundary hop=2 reserved=1000, got h2=%+v", h2)
+	c1, h1, _ := rig.callJSON(http.MethodPost, "/api/v1/chains/ch-hop/advance", map[string]any{"next_stage": "scouting", "reserve_micro_usd": 400}, nil)
+	c2, h2, _ := rig.callJSON(http.MethodPost, "/api/v1/chains/ch-hop/advance", map[string]any{"next_stage": "parallel_review", "reserve_micro_usd": 600}, nil)
+	if c1 != http.StatusOK || c2 != http.StatusOK || int(h1["hop_count"].(float64)) != 1 || int(h2["hop_count"].(float64)) != 2 || int(h2["reserved_micro_usd"].(float64)) != 1000 {
+		t.Fatalf("expected exact boundary hop=2 reserved=1000 (including scouting->scouting), got c1=%d h1=%+v c2=%d h2=%+v", c1, h1, c2, h2)
 	}
 	// Hop 3 (hopCount == maxHops) -> transitions to waiting_human_checkpoint without exceeding maxHops
 	_, h3, _ := rig.callJSON(http.MethodPost, "/api/v1/chains/ch-hop/advance", map[string]any{"next_stage": "synthesizing", "reserve_micro_usd": 0}, nil)

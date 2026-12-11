@@ -179,7 +179,7 @@ def renderSqlSchemaContractJson : String :=
     "\", \"timing\": \"" ++ escapeJsonString tr.timing ++
     "\", \"must_contain_sql\": " ++ renderStrArray tr.mustContainSQL ++ "}")
   "{\n" ++
-  "  \"schema_version\": \"1.17.1\",\n" ++
+  "  \"schema_version\": \"1.17.2\",\n" ++
   "  \"canonical_counts\": {\n" ++
   "    \"regular_tables\": " ++ toString LeanRein.Constants.canonicalRegularTables ++ ",\n" ++
   "    \"total_tables\": " ++ toString LeanRein.Constants.canonicalTotalTables ++ ",\n" ++
@@ -243,7 +243,7 @@ def renderPolicyWiringRulesJson : String :=
     optReq ++ optForbid ++
     ", \"reason\": \"" ++ escapeJsonString r.reason ++ "\"}")
   "{\n" ++
-  "  \"schema_version\": \"1.17.1\",\n" ++
+  "  \"schema_version\": \"1.17.2\",\n" ++
   "  \"generated_by\": \"lake exe leanrein-gen --emit-policy-wiring\",\n" ++
   "  \"forbidden_cliff_patterns\": [\n" ++ String.intercalate ",\n" cliffJson ++ "\n  ],\n" ++
   "  \"ast_method_wiring_rules\": [\n" ++ String.intercalate ",\n" astJson ++ "\n  ]\n" ++
