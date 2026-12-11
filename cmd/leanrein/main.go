@@ -23,7 +23,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const Version = "1.16.0"
+const Version = "1.17.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -34,7 +34,7 @@ func main() {
 	args := os.Args[2:]
 
 	if cmd == "version" || cmd == "--version" || cmd == "-v" {
-		fmt.Printf("leanrein v%s (pure-go sqlite kernel: 52+2 tables / 50 triggers)\n", Version)
+		fmt.Printf("leanrein v%s (pure-go sqlite kernel)\n", Version)
 		return
 	}
 
@@ -111,7 +111,7 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 		cwd, _ := os.Getwd()
 		agentsRaw, _ := os.ReadFile(filepath.Join(cwd, "AGENTS.md"))
 		slots, total := session.AssemblePromptPrefix(session.PrefixSlots{
-			System:       "LeanRein v1.16.0 Sovereign Multi-LLM Control Plane",
+			System:       "LeanRein v1.17.0 Sovereign Multi-LLM Control Plane",
 			AgentProfile: "Follow Deterministic First, Prose Last.",
 			AgentsMD:     string(agentsRaw),
 		})
@@ -437,7 +437,7 @@ func printJSON(v any) error {
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, `LeanRein v1.16.0 — Pure-Go Sovereign Multi-LLM Control Plane
+	fmt.Fprintln(os.Stderr, `LeanRein v1.17.0 — Pure-Go Sovereign Multi-LLM Control Plane
 Usage:
   leanrein version
   leanrein init        [--project <id>] [--egress loopback_only|trusted_lan_only|cloud_allowed]

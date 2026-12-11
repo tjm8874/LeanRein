@@ -1,0 +1,220 @@
+{
+  "run-control": {
+    "invariant": "A no-op reports durable state. Cancellation does not refund in-flight spend.",
+    "files": [
+      "internal/run/control.go",
+      "internal/run/loop.go",
+      "internal/api/v120_routes.go",
+      "internal/api/sessions_runs.go"
+    ],
+    "also_review": [
+      "internal/policy/budget.go",
+      "internal/store/ledger.go"
+    ],
+    "requires": [
+      "ledger",
+      "schema"
+    ],
+    "regression": "TestRunControlCommittedState"
+  },
+  "ledger": {
+    "invariant": "Reservations, settlement and recovery preserve the budget and chain balance.",
+    "files": [
+      "internal/store/ledger.go",
+      "internal/store/ledger_dispatch.go",
+      "internal/store/ledger_usage.go",
+      "internal/policy/budget.go"
+    ],
+    "also_review": [
+      "internal/run/control.go",
+      "internal/store/store.go"
+    ],
+    "requires": [
+      "schema"
+    ],
+    "regression": "TestStatefulConformance500TracesAgainstLeanOracle"
+  },
+  "schema": {
+    "invariant": "SQLite constraints reject forbidden transitions independently of callers.",
+    "files": [
+      "db/schema.sql"
+    ],
+    "also_review": [],
+    "requires": [],
+    "regression": "TestIssue116_DBFSMTriggersBlockIllegalTransitions"
+  },
+  "storage": {
+    "invariant": "Open validates the schema and migrates existing databases.",
+    "files": [
+      "internal/store/store.go",
+      "internal/store/migrate.go",
+      "assets.go"
+    ],
+    "also_review": [],
+    "requires": [
+      "schema"
+    ],
+    "regression": "TestKernelDDLTrigramBudgetAndBiometricChallenge"
+  },
+  "authority": {
+    "invariant": "Approval evidence is bound to an authorized device, operation and lifetime.",
+    "files": [
+      "internal/store/approval.go",
+      "internal/store/webauthn_crypto.go",
+      "internal/api/devices_approvals.go",
+      "internal/api/devices.go",
+      "internal/principal/risk.go"
+    ],
+    "also_review": [
+      "internal/policy/identity.go",
+      "internal/api/auth.go"
+    ],
+    "requires": [
+      "schema",
+      "ingress"
+    ],
+    "regression": "TestIssue151_PairedDevicesFSMAndApprovalGuards"
+  },
+  "ingress": {
+    "invariant": "Authenticate public API calls and enforce origin and owner constraints.",
+    "files": [
+      "internal/api/auth.go",
+      "internal/api/server.go",
+      "internal/config/config.go",
+      "internal/policy/identity.go",
+      "internal/policy/policy.go",
+      "internal/policy/fsm.go"
+    ],
+    "also_review": [],
+    "requires": [
+      "storage"
+    ],
+    "regression": "TestV101_AuthDNSRebindingWebAuthnChallengeIdleRiskAndBudget"
+  },
+  "egress": {
+    "invariant": "External requests respect routing and destination restrictions.",
+    "files": [
+      "internal/tools/egress_proxy.go",
+      "internal/tools/ssrf_rfc6890.go",
+      "internal/api/egress_outbox.go",
+      "internal/router/jev.go"
+    ],
+    "also_review": [
+      "internal/run/collab.go"
+    ],
+    "requires": [
+      "ledger"
+    ],
+    "regression": "TestIssue127_DispatchedPeerSettlesAfterEgressDowngrade"
+  },
+  "models": {
+    "invariant": "Model calls use bounded dispatch and retain secrets in the hub.",
+    "files": [
+      "internal/capability/keychain.go",
+      "internal/capability/types.go",
+      "internal/capability/anthropic_genai.go",
+      "internal/capability/openai_compat.go",
+      "internal/run/collab.go"
+    ],
+    "also_review": [],
+    "requires": [
+      "ledger",
+      "egress"
+    ],
+    "regression": "TestIssue100_ConsultPeerBudgetRejectTerminatesEffect"
+  },
+  "isolation": {
+    "invariant": "Children are confined to allowed resources.",
+    "files": [
+      "internal/tools/sandbox.go",
+      "internal/tools/sandbox_linux_bwrap.go",
+      "internal/tools/sandbox_windows.go",
+      "internal/tools/sandbox_unix.go",
+      "internal/api/phase3_routes.go"
+    ],
+    "also_review": [
+      "internal/tools/confined_read.go"
+    ],
+    "requires": [
+      "egress"
+    ],
+    "regression": "TestSandboxSeatbeltAndEgressProxyContainment"
+  },
+  "workspace": {
+    "invariant": "Edits and rewinds honor workspace confinement and snapshot integrity.",
+    "files": [
+      "internal/tools/confined_read.go",
+      "internal/tools/hashedit.go",
+      "internal/tools/safegit.go",
+      "internal/run/rewind.go"
+    ],
+    "also_review": [
+      "internal/api/sessions_runs.go"
+    ],
+    "requires": [
+      "isolation"
+    ],
+    "regression": "TestAPIBoundary_HashEditAndRewindTheorems"
+  },
+  "release": {
+    "invariant": "Protected diffs, merge decisions and releases require appropriate authority.",
+    "files": [
+      "internal/automation/release_factory.go",
+      "internal/automation/scm_proxy.go",
+      "internal/api/collab_release.go"
+    ],
+    "also_review": [
+      "internal/store/approval.go"
+    ],
+    "requires": [
+      "authority"
+    ],
+    "regression": "TestGate0SCMGuardMergeQueueAndFiveAssetAutoYank"
+  },
+  "history": {
+    "invariant": "Fork visibility is bounded by the selected event and untrusted content is quarantined.",
+    "files": [
+      "internal/session/session.go",
+      "internal/profile/quarantine.go"
+    ],
+    "also_review": [
+      "internal/api/sessions_runs.go"
+    ],
+    "requires": [
+      "schema"
+    ],
+    "regression": "TestIssue140_ForkOraclePreservesSpecialCharSessionIDs"
+  },
+  "adapters": {
+    "invariant": "CLI and MCP callers route model operations through governed dispatch.",
+    "files": [
+      "cmd/leanrein/main.go",
+      "internal/mcp/broker.go"
+    ],
+    "also_review": [
+      "internal/run/collab.go"
+    ],
+    "requires": [
+      "models",
+      "ingress"
+    ],
+    "regression": "TestOfficialMCPSDKStreamableHTTPAndGovernanceGuards"
+  },
+  "approval-display": {
+    "invariant": "User confirmation and explicit pairing remain separate from model output.",
+    "files": [
+      "web/index.html",
+      "web/app.js",
+      "web/styles.css",
+      "web/manifest.json"
+    ],
+    "also_review": [
+      "internal/api/devices_approvals.go",
+      "internal/api/devices.go"
+    ],
+    "requires": [
+      "authority"
+    ],
+    "regression": "TestV101_AuthDNSRebindingWebAuthnChallengeIdleRiskAndBudget"
+  }
+}

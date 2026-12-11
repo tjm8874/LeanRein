@@ -63,16 +63,18 @@ Inner agent loops ("call model → run tool → repeat") are rapidly commoditizi
 
 Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-auditable:
 
-- **Handwritten Go Core**: **`<= 15,000` LOC** (`<= 500` LOC per file, `CGO_ENABLED=0` pure Go)
+- **Human audit budget** covers handwritten Go, SQLite DDL and embedded web assets. CI caps the total at 15,000 lines and each review unit at 2,000 lines. [Scope and evidence](doc/Audit.md)
 - **External LLM SDKs**: **`0`** (~1,000 LOC over Go stdlib `net/http` implements `openai_compat`, `anthropic_messages`, and `google_genai`)
 - **Single Static Binary**: **`<= 30 MiB`** across all 5 Tier-1 targets (macOS, Windows, Linux; cold start `<= 50 ms`)
 - **Decoupled Web / Mobile PWA**: **`<= 3,000` LOC and `<= 200 KB`**
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.11.0` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.17.0` / Spec SSOT: `v0.9.5`)
 
-### Current Release Status: `v1.11.0` (Stateful Crash-Recovery Conformance Oracle 500 Traces & Relational SQL CTE Equivalence `#133` — 80 Locked Lean 4 Theorems, 53 SQLite Triggers, Gates 0–5B Verified)
+### v1.17.0 introduces invariant-based audit budgets and project-scoped run controls
+
+Use the [server-side integration guide](doc/Embedding.md) for public API contracts, retries and approval boundaries.
 
 | Phase | Scope | Status |
 | :--- | :--- | :---: |

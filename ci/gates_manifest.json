@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.16.0",
+  "schema_version": "1.17.0",
   "product": "LeanRein",
   "target_phase": "v1_ssot_hardened",
   "gates": {
@@ -28,6 +28,12 @@
       ],
       "max_sorries": 0,
       "max_custom_axioms": 0
+    },
+    "gate2a_audit": {
+      "status": "mandatory",
+      "command": "python3 ci/check_audit.py",
+      "units": "ci/audit_units.json",
+      "db_access_limit": "ci/db_access_limit.json"
     },
     "gate2_static_and_doc_sync": {
       "status": "mandatory",

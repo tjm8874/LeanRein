@@ -51,6 +51,7 @@ type DecisionInfo struct {
 }
 
 type FileMetrics struct {
+	DBAccess    map[string]int `json:"db_access"`
 	Path        string         `json:"path"`
 	Package     string         `json:"package"`
 	IsGenerated bool           `json:"is_generated"`
@@ -157,6 +158,21 @@ func parseFile(path string) FileMetrics {
 		return fm
 	}
 	fm.Package = file.Name.Name
+	// Audit references (including bound methods) in all build variants.
+	fm.DBAccess = make(map[string]int)
+	for _, decl := range file.Decls {
+		name := "<package>"
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			name = fn.Name.Name
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if ok && (sel.Sel.Name == "DB" || sel.Sel.Name == "WithWriteTx") {
+				fm.DBAccess[name+"."+sel.Sel.Name]++
+			}
+			return true
+		})
+	}
 
 	// 1. Constants (package-level and local)
 	ast.Inspect(file, func(n ast.Node) bool {

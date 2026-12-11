@@ -316,7 +316,7 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 	var takeover int
 	var stop sql.NullString
 	if err := s.Store.DB().QueryRowContext(r.Context(),
-		"SELECT status, taint_class, human_takeover, stop_reason FROM runs WHERE run_id = ?", runID,
+		"SELECT status, taint_class, human_takeover, stop_reason FROM runs WHERE run_id = ? AND billing_project_id = ?", runID, s.ProjectID,
 	).Scan(&status, &taint, &takeover, &stop); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "run not found"})
 		return
@@ -369,17 +369,21 @@ func (s *Server) handleEscalateRunTaint(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleRunTakeover(w http.ResponseWriter, r *http.Request) {
-	s.setTakeover(w, r, 1)
+	s.setTakeover(w, r, true)
 }
 
 func (s *Server) handleRunReturnControl(w http.ResponseWriter, r *http.Request) {
-	s.setTakeover(w, r, 0)
+	s.setTakeover(w, r, false)
 }
 
-func (s *Server) setTakeover(w http.ResponseWriter, r *http.Request, val int) {
+func (s *Server) setTakeover(w http.ResponseWriter, r *http.Request, val bool) {
 	runID := r.PathValue("run_id")
-	_ = s.setTakeoverTx(r.Context(), runID, val)
-	writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "human_takeover": val == 1})
+	effective, err := run.SetTakeover(r.Context(), s.Store, s.ProjectID, runID, val)
+	if err != nil {
+		writeControlError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "human_takeover": effective})
 }
 
 func (s *Server) handleRunStepTransition(w http.ResponseWriter, r *http.Request) {

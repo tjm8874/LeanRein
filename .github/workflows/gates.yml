@@ -5,13 +5,14 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   verify-gates:
-    name: Formal Lean 4, SQLite Triggers, 5-OS Pure-Go Builds & 23-Theorem API Gates
+    name: Formal Lean 4, SQLite Triggers, 5-OS Pure-Go Builds & API Gates
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

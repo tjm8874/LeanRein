@@ -301,8 +301,8 @@ def main() -> int:
         description="Read-only reverse lookup of Go method SSOT wiring rules, Lean theorems, and related issue contracts (#152)."
     )
     ap.add_argument("--repo-root", default=str(DEFAULT_ROOT), help="Repository root (default: LeanRein root)")
-    ap.add_argument("--file", dest="file_path", default=None, help="Relative Go file path (e.g. internal/api/v120_routes.go)")
-    ap.add_argument("--method", default=None, help="Go function/method name (e.g. handleCancelRun)")
+    ap.add_argument("--file", dest="file_path", default=None, help="Relative Go file path (e.g. internal/run/control.go)")
+    ap.add_argument("--method", default=None, help="Go function/method name (e.g. CancelRun)")
     ap.add_argument("--json", action="store_true", help="Emit structured JSON output")
     ap.add_argument("positional", nargs="*", help="Optional positional: <method> OR <file> <method>")
     args = ap.parse_args()

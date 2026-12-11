@@ -6,7 +6,7 @@
   "repro_test": "TestIssue124_CancelDoesNotRefundInFlightNonChainReservation",
   "required_production_callsites": [
     {
-      "file": "internal/api/v120_routes.go",
+      "file": "internal/run/control.go",
       "pattern": "policy\\.CanRefundOnCancel\\(inFlight, activeInf\\) && canceledEffects > 0"
     }
   ]

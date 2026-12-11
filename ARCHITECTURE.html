@@ -249,7 +249,7 @@
       <section class="card" id="sec-3">
         <h2>3. システム全体アーキテクチャと中核 Go モジュール構造</h2>
         <p>
-          単一静的バイナリ（<code>CGO_ENABLED=0</code>、手書きGo <code>&lt;= 15,000</code>行・<code>&lt;= 30 MiB</code>）内に、<strong>① 入口・AIピア/公認ACP認証・1回限りチャレンジ生体認可層</strong>（<code>api</code> / <code>channel</code> / <code>principal</code>）、<strong>② 差し替え可能ループ・<code>step_snapshots</code> 巻戻し・不変 <code>collab_rounds</code>・自動Yank付き5資産リリース工場層</strong>（<code>run</code> / <code>session</code> / <code>topic</code> / <code>profile</code> / <code>automation</code>）、<strong>③ 外部SDKゼロ3プロトコル直実装・配車・6階層予算＋プラン枠台帳層</strong>（<code>capability</code> / <code>router</code> / <code>budget</code>）、<strong>④ Lean生成JSON設定・Gate0/Egressプロキシ・MIOU対策 <code>mcp_servers</code>・<code>wazero</code> 2秒停止・純Go SQLite（<code>modernc v1.64+</code> / <code>ncruces v0.38+ fts5.Register</code>）単一Writer層</strong>を統合する。
+          単一静的バイナリ（<code>CGO_ENABLED=0</code>、監査対象実装（単位ごと2,000行）<code>&lt;= 15,000</code>行・<code>&lt;= 30 MiB</code>）内に、<strong>① 入口・AIピア/公認ACP認証・1回限りチャレンジ生体認可層</strong>（<code>api</code> / <code>channel</code> / <code>principal</code>）、<strong>② 差し替え可能ループ・<code>step_snapshots</code> 巻戻し・不変 <code>collab_rounds</code>・自動Yank付き5資産リリース工場層</strong>（<code>run</code> / <code>session</code> / <code>topic</code> / <code>profile</code> / <code>automation</code>）、<strong>③ 外部SDKゼロ3プロトコル直実装・配車・6階層予算＋プラン枠台帳層</strong>（<code>capability</code> / <code>router</code> / <code>budget</code>）、<strong>④ Lean生成JSON設定・Gate0/Egressプロキシ・MIOU対策 <code>mcp_servers</code>・<code>wazero</code> 2秒停止・純Go SQLite（<code>modernc v1.64+</code> / <code>ncruces v0.38+ fts5.Register</code>）単一Writer層</strong>を統合する。
         </p>
       </section>
 
@@ -319,7 +319,7 @@
         <h2>9. Go プロジェクト構成</h2>
 <pre><code>leanrein/
 ├── cmd/leanrein/main.go         # serve / mcp-serve / devices / status / usage / prompt-size / egress / rewind / chat / run / approve
-├── internal/                    # 手書きGo &lt;= 15,000行 (config, principal, api, session, topic, run, artifact, capability, router, budget, profile, channel, connector, plugin, automation, tools, store, cli)
+├── internal/                    # 監査対象実装 &lt;= 15,000行 (config, principal, api, session, topic, run, artifact, capability, router, budget, profile, channel, connector, plugin, automation, tools, store, cli)
 ├── spec/                        # Gate 0 保護: Lean 4.36.0 全7モジュール・23定理 + leanrein-gen
 ├── db/schema.sql                # Gate 0 保護: 通常表51 + trigram FTS2 + 全48トリガ
 ├── config/default.leanrein.json # Gate 0 保護: Lean SSOT 生成 22設定葉

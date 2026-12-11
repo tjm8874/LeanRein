@@ -5,8 +5,8 @@ Exercises the compiled pure-Go static binary (`dist/leanrein-<os>-<arch>`) acros
 while enforcing 100% zero-drift synchronization against the live Go AST:
   0. Live Go AST <-> OpenAPI v1 <-> PWA (`web/app.js`) <-> CLI subcommand parity (`gen_core_api_reference.py --dump-ast-json`)
   1. Out-of-process binary lifecycle (`init`, `serve`, CLI usage inventory, `0600` token, out-of-workspace SQLite DB, CSP, clean SIGTERM & `PRAGMA integrity_check`)
-  2. Bidirectional 1-to-1 route parity (`64/64` operations) + 64-operation Auth/DNS-Rebinding/CSRF security matrix scan
-  3. Complete 64-operation stateful lifecycle (100% positive HTTP operation execution + outbound request JSON field AST validation + inbound 2xx key validation)
+  2. Bidirectional 1-to-1 route parity (`70/70` operations) + 70-operation Auth/DNS-Rebinding/CSRF security matrix scan
+  3. Complete 70-operation stateful lifecycle (100% positive HTTP operation execution + outbound request JSON field AST validation + inbound 2xx key validation)
   4. Barrier-synchronized concurrency races (approve-vs-reject race, 8-way parallel 6-tier budget ceiling race, 6-way outbox single-winner lease race, >1MiB payload guard)
   5. Multi-surface MCP parity (`leanrein mcp-serve` over real stdio + `/api/v1/mcp` Streamable HTTP + 6/6 MCP tool AST schema & execution coverage + Fake LLM upstream)
   6. Live Web/Mobile PWA DOM + real W3C WebCrypto P-256 low-S execution (`tests/e2e_pwa_webcrypto.mjs`)
@@ -748,6 +748,17 @@ def main() -> None:
             )
             assert sc_c3 == 422, f"Expected 422 on Idempotency-Key payload mismatch, got {sc_c3}"
 
+            # /step completed this run. A late cancellation cannot change its outcome.
+            assert json.loads(r_c1)["status"] == "completed"
+            assert json.loads(r_c1)["canceled_effects"] == 0
+            sc, _, again = http_call(base_url, "POST", "/api/v1/runs/run-e2e-1/cancel",
+                                     admin_token, {"reason": "late request"})
+            assert sc == 200 and json.loads(again)["stop_reason"] == "completed"
+            sc, _, ctl = http_call(base_url, "POST", "/api/v1/runs/run-e2e-1/takeover", admin_token)
+            assert sc == 200 and json.loads(ctl)["human_takeover"] is False
+            sc, _, _ = http_call(base_url, "POST", "/api/v1/runs/missing/return-control", admin_token)
+            assert sc == 404
+
             # Batch 4 (#28, #29, #31, #32, #33): trace, compact, hash-read, confined search, MCP tool pin rug-pull guard
             sc_tr, _, r_tr = http_call(base_url, "GET", "/api/v1/runs/run-e2e-1/trace", admin_token)
             assert sc_tr == 200 and len(json.loads(r_tr)["spans"]) >= 1
@@ -1350,7 +1361,7 @@ def main() -> None:
         finally:
             con.close()
 
-    print("[Go Gate 5B] OK: Out-of-process black-box binary, 100% 64-op AST/OpenAPI/E2E coverage, concurrency races, MCP & WebCrypto PWA E2E passed.")
+    print("[Go Gate 5B] OK: Out-of-process black-box binary, 100% AST/OpenAPI/E2E coverage, concurrency races, MCP & WebCrypto PWA E2E passed.")
 
 
 if __name__ == "__main__":

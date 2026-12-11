@@ -1,8 +1,8 @@
 openapi: "3.1.0"
 info:
   title: "LeanRein Sovereign Multi-LLM Control Plane API"
-  version: "1.16.0"
-  description: "Frozen /api/v1/* REST, SSE, and Streamable HTTP MCP contract enforced by 80 locked Lean 4 theorems and 53 SQLite triggers."
+  version: "1.17.0"
+  description: "Frozen /api/v1/* REST, SSE, and Streamable HTTP MCP contract for server-side integrations. See ci/verification_receipt.json for proof scope."
 servers:
   - url: "http://127.0.0.1:8420"
 security:
@@ -17,7 +17,7 @@ paths:
   /api/v1/health:
     get:
       operationId: getHealth
-      summary: Verify SQLite 51/61 table counts and 48-trigger SHA-256 definition digest
+      summary: Verify SQLite table counts and trigger SHA-256 definition digest
       x-required-keys: [status, product, version, schema_version, regular_tables, total_tables, triggers, trigger_digest_sha256]
       responses:
         "200": { description: Kernel healthy }
@@ -239,6 +239,7 @@ paths:
       x-required-keys: [run_id, status, taint_class, human_takeover]
       responses:
         "200": { description: Run metadata }
+        "404": { description: Run not found in this project }
   /api/v1/runs/{run_id}/taint:
     post:
       operationId: escalateRunTaint
@@ -253,14 +254,18 @@ paths:
       summary: Pause autonomous step execution under human takeover
       x-required-keys: [run_id, human_takeover]
       responses:
-        "200": { description: Human takeover active }
+        "200": { description: Effective state after the transaction including terminal no-ops }
+        "500": { description: Run control transaction failed }
+        "404": { description: Run not found in this project }
   /api/v1/runs/{run_id}/return-control:
     post:
       operationId: returnRunControl
       summary: Return run execution control from human takeover
       x-required-keys: [run_id, human_takeover]
       responses:
-        "200": { description: Control returned }
+        "200": { description: Effective state after the transaction including terminal no-ops }
+        "500": { description: Run control transaction failed }
+        "404": { description: Run not found in this project }
   /api/v1/runs/{run_id}/step:
     post:
       operationId: stepRunTransition
@@ -281,10 +286,12 @@ paths:
   /api/v1/runs/{run_id}/cancel:
     post:
       operationId: cancelRun
-      summary: Cancel an active run, cancel prepared effects, and release reserved budget
+      summary: Cancel active work and release eligible reservations or return the existing terminal state
       x-required-keys: [run_id, status, stop_reason, canceled_effects]
       responses:
-        "200": { description: Run cancelled }
+        "200": { description: Effective state after the transaction including terminal no-ops }
+        "500": { description: Run control transaction failed }
+        "400": { description: Invalid cancellation request }
         "404": { description: Run not found }
   /api/v1/runs/{run_id}/trace:
     get:

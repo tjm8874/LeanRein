@@ -249,7 +249,7 @@
       <section class="card" id="sec-3">
         <h2>3. System Architecture &amp; Core Go Modules</h2>
         <p>
-          A single pure-Go static binary (<code>CGO_ENABLED=0</code>, handwritten Go <code>&lt;= 15,000</code> LOC, <code>&lt;= 30 MiB</code>) integrating: <strong>① Ingress, Peer/Official-ACP Auth &amp; 1-Time-Challenge Biometric ACL</strong> (<code>api</code>, <code>channel</code>, <code>principal</code>), <strong>② Pluggable Loop, <code>step_snapshots</code> Rewind, Immutable <code>collab_rounds</code> &amp; Auto-Yank 5-Asset Release Factory</strong> (<code>run</code>, <code>session</code>, <code>topic</code>, <code>profile</code>, <code>automation</code>), <strong>③ Zero-SDK 3 Wire Dialects, Router &amp; 6-Tier Budget + Quota Ledger</strong> (<code>capability</code>, <code>router</code>, <code>budget</code>), and <strong>④ Lean-Generated JSON Config, Gate-0/Egress Proxies, MIOU-Guarded <code>mcp_servers</code>, <code>wazero</code> 2s Kill &amp; Pure-Go SQLite (<code>modernc v1.64+</code> / <code>ncruces v0.38+ fts5.Register</code>) Single Writer</strong>.
+          A single pure-Go static binary (<code>CGO_ENABLED=0</code>, audited implementation (2,000 LOC/unit) <code>&lt;= 15,000</code> LOC, <code>&lt;= 30 MiB</code>) integrating: <strong>① Ingress, Peer/Official-ACP Auth &amp; 1-Time-Challenge Biometric ACL</strong> (<code>api</code>, <code>channel</code>, <code>principal</code>), <strong>② Pluggable Loop, <code>step_snapshots</code> Rewind, Immutable <code>collab_rounds</code> &amp; Auto-Yank 5-Asset Release Factory</strong> (<code>run</code>, <code>session</code>, <code>topic</code>, <code>profile</code>, <code>automation</code>), <strong>③ Zero-SDK 3 Wire Dialects, Router &amp; 6-Tier Budget + Quota Ledger</strong> (<code>capability</code>, <code>router</code>, <code>budget</code>), and <strong>④ Lean-Generated JSON Config, Gate-0/Egress Proxies, MIOU-Guarded <code>mcp_servers</code>, <code>wazero</code> 2s Kill &amp; Pure-Go SQLite (<code>modernc v1.64+</code> / <code>ncruces v0.38+ fts5.Register</code>) Single Writer</strong>.
         </p>
       </section>
 
@@ -319,7 +319,7 @@
         <h2>9. Go Repository Layout</h2>
 <pre><code>leanrein/
 ├── cmd/leanrein/main.go         # serve / mcp-serve / devices / status / usage / prompt-size / egress / rewind / chat / run / approve
-├── internal/                    # Handwritten Go &lt;= 15,000 LOC (config, principal, api, session, topic, run, artifact, capability, router, budget, profile, channel, connector, plugin, automation, tools, store, cli)
+├── internal/                    # Audited implementation &lt;= 15,000 LOC (config, principal, api, session, topic, run, artifact, capability, router, budget, profile, channel, connector, plugin, automation, tools, store, cli)
 ├── spec/                        # Gate 0: Lean 4.36.0 across 7 modules &amp; 23 theorems + leanrein-gen
 ├── db/schema.sql                # Gate 0: 51 regular tables + 2 trigram FTS5 + 48 triggers
 ├── config/default.leanrein.json # Gate 0: Lean-emitted 22-leaf Self-Documented JSON
