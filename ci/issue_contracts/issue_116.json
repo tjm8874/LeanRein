@@ -13,5 +13,6 @@
       "file": "internal/policy/machines_gen.go",
       "pattern": "func CanStepRunStatus"
     }
-  ]
+  ],
+  "expected_failure": "#116 DB trigger failed to block completed -> running"
 }

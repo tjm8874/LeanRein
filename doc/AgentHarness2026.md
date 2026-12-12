@@ -2,6 +2,8 @@
 
 **LeanRein v1.17.1 設計基準・2026年12月11日調査時点**
 
+更新履歴　v1.17.3 でホストからの明示再開とツール結果の全文取得を追加した。以下の設計表は v1.17.3 の OpenAPI と照合している。[手戻り監査記録](ReworkAudit.md)も参照。
+
 業務 Web アプリのサーバーを第一の利用者とする。CLI・GUI は同じ公開 API を使う参照クライアントとし、承認・予算・履歴・停止の判定はコアに集約する。現行版の利用手順は[組み込みガイド](Embedding.md)と[実装から生成した API リファレンス](LeanRein_CoreAPI_Reference.md)を参照する。以下の「必須」は新しいクライアントを適合と判定する条件である。
 
 ## 1. 製品比較から採用した操作
@@ -34,7 +36,7 @@
 
 <!-- BEGIN generated ClientSurface -->
 
-### 操作と API の対応（OpenAPI 1.17.2）
+### 操作と API の対応（OpenAPI 1.17.3）
 
 | CLI 設計名 | GUI の操作 | 公開 API の基礎操作 |
 |---|---|---|
@@ -145,6 +147,6 @@ Lean の7命題は、モードと許可の上限、承認対象の一致、保�
 | CLI・GUI | **プレビュー候補**。既存の管理 CLI と PWA に加え、同じ依頼を両方から扱う契約試験を用意する。会話一覧・実差分・対話継続、切断からの復帰、対応端末での高リスク承認を通すまで完全準拠とはしない |
 | 自律改修・複数テナント | **一般公開対象外**。永続ワーカー、承認後の一度だけの再開、操作権移譲と停止、プロジェクト横断の拒否、配布承認とロールバックを実証して再判定する |
 
-公開前に [#153](https://github.com/tjm8874/LeanRein/issues/153) の前提変異検査、[#154](https://github.com/tjm8874/LeanRein/issues/154) のメソッド逆引き時の回帰試験欠落、[#155](https://github.com/tjm8874/LeanRein/issues/155) の scouting 継続時の 409を確認し、影響範囲に応じて修正と回帰試験を行う。CI 合格だけで一般公開を判定しない。
+v1.17.2 では [#153](https://github.com/tjm8874/LeanRein/issues/153) の前提変異検査、[#154](https://github.com/tjm8874/LeanRein/issues/154) のメソッド逆引き時の回帰試験欠落、[#155](https://github.com/tjm8874/LeanRein/issues/155) の scouting 継続時の 409 を修正した。v1.17.3 ではこれらを含む47件の旧版との比較試験を CI に組み込んだ。CI 合格だけで一般公開を判定しない。
 
 表の更新は `(cd spec && lake build)` 後に `python3 ci/check_client_spec.py --write` を実行する。CI は生成結果の不一致、未定義の操作 ID、重複行を拒否する。

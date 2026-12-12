@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.17.2",
+  "schema_version": "1.17.3",
   "go2lean_version": "v0.5.0",
   "go2lean_rev": "c9bef6220044e909f6f7777508e55ddcbb07c7ae",
   "policy_package": "internal/policy",
@@ -17,6 +17,10 @@
     "Go2Lean.Bytes"
   ],
   "functions": [
+    { "go_func": "CanResumeParkedRun", "bridge_theorem": "LeanRein.Policy.CanResumeParkedRun.correct", "obligation": "LeanRein.Policy.CanResumeParkedRun.spec" },
+    { "go_func": "CanRecordCanary", "bridge_theorem": "LeanRein.Policy.CanRecordCanary.correct", "obligation": "LeanRein.Policy.CanRecordCanary.spec" },
+    { "go_func": "CanReturnToolArtifact", "bridge_theorem": "LeanRein.Policy.CanReturnToolArtifact.correct", "obligation": "LeanRein.Policy.CanReturnToolArtifact.spec" },
+
     { "go_func": "VerifyOriginExact", "bridge_theorem": "LeanRein.Bridge.verifyOriginExact_refines", "obligation": "LeanRein.Bridge.RefinesOrigin" },
     { "go_func": "VerifyHardwareBiometricAssurance", "bridge_theorem": "LeanRein.Bridge.verifyHardwareBiometric_refines", "obligation": "LeanRein.Bridge.RefinesHardwareBiometric" },
     { "go_func": "ClampTaintRank", "bridge_theorem": "LeanRein.Policy.ClampTaintRank.correct", "obligation": "LeanRein.Policy.ClampTaintRank.spec" },

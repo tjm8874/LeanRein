@@ -9,5 +9,6 @@
       "file": "internal/run/control.go",
       "pattern": "policy\\.IsTerminalRunStatus\\(curStatus\\)"
     }
-  ]
+  ],
+  "expected_failure": "#113-4 return-control overwrote cancelled stop_reason"
 }

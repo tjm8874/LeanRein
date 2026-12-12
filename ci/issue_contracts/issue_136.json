@@ -13,5 +13,6 @@
       "file": "internal/store/ledger_dispatch.go",
       "pattern": "ROLLBACK TO SAVEPOINT sp_reserve6tier"
     }
-  ]
+  ],
+  "expected_failure": "#136 chain reserved_micro_usd leaked after budget rejections"
 }

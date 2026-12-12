@@ -86,6 +86,10 @@ func (s *Server) handleAdvanceChainHop(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	if body.ReserveMicroUSD < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "negative reservation"})
+		return
+	}
 	var stage string
 	var hops, maxHops int
 	var spent, reserved, budget int64
@@ -97,7 +101,7 @@ func (s *Server) handleAdvanceChainHop(w http.ResponseWriter, r *http.Request) {
 			return e
 		}
 		curStage := stage
-		if hops >= maxHops || spent+reserved+body.ReserveMicroUSD > budget {
+		if hops >= maxHops || spent > budget || reserved > budget-spent || body.ReserveMicroUSD > budget-spent-reserved {
 			stage = "waiting_human_checkpoint"
 		} else {
 			stage = body.NextStage

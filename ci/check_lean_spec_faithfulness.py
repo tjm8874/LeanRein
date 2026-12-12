@@ -688,39 +688,30 @@ def run_env_junk_scan(root: Path, modules: list[str]) -> dict:
     }
 
 
-_SCOPE_DIRECTIVE_RE = re.compile(r"(?m)^[ \t]*(namespace|section|end)\b(?:[ \t]+([A-Za-z0-9_.']+))?")
-
-
-def _active_namespace_at(lean_text: str, offset: int) -> str:
-    """Resolve the active Lean 4 namespace prefix at character offset `offset` (ignoring comments)."""
-    cleaned = "\n".join(line for _, line in strip_lean_comments(lean_text[:offset]))
-    stack: list[tuple[str, str]] = []
-    for m in _SCOPE_DIRECTIVE_RE.finditer(cleaned):
-        kw = m.group(1)
-        name = m.group(2) or ""
-        if kw == "namespace" and name:
-            stack.append(("namespace", name))
-        elif kw == "section":
-            stack.append(("section", name))
-        elif kw == "end":
-            if not stack:
-                continue
-            if not name:
-                stack.pop()
+def _declarations(source: str):
+    """Resolve named namespace/section scopes without treating comments as declarations."""
+    scopes = []
+    lines = source.splitlines(keepends=True)
+    offset = 0
+    for line, code in strip_lean_comments(source):
+        text = code.strip()
+        if m := re.match(r"(namespace|section|end)\b\s*([\w.']*)", text):
+            op, name = m.groups()
+            if op == "end":
+                if scopes:
+                    scopes.pop()
             else:
-                for idx in range(len(stack) - 1, -1, -1):
-                    if stack[idx][1] == name:
-                        del stack[idx:]
-                        break
-    ns_parts = [n for kind, n in stack if kind == "namespace" and n]
-    return ".".join(ns_parts)
-
-
-def _qualify_decl_name(lean_text: str, decl_offset: int, raw_name: str) -> str:
-    if raw_name.startswith("_root_."):
-        return raw_name[len("_root_.") :]
-    ns = _active_namespace_at(lean_text, decl_offset)
-    return f"{ns}.{raw_name}" if ns else raw_name
+                scopes.append(name if op == "namespace" else "")
+        elif m := DECL_START_RE.match(code):
+            local = m.group(1)
+            full = ".".join(filter(None, [*scopes, local]))
+            if local.startswith("_root_."):
+                full = local[7:]
+            # Use original byte-for-byte text for the mutated file.
+            start = lines[line - 1].find(local, m.start(1))
+            if start >= 0:
+                yield full, offset + start + len(local)
+        offset += len(lines[line - 1])
 
 
 def generate_premise_mutants(
@@ -728,23 +719,19 @@ def generate_premise_mutants(
     target_theorems: set[str] | None = None,
     matched_decls_out: list[str] | None = None,
 ) -> list[dict]:
-    """Generate premise-drop mutants by removing one proposition guard binder at a time from theorems."""
+    """Remove one comparison premise at a time from selected declarations."""
     mutants: list[dict] = []
-    # Match single- or multi-line `theorem/lemma <name> <binders> : <concl> :=`
-    decl_re = re.compile(
-        r"(?m)^([ \t]*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable)\s+)*(?:theorem|lemma)\s+([A-Za-z0-9_.']+)\s*)(.*?)(:=)",
-        re.DOTALL,
-    )
     prop_guard_re = re.compile(r"(<=|≤|>=|≥|<|>|=|!=|≠|\bNeZero\b|\bFalse\b)")
 
-    for m in decl_re.finditer(lean_text):
-        raw_name = m.group(2)
-        full_name = _qualify_decl_name(lean_text, m.start(), raw_name)
-        if target_theorems is not None and full_name not in target_theorems:
+    for thm_name, begin in _declarations(lean_text):
+        if target_theorems is not None and thm_name not in target_theorems:
             continue
         if matched_decls_out is not None:
-            matched_decls_out.append(full_name)
-        sig = m.group(3)
+            matched_decls_out.append(thm_name)
+        end = lean_text.find(":=", begin)
+        if end < 0:
+            continue
+        sig = lean_text[begin:end]
         hyps, concl = _split_hypotheses_and_conclusion(sig)
         # Find parenthesized binders in `hyps` with spans
         i = 0
@@ -762,11 +749,9 @@ def generate_premise_mutants(
                     i += 1
                 binder_text = hyps[start:i]
                 if ":" in binder_text and prop_guard_re.search(binder_text.split(":", 1)[1]):
-                    mutated_hyps = (hyps[:start] + hyps[i:]).replace("  ", " ")
-                    mutated_sig = mutated_hyps + ":" + concl
-                    mutated_source = lean_text[: m.start(3)] + mutated_sig + lean_text[m.end(3) :]
+                    mutated_source = lean_text[:begin + start] + lean_text[begin + i:]
                     mutants.append({
-                        "theorem": full_name,
+                        "theorem": thm_name,
                         "dropped_premise": binder_text.strip(),
                         "mutated_source": mutated_source,
                     })
@@ -782,17 +767,12 @@ def run_spec_premise_mutation(
 ) -> dict:
     """Spec Premise Mutation Testing: drop one guard hypothesis at a time; a surviving mutant flags a dead premise."""
     target_theorems: set[str] | None = None
-    if locks_file is not None:
+    matched: list[str] = []
+    if locks_file:
         if not locks_file.is_file():
-            return {
-                "status": "FAIL",
-                "detail": f"locks file not found: {locks_file}",
-                "matched_declarations": 0,
-                "total_mutants": 0,
-                "killed": 0,
-                "survived": 0,
-                "mutants": [],
-            }
+            return {"status": "FAIL", "detail": f"locks file not found: {locks_file}",
+                    "matched_declarations": 0, "total_mutants": 0, "killed": 0, "survived": 0, "mutants": []}
+        target_theorems = set()
         lock_data = json.loads(locks_file.read_text(encoding="utf-8"))
         if isinstance(lock_data, dict):
             theorems_map = lock_data.get("theorems", lock_data.get("locks", lock_data))
@@ -810,32 +790,28 @@ def run_spec_premise_mutation(
             text=True,
             timeout=120,
         )
+        if proc.returncode not in (0, 1) or (proc.returncode and "<stdin>:" not in proc.stdout):
+            raise RuntimeError(f"Lean execution failed: {proc.stderr or proc.stdout}")
         return proc.returncode == 0
 
     checker = check_fn or _default_lean_check
     killed = 0
     survived = 0
-    matched_decls: list[str] = []
     results: list[dict] = []
 
     for fp in sorted(root.rglob("*.lean")):
-        if ".lake" in fp.parts or fp.name == "lakefile.lean":
+        if ".lake" in fp.relative_to(root).parts or fp.name == "lakefile.lean":
             continue
         rel = fp.relative_to(root).as_posix()
         src = fp.read_text(encoding="utf-8", errors="replace")
-        for mut in generate_premise_mutants(src, target_theorems, matched_decls_out=matched_decls):
+        mutations = generate_premise_mutants(src, target_theorems, matched_decls_out=matched)
+        if mutations and check_fn is None and not checker(src, root):
+            raise RuntimeError(f"unmodified Lean source failed: {rel}")
+        for mut in mutations:
             try:
                 passed_without_premise = checker(mut["mutated_source"], root)
             except FileNotFoundError:
-                return {
-                    "status": "FAIL",
-                    "detail": "`lake` binary not found on PATH",
-                    "matched_declarations": len(matched_decls),
-                    "total_mutants": 0,
-                    "killed": 0,
-                    "survived": 0,
-                    "mutants": [],
-                }
+                return {"status": "FAIL", "detail": "`lake` binary not found on PATH", "killed": 0, "survived": 0, "mutants": []}
             if passed_without_premise:
                 survived += 1
                 results.append({
@@ -854,26 +830,16 @@ def run_spec_premise_mutation(
                     "outcome": "KILLED",
                 })
 
-    total_mutants = killed + survived
-    if target_theorems is not None and (len(matched_decls) == 0 or total_mutants == 0):
-        return {
-            "status": "FAIL",
-            "detail": (
-                f"spec-mutation with --locks matched {len(matched_decls)} declaration(s) "
-                f"and generated {total_mutants} premise mutant(s) across {len(target_theorems)} locked theorem(s); "
-                "refusing vacuous 0-mutant pass"
-            ),
-            "matched_declarations": len(matched_decls),
-            "total_mutants": total_mutants,
-            "killed": killed,
-            "survived": survived,
-            "mutants": results,
-        }
-
+    reason = ""
+    if locks_file and not matched:
+        reason = "no matching locked declarations"
+    elif locks_file and not results:
+        reason = "no mutable premises in matching declarations"
     return {
-        "status": "PASS" if survived == 0 else "FAIL",
-        "matched_declarations": len(matched_decls),
-        "total_mutants": total_mutants,
+        "status": "FAIL" if survived or reason else "PASS",
+        "matched_declarations": len(matched),
+        "detail": reason,
+        "total_mutants": killed + survived,
         "killed": killed,
         "survived": survived,
         "mutants": results,
@@ -913,6 +879,11 @@ def main() -> int:
     if args.spec_mutation:
         mut_res = run_spec_premise_mutation(root, Path(args.locks) if args.locks else None)
         res["spec_mutation"] = mut_res
+        if not args.json:
+            print("Premise mutation:", {k: v for k, v in mut_res.items() if k != "mutants"})
+            for mutant in mut_res["mutants"]:
+                if mutant["outcome"] == "SURVIVED":
+                    print(mutant)
         if mut_res["status"] != "PASS":
             res["status"] = "FAIL"
 
@@ -921,24 +892,14 @@ def main() -> int:
     else:
         mod = res["modularity"]
         if res["status"] == "PASS":
-            mut_note = ""
-            if "spec_mutation" in res:
-                sm = res["spec_mutation"]
-                mut_note = f", spec_mutation={sm['killed']}/{sm['total_mutants']} killed (decls={sm['matched_declarations']})"
             print(
                 f"SPEC FAITHFULNESS PASS ({res['theorems_scanned']} theorems in {res['files_scanned']} files, "
-                f"0 violations, modularity warnings={mod['warnings']}, max_proof_lines={mod['max_proof_lines']}{mut_note})"
+                f"0 violations, modularity warnings={mod['warnings']}, max_proof_lines={mod['max_proof_lines']})"
             )
         else:
             print(f"SPEC FAITHFULNESS FAIL ({res['violations']} violations in {res['theorems_scanned']} theorems):")
             for f in res["findings"]:
                 print(f"  [{f['rule']}] {f['file']}:{f['line']} ({f['theorem']}) -> {f['detail']}")
-            if "spec_mutation" in res and res["spec_mutation"].get("status") != "PASS":
-                sm = res["spec_mutation"]
-                print(
-                    f"  [spec_mutation] {sm.get('detail', 'failed')} "
-                    f"(matched_decls={sm.get('matched_declarations', 0)}, total={sm.get('total_mutants', 0)}, survived={sm.get('survived', 0)})"
-                )
     return 0 if res["status"] == "PASS" else 1
 
 

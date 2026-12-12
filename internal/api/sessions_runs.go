@@ -18,6 +18,7 @@ import (
 )
 
 func (s *Server) registerSessionAndRunRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/artifacts/{artifact_id}", s.handleToolArtifact)
 	mux.HandleFunc("POST /api/v1/sessions/{session_id}/events", s.handleAppendEvent)
 	mux.HandleFunc("GET /api/v1/sessions/{session_id}/events", s.handleGetSessionEvents)
 	mux.HandleFunc("POST /api/v1/sessions/{session_id}/fork", s.handleForkSession)
@@ -41,6 +42,21 @@ func (s *Server) registerSessionAndRunRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/tools/hash-edit", s.handleHashEdit)
 }
 
+func (s *Server) handleToolArtifact(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("artifact_id")
+	_, kind := authenticatedPrincipal(r.Context())
+	if kind != AuthKindAdminToken {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "admin required"})
+		return
+	}
+	data, sha, err := s.Store.ToolArtifact(r.Context(), s.ProjectID, id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "artifact unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"artifact_id": id, "text": data, "sha256": sha})
+}
+
 func (s *Server) handleAppendEvent(w http.ResponseWriter, r *http.Request) {
 	sessID := r.PathValue("session_id")
 	var body struct {
@@ -54,17 +70,12 @@ func (s *Server) handleAppendEvent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if body.Kind == "tool_result" && len(body.Text) > 8192 {
-		if digest, _, spErr := session.SpillToolOverflowArtifact(r.Context(), s.Store, s.ProjectID, body.RunID, "tool_result", body.Text, 4096); spErr == nil {
-			body.Text = digest
-		}
-	}
-	evID, err := session.AppendEvent(r.Context(), s.Store, sessID, body.RunID, body.Kind, body.Text, body.Trust, body.TurnSeq)
+	evID, artifactID, err := session.AppendEvent(r.Context(), s.Store, s.ProjectID, sessID, body.RunID, body.Kind, body.Text, body.Trust, body.TurnSeq)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"event_id": evID, "session_id": sessID})
+	writeJSON(w, http.StatusCreated, map[string]any{"event_id": evID, "session_id": sessID, "artifact_id": artifactID})
 }
 
 func (s *Server) handleGetSessionEvents(w http.ResponseWriter, r *http.Request) {

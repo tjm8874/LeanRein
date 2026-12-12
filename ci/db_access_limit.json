@@ -104,7 +104,6 @@
     "ListShareItems.DB": 1,
     "MaxVisibleSessionTaint.DB": 1,
     "SearchEventsTrigram.DB": 1,
-    "SpillToolOverflowArtifact.WithWriteTx": 1,
     "VisibleEvents.DB": 2
   }
 }

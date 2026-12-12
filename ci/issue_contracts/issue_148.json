@@ -13,5 +13,6 @@
       "file": "internal/store/store.go",
       "pattern": "func \\(s \\*Store\\) StartupReconcileDiffs\\("
     }
-  ]
+  ],
+  "expected_failure": "#148 policy.CanAutoReconcileChainBalance(1, 30, 20, 0, 20, 50)"
 }

@@ -13,5 +13,6 @@
       "file": "internal/store/ledger_usage.go",
       "pattern": "func releaseChainReservationTx\\("
     }
-  ]
+  ],
+  "expected_failure": "#139 branch confirmed: expected chain (reserved=200000, spent=20)"
 }

@@ -9,5 +9,6 @@
       "file": "cmd/leanrein/main.go",
       "pattern": "authMgr\\.BindAddr = bind"
     }
-  ]
+  ],
+  "expected_failure": "#126 expected http://127.0.0.1:8420 for wildcard bind"
 }

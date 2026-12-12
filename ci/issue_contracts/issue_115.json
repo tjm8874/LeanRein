@@ -9,5 +9,6 @@
       "file": "internal/capability/anthropic_genai.go",
       "pattern": "isPreSendDialError\\(err\\)"
     }
-  ]
+  ],
+  "expected_failure": "post-connect Gemini timeout misclassified as ErrPreSend"
 }

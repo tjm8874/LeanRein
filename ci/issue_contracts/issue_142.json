@@ -17,5 +17,6 @@
       "file": "ci/check_lean_independent.py",
       "pattern": "local_instance_shadowing"
     }
-  ]
+  ],
+  "expected_failure": "#142 missing ci/check_lean_spec_faithfulness.py"
 }

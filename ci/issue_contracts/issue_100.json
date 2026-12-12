@@ -13,5 +13,6 @@
       "file": "internal/run/collab.go",
       "pattern": "PrepareReserveAndDispatchPeerAtomic"
     }
-  ]
+  ],
+  "expected_failure": "#100 expected effect status='failed', got \"prepared\""
 }

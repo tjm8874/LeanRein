@@ -9,5 +9,6 @@
       "file": "internal/store/ledger.go",
       "pattern": "policy\\.AllowProjectBudget"
     }
-  ]
+  ],
+  "expected_failure": "#102 expected overflow-near-MaxInt64 reserve to be rejected!"
 }

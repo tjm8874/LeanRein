@@ -8,12 +8,16 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,7 +40,7 @@ func TestIssue100_ConsultPeerBudgetRejectTerminatesEffect(t *testing.T) {
 	cap1 := int64(1)
 	if err := st.BootstrapProject(ctx, store.BootstrapParams{
 		ProjectID: "p100", RootPath: t.TempDir(), OwnerID: "human:owner",
-		InferenceEgress: "cloud_allowed", ChannelEgress: "standard", ProjectDailyBudget: &cap1,
+		InferenceEgress: "cloud_allowed", ChannelEgress: "standard", ProjectDailyMicroUSD: cap1,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,11 +69,13 @@ func TestIssue101_BootstrapExplicitZeroBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	zero := int64(0)
-	if err := st.BootstrapProject(ctx, store.BootstrapParams{
-		ProjectID: "p101", RootPath: t.TempDir(), OwnerID: "human:owner",
-		ProjectDailyBudget: &zero,
-	}); err != nil {
+	// Send the same zero-valued input to both versions. Older code only
+	// recognizes ProjectDailyMicroUSD and replaces zero with the default.
+	params := store.BootstrapParams{ProjectID: "p101", RootPath: t.TempDir(), OwnerID: "human:owner"}
+	if err := json.Unmarshal([]byte(`{"ProjectDailyBudget":0,"ProjectDailyMicroUSD":0}`), &params); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.BootstrapProject(ctx, params); err != nil {
 		t.Fatal(err)
 	}
 	var got int64
@@ -102,7 +108,7 @@ func TestIssue102_Reserve6TierInt64OverflowSafe(t *testing.T) {
 	defer st.Close()
 	capVal := int64(1000)
 	if err := st.BootstrapProject(ctx, store.BootstrapParams{
-		ProjectID: "p102", RootPath: t.TempDir(), OwnerID: "human:owner", ProjectDailyBudget: &capVal,
+		ProjectID: "p102", RootPath: t.TempDir(), OwnerID: "human:owner", ProjectDailyMicroUSD: capVal,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +148,9 @@ func TestIssue107_SoftwareKeyCannotClaimHardwareVisualDiff(t *testing.T) {
 	if cDev != http.StatusCreated {
 		t.Fatalf("device enroll failed: %d", cDev)
 	}
-	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
+	_, subject, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals", map[string]any{
 		"approval_id": "ap-107", "action_scope": "trust_core_override", "side_effect_class": "destructive",
-		"target_resource": "ci/trust_core.paths", "tool_name": "edit", "canonical_args_hash": "a..b:deadbeef",
+		"target_resource": "ci/trust_core.paths", "tool_name": "edit", "canonical_args_hash": "digest107",
 	}, nil)
 	_, chResp, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-107/challenge", map[string]any{"device_id": "dev-sw-107"}, nil)
 	chObj := chResp["challenge"].(map[string]any)
@@ -152,20 +158,19 @@ func TestIssue107_SoftwareKeyCannotClaimHardwareVisualDiff(t *testing.T) {
 	ad[32] |= 0x40 // Spoofed AT bit
 	cdHash := sha256.Sum256(cd)
 	signed := append(append([]byte(nil), ad...), cdHash[:]...)
-	h := sha256.Sum256(signed)
-	sig, _ := ecdsa.SignASN1(rand.Reader, priv, h[:])
+	sig := signECDSALowS(t, priv, signed)
 
-	cDec, _, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-107", map[string]any{
+	cDec, decision, _ := rig.callJSON(http.MethodPost, "/api/v1/approvals/ap-107", map[string]any{
 		"device_id": "dev-sw-107", "challenge_id": chObj["challenge_id"],
 		"webauthn_assertion": map[string]any{
 			"rp_id": "127.0.0.1", "authenticator_data_b64": base64.StdEncoding.EncodeToString(ad),
-			"client_data_json_b64": base64.StdEncoding.EncodeToString(cd),
+			"client_data_json_b64":   base64.StdEncoding.EncodeToString(cd),
 			"attestation_object_b64": "AA", "signature_b64": base64.StdEncoding.EncodeToString(sig),
-			"displayed_diff_sha256": "deadbeef",
+			"displayed_diff_sha256": subject["summary_sha256"],
 		},
 	}, nil)
-	if cDec == http.StatusOK {
-		t.Fatalf("#107 SECURITY BREACH: software desktop_cli key obtained hardware_biometric_visual_diff!")
+	if cDec != http.StatusConflict || !strings.Contains(fmt.Sprint(decision["error"]), "enrolled hardware") {
+		t.Fatalf("#107 expected device assurance check, got %d %v", cDec, decision)
 	}
 }
 
@@ -200,6 +205,56 @@ func TestIssue109_ConfinedReadRejectsSymlinkDir(t *testing.T) {
 	if _, err := tools.ReadFileConfined(ws, "docs/id_ed25519", 4096); err == nil {
 		t.Fatal("#109 expected ReadFileConfined to reject symlinked docs -> .ssh")
 	}
+	// Deterministic filesystem double: make Lstat report a different
+	// ordinary directory. No race, symlink or sensitive data is needed.
+	// Run in a separate process with an overlay to keep production intact.
+	if os.Getenv("LEANREIN_TEST_DIR_IDENTITY") == "1" {
+		for _, name := range []string{"original", "replacement"} {
+			if err := os.Mkdir(filepath.Join(ws, name), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(ws, "original", "fixture"), []byte("ok"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := tools.ReadFileConfined(ws, "original/fixture", 4096)
+		if err == nil || !strings.Contains(err.Error(), "directory changed") {
+			t.Fatalf("#109 mismatched directory identity: %v", err)
+		}
+		return
+	}
+	root, err := exec.Command("go", "list", "-f", "{{.Dir}}", "../tools").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(strings.TrimSpace(string(root)), "confined_read.go")
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const line = "fi, lErr := curRoot.Lstat(seg)"
+	if strings.Count(string(src), line) != 1 {
+		t.Fatal("missing Lstat seam")
+	}
+	srcFile, overlay := filepath.Join(ws, "fixture.go"), filepath.Join(ws, "overlay.json")
+	if err := os.WriteFile(srcFile, []byte(strings.Replace(string(src), line, line+`
+        if seg=="original" { fi,lErr=curRoot.Lstat("replacement") }`, 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(map[string]any{"Replace": map[string]string{path: srcFile}})
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", "-count=1", "-overlay", overlay, "-run", "^"+t.Name()+"$", ".")
+	cmd.Env = append(os.Environ(), "LEANREIN_TEST_DIR_IDENTITY=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("directory identity subtest failed: %v %s", err, out)
+	}
+	if strings.Contains(string(out), "no tests to run") {
+		t.Fatal("identity test did not run")
+	}
+
 }
 
 // TestIssue110_ConsultPeerRequiresValidRunIDAndEnforcesTrigger proves #110:
@@ -228,8 +283,8 @@ func TestIssue110_ConsultPeerRequiresValidRunIDAndEnforcesTrigger(t *testing.T) 
 	peers["local-qwen4"] = p
 	if _, err := run.ConsultPeer(ctx, st, capability.NewClient(5*time.Second, 5*time.Second), peers, run.ConsultRequest{
 		ProjectID: "p110", RunID: "bogus-run-110", PeerKey: "local-qwen4", Prompt: "hi",
-	}); err == nil {
-		t.Fatal("#110 expected bogus run_id to be rejected by ConsultPeer")
+	}); err == nil || !strings.Contains(err.Error(), "unknown or cross-project run_id") {
+		t.Fatalf("#110 expected project/run validation before dispatch, got %v", err)
 	}
 }
 
@@ -239,11 +294,14 @@ func TestIssue113_ReturnControlPreservesCancelledStopReason(t *testing.T) {
 	rig := newAPITestRig(t)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/sessions/sess-default/runs", map[string]any{"run_id": "r-113", "prompt": "hi"}, nil)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/takeover", nil, nil)
-	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/step", map[string]any{"budget_ok": true}, nil)
+	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/step", map[string]any{"obs": map[string]any{"BudgetOK": true}}, nil)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/cancel", map[string]any{"reason": "user_stop"}, nil)
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/runs/r-113/return-control", nil, nil)
-	_, getResp, _ := rig.callJSON(http.MethodGet, "/api/v1/runs/r-113", nil, nil)
-	if getResp["stop_reason"] != "user_stop" {
-		t.Fatalf("#113-4 return-control overwrote cancelled stop_reason: %+v", getResp)
+	var reason string
+	if err := rig.st.DB().QueryRow("SELECT stop_reason FROM runs WHERE run_id='r-113'").Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "user_stop" {
+		t.Fatalf("#113-4 return-control overwrote cancelled stop_reason: %s", reason)
 	}
 }

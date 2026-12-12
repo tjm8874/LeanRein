@@ -326,3 +326,51 @@ func CanTransitionPairedDeviceStatus(from, to string) bool {
 	}
 	return false
 }
+
+//lean:ensures result == (waiting && agentControl && supplied && sameRequest && approved)
+func CanResumeParkedRun(waiting, agentControl, supplied, sameRequest, approved bool) bool {
+	if !waiting {
+		return false
+	}
+	if !agentControl {
+		return false
+	}
+	if !supplied {
+		return false
+	}
+	if !sameRequest {
+		return false
+	}
+	if !approved {
+		return false
+	}
+	return true
+}
+
+//lean:ensures result == (admin && nonnegative && withinScale)
+func CanRecordCanary(admin, nonnegative, withinScale bool) bool {
+	if !admin {
+		return false
+	}
+	if !nonnegative {
+		return false
+	}
+	if !withinScale {
+		return false
+	}
+	return true
+}
+
+//lean:ensures result == (readOK && sizeOK && digestOK)
+func CanReturnToolArtifact(readOK, sizeOK, digestOK bool) bool {
+	if !readOK {
+		return false
+	}
+	if !sizeOK {
+		return false
+	}
+	if !digestOK {
+		return false
+	}
+	return true
+}

@@ -9,5 +9,6 @@
       "file": "internal/run/loop.go",
       "pattern": "stallAct == 1 && st\\.WarnedOnce"
     }
-  ]
+  ],
+  "expected_failure": "#128 expected loop_detected at step 8 for prior-warned run (matching Lean stall_halts_after_warning), got running"
 }

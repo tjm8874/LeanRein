@@ -109,7 +109,7 @@ assert receipt.get("cataloged_theorems_proven") == len(theorems), "Receipt count
 api_tests = "\n".join(p.read_text(encoding="utf-8") for p in sorted(pathlib.Path("internal/api").glob("*_test.go")))
 missing = [thm for thm in theorems if thm not in api_tests]
 assert not missing, f"Lean theorems missing from internal/api/*_test.go HTTP boundary suite: {missing}"
-print(f"[Go Gate 2C] OK: all {len(theorems)}/{len(theorems)} Lean 4 theorems proven (receipt=PROVEN) & covered by internal/api tests.")
+print(f"[Go Gate 2C] OK: all {len(theorems)}/{len(theorems)} Lean 4 theorems proven (receipt=PROVEN) & referenced by internal/api tests. References alone do not prove runtime coverage.")
 PY
 
 echo "=== [Go Gate 2D] Decoupled Web/Mobile PWA Budget (<= 3,000 LOC, <= 200 KB) & DOM XSS Sink Guard ==="
@@ -136,12 +136,12 @@ python3 "$ROOT_DIR/scripts/gen_core_api_reference.py" --check
 echo "=== [Go Gate 2F] Production Policy & Lean Cliff Constant Wiring Check (#106) ==="
 python3 "$ROOT_DIR/scripts/check_policy_wiring.py"
 echo "=== [Go Gate 2G] Issue-Bound Verification Contracts Check ==="
-python3 "$ROOT_DIR/scripts/verify_issue_close.py"
+python3 "$ROOT_DIR/scripts/verify_issue_close.py" --check-red-on-base
 
 echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, Lean API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
 CGO_ENABLED=0 go test -v ./...
 
-echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 70-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
+echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 71-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
 python3 "$ROOT_DIR/tests/e2e_blackbox_gate5.py" "$HOST_BIN"
 
 echo "=== ALL LEANREIN PHASE 1-3 GO GATES (GATES 0-5) PASSED ==="

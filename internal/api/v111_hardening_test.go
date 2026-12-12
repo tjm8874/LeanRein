@@ -213,7 +213,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		t.Fatalf("#33 cassette replay failed: %q %v", r1, ok1)
 	}
 	_, _, _ = rig.callJSON(http.MethodPost, "/api/v1/mcp/verify-pins", map[string]any{
-		"server_id": "s1", "tools": []map[string]any{{"tool_name": "a", "description": "d1", "schema_json": "{}"}},
+		"server_id": "s1", "approve_new": true, "tools": []map[string]any{{"tool_name": "a", "description": "d1", "schema_json": "{}"}},
 	}, nil)
 	_, mpDrop, _ := rig.callJSON(http.MethodPost, "/api/v1/mcp/verify-pins", map[string]any{
 		"server_id": "s1", "tools": []map[string]any{{"tool_name": "a", "description": "RUGPULL", "schema_json": "{}"}},

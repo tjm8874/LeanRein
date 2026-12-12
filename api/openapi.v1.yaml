@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "LeanRein Sovereign Multi-LLM Control Plane API"
-  version: "1.17.2"
+  version: "1.17.3"
   description: "Frozen /api/v1/* REST, SSE, and Streamable HTTP MCP contract for server-side integrations. See ci/verification_receipt.json for proof scope."
 servers:
   - url: "http://127.0.0.1:8420"
@@ -161,11 +161,20 @@ paths:
         "200": { description: Playbook allowed }
         "201": { description: Delegated approval created }
         "409": { description: Blocked by external taint or scope }
+  /api/v1/artifacts/{artifact_id}:
+    get:
+      operationId: getToolOverflow
+      summary: Retrieve a verified tool result by artifact ID while its source event exists (admin only)
+      x-required-keys: [artifact_id, text, sha256]
+      responses:
+        "200": { description: Full result and SHA-256 }
+        "403": { description: Admin token required }
+        "404": { description: Artifact unavailable }
   /api/v1/sessions/{session_id}/events:
     post:
       operationId: appendSessionEvent
       summary: Append an event to a session and index into Japanese trigram FTS5
-      x-required-keys: [event_id, session_id]
+      x-required-keys: [artifact_id, event_id, session_id]
       responses:
         "201": { description: Event appended }
     get:

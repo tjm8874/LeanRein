@@ -17,5 +17,6 @@
       "file": "scripts/check_policy_wiring.py",
       "pattern": "policy_wiring_rules\\.gen\\.json"
     }
-  ]
+  ],
+  "expected_failure": "#135 missing Lean-generated ci/policy_wiring_rules.gen.json"
 }

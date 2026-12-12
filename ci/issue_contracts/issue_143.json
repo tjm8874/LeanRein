@@ -13,5 +13,6 @@
       "file": "internal/store/store.go",
       "pattern": "s\\.ReconcileChainBalances\\("
     }
-  ]
+  ],
+  "expected_failure": "#143 expected ch-leaked reconciled to (reserved=0, spent=20)"
 }

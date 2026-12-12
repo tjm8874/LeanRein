@@ -9,5 +9,6 @@
       "file": "internal/store/ledger_usage.go",
       "pattern": "external_receipt_id LIKE 'res:%'"
     }
-  ]
+  ],
+  "expected_failure": "#129 expected 1 expired dispatched_unknown effect recovered, got 0"
 }

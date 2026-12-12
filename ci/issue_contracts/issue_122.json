@@ -9,5 +9,6 @@
       "file": "internal/run/collab.go",
       "pattern": "PrepareReserveAndDispatchPeerAtomic\\("
     }
-  ]
+  ],
+  "expected_failure": "#122 expected effect status='dispatched_unknown' during HTTP call, got \"prepared\""
 }

@@ -400,6 +400,55 @@ abbrev CanTransitionPairedDeviceStatus.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionPairedDeviceStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [97, 99, 116, 105, 118, 101])) ∧ (to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))) ⦄
 
+/-- `func CanResumeParkedRun(waiting bool, agentControl bool, supplied bool, sameRequest bool, approved bool) bool` (machines_gen.go:331) -/
+def CanResumeParkedRun (waiting : Bool) (agentControl : Bool) (supplied : Bool) (sameRequest : Bool) (approved : Bool) : GoM Bool := do
+  if !waiting then
+    return false
+  if !agentControl then
+    return false
+  if !supplied then
+    return false
+  if !sameRequest then
+    return false
+  if !approved then
+    return false
+  return true
+
+/-- The contract of `CanResumeParkedRun`. -/
+abbrev CanResumeParkedRun.spec : Prop :=
+  ∀ (waiting : Bool) (agentControl : Bool) (supplied : Bool) (sameRequest : Bool) (approved : Bool),
+    ⦃ True ⦄ CanResumeParkedRun waiting agentControl supplied sameRequest approved ⦃ fun result => (result = true) ↔ (((((waiting = true) ∧ (agentControl = true)) ∧ (supplied = true)) ∧ (sameRequest = true)) ∧ (approved = true)) ⦄
+
+/-- `func CanRecordCanary(admin bool, nonnegative bool, withinScale bool) bool` (machines_gen.go:351) -/
+def CanRecordCanary (admin : Bool) (nonnegative : Bool) (withinScale : Bool) : GoM Bool := do
+  if !admin then
+    return false
+  if !nonnegative then
+    return false
+  if !withinScale then
+    return false
+  return true
+
+/-- The contract of `CanRecordCanary`. -/
+abbrev CanRecordCanary.spec : Prop :=
+  ∀ (admin : Bool) (nonnegative : Bool) (withinScale : Bool),
+    ⦃ True ⦄ CanRecordCanary admin nonnegative withinScale ⦃ fun result => (result = true) ↔ (((admin = true) ∧ (nonnegative = true)) ∧ (withinScale = true)) ⦄
+
+/-- `func CanReturnToolArtifact(readOK bool, sizeOK bool, digestOK bool) bool` (machines_gen.go:365) -/
+def CanReturnToolArtifact (readOK : Bool) (sizeOK : Bool) (digestOK : Bool) : GoM Bool := do
+  if !readOK then
+    return false
+  if !sizeOK then
+    return false
+  if !digestOK then
+    return false
+  return true
+
+/-- The contract of `CanReturnToolArtifact`. -/
+abbrev CanReturnToolArtifact.spec : Prop :=
+  ∀ (readOK : Bool) (sizeOK : Bool) (digestOK : Bool),
+    ⦃ True ⦄ CanReturnToolArtifact readOK sizeOK digestOK ⦃ fun result => (result = true) ↔ (((readOK = true) ∧ (sizeOK = true)) ∧ (digestOK = true)) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

@@ -17,5 +17,6 @@
       "file": "db/schema.sql",
       "pattern": "CREATE TRIGGER usage_ledger_state_fsm_guard"
     }
-  ]
+  ],
+  "expected_failure": "G07_USAGE_LEDGER_FSM_GUARD_BROKEN"
 }

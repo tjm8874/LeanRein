@@ -13,5 +13,6 @@
       "file": "internal/store/ledger_usage.go",
       "pattern": "overflow_unverifiable_history"
     }
-  ]
+  ],
+  "expected_failure": "#149 Open failed on DB with >MaxInt64 lifetime refunded principal: reconcile chain balances: SQL logic error: integer overflow (1)"
 }

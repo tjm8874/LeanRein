@@ -9,5 +9,6 @@
       "file": "internal/tools/confined_read.go",
       "pattern": "os\\.SameFile\\(fi, dirStat\\)"
     }
-  ]
+  ],
+  "expected_failure": "#109 mismatched directory identity"
 }

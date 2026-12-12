@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.17.2",
+  "schema_version": "1.17.3",
   "product": "LeanRein",
   "target_phase": "v1_ssot_hardened",
   "gates": {
@@ -18,6 +18,8 @@
         "cd spec && lake build",
         "python3 ci/check_lean_independent.py",
         "python3 ci/check_lean_axioms.py",
+        "python3 ci/check_lean_spec_faithfulness.py spec --env-check --spec-mutation --locks ci/theorem_locks.json",
+        "python3 ci/check_client_spec.py",
         "cd spec && lake exe leanrein-gen --check ../config/default.leanrein.json",
         "cd spec && lake exe leanrein-gen --check-oracle ../config/oracle_vectors.leanrein.json",
         "cd spec && lake exe leanrein-gen --check-go-constants ../internal/policy/constants_gen.go",
@@ -34,6 +36,11 @@
       "command": "python3 ci/check_audit.py",
       "units": "ci/audit_units.json",
       "db_access_limit": "ci/db_access_limit.json"
+    },
+    "gate2g_issue_regressions": {
+      "status": "mandatory",
+      "command": "python3 scripts/verify_issue_close.py --check-red-on-base",
+      "required_issues": [33, 65, 66, 83, 100, 101, 102, 103, 107, 108, 109, 110, 113, 115, 116, 121, 122, 124, 126, 127, 128, 129, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155]
     },
     "gate2_static_and_doc_sync": {
       "status": "mandatory",
