@@ -1793,6 +1793,7 @@ def format_report_text(rep: dict[str, Any], markdown: bool = False) -> str:
     lines.append(
         f"Lean Verification Coverage — {rep['repo_name']} "
         f"(status={rep['status']}, files={rep['files_scanned']}, "
+        f"go_parser={rep.get('go_parser', 'none')}[{rep.get('go_files_parsed', 0)}], "
         f"lean_theorems={ls['theorems_indexed']}, ssot_symbols={ls['ssot_exported_symbols']})"
     )
 
@@ -1943,20 +1944,28 @@ def main() -> int:
             extracted_functions = list(cov["extracted_functions"])
         thresholds = {k: float(v) for k, v in cfg.get("thresholds", {}).items()}
 
-    report = measure_repository(
-        repo_root=repo_root,
-        spec_dir=spec_dir,
-        exclude_globs=exclude_globs,
-        critical_globs=critical_globs or None,
-        generated_globs=generated_globs,
-        extracted_functions=extracted_functions,
-        thresholds=thresholds or None,
-        baseline_path=Path(args.baseline) if args.baseline else None,
-        ratchet=args.ratchet,
-        ratchet_tolerance=args.ratchet_tolerance,
-        use_go_ast=not args.no_go_ast,
-        require_go_ast=args.require_go_ast,
-    )
+    if args.no_go_ast and args.require_go_ast:
+        print("FAIL: --no-go-ast and --require-go-ast are mutually exclusive", file=sys.stderr)
+        return 2
+
+    try:
+        report = measure_repository(
+            repo_root=repo_root,
+            spec_dir=spec_dir,
+            exclude_globs=exclude_globs,
+            critical_globs=critical_globs or None,
+            generated_globs=generated_globs,
+            extracted_functions=extracted_functions,
+            thresholds=thresholds or None,
+            baseline_path=Path(args.baseline) if args.baseline else None,
+            ratchet=args.ratchet,
+            ratchet_tolerance=args.ratchet_tolerance,
+            use_go_ast=not args.no_go_ast,
+            require_go_ast=args.require_go_ast,
+        )
+    except RuntimeError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
 
     if args.write_json:
         Path(args.write_json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

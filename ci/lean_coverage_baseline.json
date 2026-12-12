@@ -2,106 +2,106 @@
   "schema_version": 1,
   "status": "PASS",
   "repo_name": "Harness",
-  "files_scanned": 49,
+  "files_scanned": 51,
   "go_parser": "go_ast",
-  "go_files_parsed": 48,
+  "go_files_parsed": 50,
   "lean_spec": {
-    "lean_files": 22,
-    "theorems_indexed": 150,
-    "ssot_exported_symbols": 63,
-    "extracted_model_defs": 75
+    "lean_files": 23,
+    "theorems_indexed": 171,
+    "ssot_exported_symbols": 70,
+    "extracted_model_defs": 87
   },
   "overall": {
     "constants": {
-      "total": 198,
-      "ssot_generated": 25,
+      "total": 195,
+      "ssot_generated": 26,
       "ssot_referenced": 0,
       "theorem_anchored": 0,
-      "unverified": 173,
-      "ssot_pct": 12.63,
-      "verified_pct": 12.63
+      "unverified": 169,
+      "ssot_pct": 13.33,
+      "verified_pct": 13.33
     },
     "functions": {
-      "total": 410,
-      "l1_generated_or_extracted": 47,
-      "l2_ssot_wired": 44,
+      "total": 423,
+      "l1_generated_or_extracted": 55,
+      "l2_ssot_wired": 47,
       "l3_theorem_anchored": 9,
-      "unverified": 310,
-      "ssot_wired_pct": 22.2,
-      "verified_pct": 24.39,
-      "loc_total": 11440,
-      "ssot_wired_loc_pct": 25.97,
-      "verified_loc_pct": 30.73
+      "unverified": 312,
+      "ssot_wired_pct": 24.11,
+      "verified_pct": 26.24,
+      "loc_total": 11647,
+      "ssot_wired_loc_pct": 27.14,
+      "verified_loc_pct": 31.85
     },
     "decisions": {
-      "total": 1759,
-      "lean_guarded": 186,
-      "theorem_anchored": 106,
-      "unverified": 1467,
-      "lean_guarded_pct": 10.57,
-      "verified_pct": 16.6,
-      "unverified_magic_literals": 646,
+      "total": 1796,
+      "lean_guarded": 201,
+      "theorem_anchored": 108,
+      "unverified": 1487,
+      "lean_guarded_pct": 11.19,
+      "verified_pct": 17.2,
+      "unverified_magic_literals": 626,
       "branches": {
-        "total": 1624,
-        "lean_guarded": 186,
-        "theorem_anchored": 90,
-        "unverified": 1348,
-        "lean_guarded_pct": 11.45,
-        "verified_pct": 17.0
+        "total": 1657,
+        "lean_guarded": 201,
+        "theorem_anchored": 92,
+        "unverified": 1364,
+        "lean_guarded_pct": 12.13,
+        "verified_pct": 17.68
       },
       "loops": {
-        "total": 135,
+        "total": 139,
         "lean_guarded": 0,
         "theorem_anchored": 16,
-        "unverified": 119,
+        "unverified": 123,
         "lean_guarded_pct": 0.0,
-        "verified_pct": 11.85
+        "verified_pct": 11.51
       }
     }
   },
   "critical_domain": {
     "constants": {
-      "total": 153,
-      "ssot_generated": 25,
+      "total": 150,
+      "ssot_generated": 26,
       "ssot_referenced": 0,
       "theorem_anchored": 0,
-      "unverified": 128,
-      "ssot_pct": 16.34,
-      "verified_pct": 16.34
+      "unverified": 124,
+      "ssot_pct": 17.33,
+      "verified_pct": 17.33
     },
     "functions": {
-      "total": 149,
-      "l1_generated_or_extracted": 47,
-      "l2_ssot_wired": 20,
+      "total": 160,
+      "l1_generated_or_extracted": 55,
+      "l2_ssot_wired": 24,
       "l3_theorem_anchored": 1,
-      "unverified": 81,
-      "ssot_wired_pct": 44.97,
-      "verified_pct": 45.64,
-      "loc_total": 3412,
-      "ssot_wired_loc_pct": 62.54,
-      "verified_loc_pct": 62.9
+      "unverified": 80,
+      "ssot_wired_pct": 49.38,
+      "verified_pct": 50.0,
+      "loc_total": 3601,
+      "ssot_wired_loc_pct": 65.15,
+      "verified_loc_pct": 65.48
     },
     "decisions": {
-      "total": 579,
-      "lean_guarded": 167,
+      "total": 607,
+      "lean_guarded": 183,
       "theorem_anchored": 16,
-      "unverified": 396,
-      "lean_guarded_pct": 28.84,
-      "verified_pct": 31.61,
-      "unverified_magic_literals": 266,
+      "unverified": 408,
+      "lean_guarded_pct": 30.15,
+      "verified_pct": 32.78,
+      "unverified_magic_literals": 256,
       "branches": {
-        "total": 552,
-        "lean_guarded": 167,
+        "total": 578,
+        "lean_guarded": 183,
         "theorem_anchored": 16,
-        "unverified": 369,
-        "lean_guarded_pct": 30.25,
-        "verified_pct": 33.15
+        "unverified": 379,
+        "lean_guarded_pct": 31.66,
+        "verified_pct": 34.43
       },
       "loops": {
-        "total": 27,
+        "total": 29,
         "lean_guarded": 0,
         "theorem_anchored": 0,
-        "unverified": 27,
+        "unverified": 29,
         "lean_guarded_pct": 0.0,
         "verified_pct": 0.0
       }
@@ -110,49 +110,49 @@
   "by_language": {
     "go": {
       "constants": {
-        "total": 77,
-        "ssot_generated": 25,
+        "total": 74,
+        "ssot_generated": 26,
         "ssot_referenced": 0,
         "theorem_anchored": 0,
-        "unverified": 52,
-        "ssot_pct": 32.47,
-        "verified_pct": 32.47
+        "unverified": 48,
+        "ssot_pct": 35.14,
+        "verified_pct": 35.14
       },
       "functions": {
-        "total": 351,
-        "l1_generated_or_extracted": 38,
-        "l2_ssot_wired": 44,
+        "total": 364,
+        "l1_generated_or_extracted": 44,
+        "l2_ssot_wired": 47,
         "l3_theorem_anchored": 9,
-        "unverified": 260,
-        "ssot_wired_pct": 23.36,
-        "verified_pct": 25.93,
-        "loc_total": 10522,
-        "ssot_wired_loc_pct": 25.57,
-        "verified_loc_pct": 30.75
+        "unverified": 264,
+        "ssot_wired_pct": 25.0,
+        "verified_pct": 27.47,
+        "loc_total": 10753,
+        "ssot_wired_loc_pct": 26.49,
+        "verified_loc_pct": 31.58
       },
       "decisions": {
-        "total": 1662,
-        "lean_guarded": 177,
-        "theorem_anchored": 106,
-        "unverified": 1379,
-        "lean_guarded_pct": 10.65,
-        "verified_pct": 17.03,
-        "unverified_magic_literals": 493,
+        "total": 1705,
+        "lean_guarded": 190,
+        "theorem_anchored": 108,
+        "unverified": 1407,
+        "lean_guarded_pct": 11.14,
+        "verified_pct": 17.48,
+        "unverified_magic_literals": 486,
         "branches": {
-          "total": 1527,
-          "lean_guarded": 177,
-          "theorem_anchored": 90,
-          "unverified": 1260,
-          "lean_guarded_pct": 11.59,
-          "verified_pct": 17.49
+          "total": 1566,
+          "lean_guarded": 190,
+          "theorem_anchored": 92,
+          "unverified": 1284,
+          "lean_guarded_pct": 12.13,
+          "verified_pct": 18.01
         },
         "loops": {
-          "total": 135,
+          "total": 139,
           "lean_guarded": 0,
           "theorem_anchored": 16,
-          "unverified": 119,
+          "unverified": 123,
           "lean_guarded_pct": 0.0,
-          "verified_pct": 11.85
+          "verified_pct": 11.51
         }
       }
     },
@@ -168,31 +168,31 @@
       },
       "functions": {
         "total": 59,
-        "l1_generated_or_extracted": 9,
+        "l1_generated_or_extracted": 11,
         "l2_ssot_wired": 0,
         "l3_theorem_anchored": 0,
-        "unverified": 50,
-        "ssot_wired_pct": 15.25,
-        "verified_pct": 15.25,
-        "loc_total": 918,
-        "ssot_wired_loc_pct": 30.61,
-        "verified_loc_pct": 30.61
+        "unverified": 48,
+        "ssot_wired_pct": 18.64,
+        "verified_pct": 18.64,
+        "loc_total": 894,
+        "ssot_wired_loc_pct": 35.01,
+        "verified_loc_pct": 35.01
       },
       "decisions": {
-        "total": 97,
-        "lean_guarded": 9,
+        "total": 91,
+        "lean_guarded": 11,
         "theorem_anchored": 0,
-        "unverified": 88,
-        "lean_guarded_pct": 9.28,
-        "verified_pct": 9.28,
-        "unverified_magic_literals": 153,
+        "unverified": 80,
+        "lean_guarded_pct": 12.09,
+        "verified_pct": 12.09,
+        "unverified_magic_literals": 140,
         "branches": {
-          "total": 97,
-          "lean_guarded": 9,
+          "total": 91,
+          "lean_guarded": 11,
           "theorem_anchored": 0,
-          "unverified": 88,
-          "lean_guarded_pct": 9.28,
-          "verified_pct": 9.28
+          "unverified": 80,
+          "lean_guarded_pct": 12.09,
+          "verified_pct": 12.09
         },
         "loops": {
           "total": 0,
@@ -209,18 +209,10 @@
     {
       "file": "db/schema.sql",
       "unv_consts": 121,
-      "unv_funcs": 50,
-      "unv_decisions": 88,
+      "unv_funcs": 48,
+      "unv_decisions": 80,
       "unv_loops": 0,
-      "magic_literals": 153
-    },
-    {
-      "file": "internal/store/migrate.go",
-      "unv_consts": 4,
-      "unv_funcs": 5,
-      "unv_decisions": 81,
-      "unv_loops": 16,
-      "magic_literals": 36
+      "magic_literals": 140
     },
     {
       "file": "internal/automation/scm_proxy.go",
@@ -234,23 +226,31 @@
       "file": "internal/store/store.go",
       "unv_consts": 1,
       "unv_funcs": 16,
-      "unv_decisions": 64,
+      "unv_decisions": 67,
       "unv_loops": 6,
-      "magic_literals": 36
+      "magic_literals": 37
+    },
+    {
+      "file": "internal/store/migrate.go",
+      "unv_consts": 0,
+      "unv_funcs": 4,
+      "unv_decisions": 78,
+      "unv_loops": 17,
+      "magic_literals": 32
     },
     {
       "file": "internal/api/sessions_runs.go",
       "unv_consts": 0,
-      "unv_funcs": 20,
-      "unv_decisions": 60,
+      "unv_funcs": 21,
+      "unv_decisions": 61,
       "unv_loops": 1,
-      "magic_literals": 12
+      "magic_literals": 8
     },
     {
       "file": "internal/tools/hashedit.go",
       "unv_consts": 1,
       "unv_funcs": 13,
-      "unv_decisions": 56,
+      "unv_decisions": 58,
       "unv_loops": 3,
       "magic_literals": 16
     },
@@ -288,5 +288,1021 @@
     }
   ],
   "evaluated_scope": "critical_domain",
+  "scope_config": {
+    "exclude_globs": [
+      ".git/**",
+      ".lake/**",
+      "dist/**",
+      "vendor/**",
+      "tests/**",
+      "ci/**",
+      "scripts/**",
+      "doc/**",
+      "docs/**",
+      "**/*_test.go"
+    ],
+    "critical_globs": [
+      "internal/policy/**",
+      "internal/store/**",
+      "internal/run/control.go",
+      "db/schema.sql"
+    ],
+    "generated_globs": [
+      "**/*_gen.go"
+    ]
+  },
+  "scope_manifest": [
+    {
+      "path": "assets.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "ci/go_ast_metrics.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "ci/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "cmd/leanrein/main.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "db/schema.sql",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "db/schema.sql",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/auth.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/client_surface_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/collab_release.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/devices.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/devices_approvals.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/egress_outbox.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue155_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue_regression_v1100_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue_regression_v1172_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue_regression_v170_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue_regression_v180_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue_regression_v190_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issues_161_165_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/lean_boundary_a_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/lean_boundary_b_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/phase3_routes.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/redteam_faults_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/run_control_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/server.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/sessions_runs.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/v101_auth_approval_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/v111_hardening_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/v120_routes.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/automation/automation_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/automation/release_factory.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/automation/scm_proxy.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/capability/anthropic_genai.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/capability/keychain.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/capability/openai_compat.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/capability/replay_contract_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/capability/types.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/config/config.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/mcp/broker.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/mcp/broker_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/policy/budget.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/policy/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/policy/constants_gen.go",
+      "scanned": true,
+      "critical": true,
+      "generated": true,
+      "generated_by_header": true,
+      "exclude_rule": null,
+      "critical_rule": "internal/policy/**",
+      "generated_rule": "**/*_gen.go"
+    },
+    {
+      "path": "internal/policy/fsm.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/policy/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/policy/identity.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/policy/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/policy/machines_gen.go",
+      "scanned": true,
+      "critical": true,
+      "generated": true,
+      "generated_by_header": true,
+      "exclude_rule": null,
+      "critical_rule": "internal/policy/**",
+      "generated_rule": "**/*_gen.go"
+    },
+    {
+      "path": "internal/policy/policy.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/policy/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/principal/risk.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/principal/risk_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/profile/quarantine.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/profile/quarantine_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/router/jev.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/router/jev_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/run/collab.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/run/control.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/run/control.go",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/run/loop.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/run/rewind.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/run/run_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/session/fork_oracle_parity_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/session/session.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/session/session_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/abba_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/approval.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue136_138_regression_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue139_141_142_regression_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue143_144_145_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue146_147_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue148_149_150_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue151_152_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue153_154_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue162_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/ledger.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/ledger_dispatch.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/ledger_usage.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/migrate.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/session_index.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/ssot_guard_boundaries_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/stateful_conformance_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/store.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/store_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/webauthn_crypto.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/confined_read.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/egress_hashedit_v103_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/egress_proxy.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/hashedit.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/hashedit_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/safegit.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/sandbox.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/sandbox_linux_bwrap.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/sandbox_proxy_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/sandbox_unix.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/sandbox_v102_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/sandbox_windows.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/tools/ssrf_rfc6890.go",
+      "scanned": true,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "scripts/check_go_ast_wiring.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "scripts/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v1.1.0.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v1.2.0.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v1.3.2.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v1.4.0.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v1.7.0.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v1.8.0.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    }
+  ],
+  "scope_drift": null,
   "violations": []
 }

@@ -75,4 +75,8 @@ jobs:
           git archive c6b4e80547f0d36cd521dcd3e5197f178a2f60c1 | tar -x -C "$scratch/v18"
           (cd "$scratch/v18" && CGO_ENABLED=0 go build -o "$scratch/preview" ./cmd/leanrein)
           python3 tests/embedding.py "$scratch/preview" ./leanrein
+          mkdir "$scratch/v19"
+          git archive acab75b1d9db4ea5f10b745deadda014dd4f9eae | tar -x -C "$scratch/v19"
+          (cd "$scratch/v19" && CGO_ENABLED=0 go build -o "$scratch/stable" ./cmd/leanrein)
+          python3 tests/embedding.py "$scratch/stable" ./leanrein
           python3 tests/clients.py ./leanrein --browser

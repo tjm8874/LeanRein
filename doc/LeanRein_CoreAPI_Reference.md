@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **114 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **125 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -748,7 +748,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 - **Summary**: Read a confined LINE#HASH slice or set plain_text to true for complete UTF-8 text up to 512 KiB
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
 - **Go Handler**: `handleHashRead` (`internal/api/v120_routes.go:322`)
-- **HTTP Status Codes**: `200` (Tagged file slice or complete text with SHA-256), `400`, `401`, `403` (Secret or symlink target forbidden), `404` (Workspace file missing (code file_missing)), `500` (Workspace read failed)
+- **HTTP Status Codes**: `200` (Tagged file slice or complete text with SHA-256), `400`, `401`, `403` (Secret or symlink target forbidden), `404` (Workspace file missing (code file_missing)), `422` (Plain text is not UTF-8 or exceeds 512 KiB), `500` (Workspace read failed)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `path`, `file_sha256`, `total_lines`, `content`
 - **Additional / Conditional `2xx` JSON Keys**: `truncated`
 
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (114 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (125 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1445,3 +1445,14 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 112 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanResumeParkedRun.correct` | Resume only the exact approved request under agent control |
 | 113 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanRecordCanary.correct` | Only an admin may report a score within the basis point range |
 | 114 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanReturnToolArtifact.correct` | A successful read must match the committed length and digest |
+| 115 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isValidPeerConnectorSpec_refines` | Connector matrix agrees with the extracted Go policy |
+| 116 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.IsValidPeerConnectorSpec.correct` | Connector matrix satisfies the generated contract |
+| 117 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPreparePeerDispatchEgress_refines` | Project egress and ownership agrees with the extracted Go policy |
+| 118 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanPreparePeerDispatchEgress.correct` | Project egress and ownership satisfies the generated contract |
+| 119 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canUpdatePeerDispatchEgress_refines` | Recovery with fixed bindings agrees with the extracted Go policy |
+| 120 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanUpdatePeerDispatchEgress.correct` | Recovery with fixed bindings satisfies the generated contract |
+| 121 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_cloud_both_axes` | Cloud dispatch requires both egress grants |
+| 122 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_disabled_denied` | Disabled connectors cannot prepare |
+| 123 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_acp_requires_owner` | ACP requires an identified run and its owner |
+| 124 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_update_preserves_binding` | Settlement cannot rebind an effect |
+| 125 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_settlement_after_revocation` | Revocation blocks new sends but allows existing settlement |

@@ -1,0 +1,14 @@
+{
+  "issue": 165,
+  "base_commit": "acab75b1d9db4ea5f10b745deadda014dd4f9eae",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issues_161_165_test.go",
+  "repro_test": "TestIssue165PlainRead",
+  "required_production_callsites": [
+    {
+      "file": "clients/actions.py",
+      "pattern": "plain_text=True"
+    }
+  ],
+  "expected_failure": "plain read failed"
+}

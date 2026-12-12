@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
 	"path/filepath"
@@ -26,102 +27,16 @@ func canonicalWorkspacePath(p string) string {
 	return filepath.Clean(trimmed)
 }
 
-const legacyV120ConsumeApprovalTrigger = `CREATE TRIGGER external_effects_consume_approval
-AFTER INSERT ON external_effects
-WHEN NEW.approval_id IS NOT NULL AND NEW.approval_id != ''
-BEGIN
-  SELECT CASE
-    WHEN NOT EXISTS (
-      SELECT 1 FROM approvals a
-       WHERE a.approval_id = NEW.approval_id
-         AND a.project_id = NEW.project_id
-         AND a.status = 'approved'
-         AND a.consumed_by_effect_id IS NULL
-    )
-    THEN RAISE(ABORT, 'external_effects.approval_id requires an approved unconsumed approval in same project')
-  END;
-  UPDATE approvals
-     SET consumed_by_effect_id = NEW.effect_id
-   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
-END;`
-
-const legacyV121ConsumeApprovalTrigger = `CREATE TRIGGER external_effects_consume_approval
-AFTER INSERT ON external_effects
-WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')
-  OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward')
-      AND NEW.run_id IS NOT NULL
-      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = NEW.run_id AND r.taint_class = 'external'))
-BEGIN
-  SELECT CASE
-    WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''
-    THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')
-    WHEN NOT EXISTS (
-      SELECT 1 FROM approvals a
-       WHERE a.approval_id = NEW.approval_id
-         AND a.project_id = NEW.project_id
-         AND a.status = 'approved'
-         AND a.consumed_by_effect_id IS NULL
-         AND a.hard_expires_at > unixepoch()
-         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)
-         AND (a.canonical_args_hash = '' OR a.canonical_args_hash = NEW.canonical_req_sha256)
-    )
-    THEN RAISE(ABORT, 'external_effects.approval_id requires valid, unexpired, matching-hash/run unconsumed approval')
-  END;
-  UPDATE approvals
-     SET consumed_by_effect_id = NEW.effect_id
-   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
-END;`
-
-const legacyV140ConsumeApprovalTrigger = `CREATE TRIGGER external_effects_consume_approval
-AFTER INSERT ON external_effects
-WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')
-  OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward')
-      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = COALESCE(NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))
-BEGIN
-  SELECT CASE
-    WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''
-    THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')
-    WHEN NOT EXISTS (
-      SELECT 1 FROM approvals a
-       WHERE a.approval_id = NEW.approval_id
-         AND a.project_id = NEW.project_id
-         AND a.status = 'approved'
-         AND a.consumed_by_effect_id IS NULL
-         AND a.hard_expires_at > unixepoch()
-         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)
-         AND a.canonical_args_hash != ''
-         AND a.canonical_args_hash = NEW.canonical_req_sha256
-    )
-    THEN RAISE(ABORT, 'external_effects.approval_id requires valid, unexpired, matching-hash/run unconsumed approval')
-  END;
-  UPDATE approvals
-     SET consumed_by_effect_id = NEW.effect_id
-   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
-END;`
-
-const legacyV180PeerDispatchEgressGuardUpd = `CREATE TRIGGER peer_dispatch_egress_guard_upd
-BEFORE UPDATE OF status, connector_id, project_id, run_id ON external_effects
-WHEN NEW.target_kind = 'peer_dispatch' AND NEW.status NOT IN ('canceled_before_dispatch','failed')
-BEGIN
-  SELECT CASE
-    WHEN NEW.connector_id IS NULL
-      OR (SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS NOT 1
-    THEN RAISE(ABORT, 'peer_dispatch requires an enabled peer_connector')
-    WHEN (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'external_cloud'
-      AND (
-        (SELECT inference_egress FROM projects WHERE id = NEW.project_id) IS NOT 'cloud_allowed'
-        OR (SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id) IS 'none'
-      )
-    THEN RAISE(ABORT, 'peer_dispatch violates project 2-axis egress policy')
-    WHEN (SELECT transport FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'official_harness_acp'
-      AND (
-        NEW.run_id IS NULL
-        OR (SELECT requester_principal_id FROM runs WHERE run_id = NEW.run_id)
-           IS NOT (SELECT owner_principal_id FROM peer_connectors WHERE connector_id = NEW.connector_id)
-      )
-    THEN RAISE(ABORT, 'official_harness_acp requires non-null run_id owned by the connector owner_principal_id')
-  END;
-END;`
+// Pin exact sqlite_master.sql bytes by trigger name. Only these previous definitions
+// may be replaced. Every migration still verifies the entire kernel before commit.
+var legacyTriggerSHA = map[string]string{
+	"73a0cf8ec957aae54d5aa59f50dea335aaae0074dbae5487aa97c4264230c07c": "peer_dispatch_egress_guard_ins",    // v1.1.0
+	"bd199194d30d7aaa381d6e6321755a3e06e83e3f459ba2d9ebcdaa457518278f": "peer_dispatch_egress_guard_upd",    // v1.1.0
+	"5e45d632a02f9b84a7c8b9c627bae5d03d94e869126ea29985067ad66a2d4e0f": "external_effects_consume_approval", // v1.2.0
+	"a8f172876b2a5febe157d1256c3225738ab6cbb03c788f7c418afb7999e72784": "external_effects_consume_approval", // v1.3.2
+	"6d6cd8d39388a81d861df10c0fc611e9730f45d0ade655a0e1d1f080bd10f050": "external_effects_consume_approval", // v1.4.0
+	"bd2ec6701f0d59a4d654e825560a36366ac1feeebfb69d8cfd3450d2e16d168b": "peer_dispatch_egress_guard_upd",    // v1.19.0
+}
 
 type canonicalSchemaObjects struct {
 	tables        map[string]string
@@ -269,34 +184,35 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	knownConsume := map[string]bool{
-		normalizeSQL(legacyV120ConsumeApprovalTrigger): true,
-		normalizeSQL(legacyV121ConsumeApprovalTrigger): true,
-		normalizeSQL(legacyV140ConsumeApprovalTrigger): true,
-	}
-	knownLegacyEgressUpd := normalizeSQL(legacyV180PeerDispatchEgressGuardUpd)
 	rows, err := s.db.QueryContext(ctx, "SELECT name, sql FROM sqlite_master WHERE type='trigger'")
 	if err != nil {
 		return err
 	}
 	existingTrgs := map[string]string{}
-	upgradeConsumeTrg := false
-	upgradeEgressUpdTrg := false
+	var replace []string
 	for rows.Next() {
 		var name, sqlText string
-		if rows.Scan(&name, &sqlText) == nil {
-			want, ok := canon.triggers[name]
-			norm := normalizeSQL(sqlText)
-			if name == "external_effects_consume_approval" && knownConsume[norm] {
-				upgradeConsumeTrg = true
-			} else if name == "peer_dispatch_egress_guard_upd" && norm == knownLegacyEgressUpd {
-				upgradeEgressUpdTrg = true
-			} else if !ok || norm != normalizeSQL(want) {
+		if err := rows.Scan(&name, &sqlText); err != nil {
+			rows.Close()
+			return err
+		}
+		want, ok := canon.triggers[name]
+		if !ok {
+			rows.Close()
+			return fmt.Errorf("unexpected legacy trigger %q", name)
+		}
+		if sqlText != want {
+			if legacyTriggerSHA[fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))] != name {
 				rows.Close()
 				return fmt.Errorf("legacy trigger %q failed integrity verification prior to migration", name)
 			}
-			existingTrgs[name] = sqlText
+			replace = append(replace, name)
 		}
+		existingTrgs[name] = sqlText
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
 	}
 	rows.Close()
 
@@ -325,21 +241,11 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if upgradeConsumeTrg {
-			if _, err := tx.ExecContext(ctx, "DROP TRIGGER external_effects_consume_approval"); err != nil {
+		for _, name := range replace {
+			if _, err := tx.ExecContext(ctx, "DROP TRIGGER "+name); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, canon.triggers["external_effects_consume_approval"]); err != nil {
-				return err
-			}
-		}
-		if upgradeEgressUpdTrg {
-			if _, err := tx.ExecContext(ctx, "DROP TRIGGER peer_dispatch_egress_guard_upd"); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, canon.triggers["peer_dispatch_egress_guard_upd"]); err != nil {
-				return err
-			}
+			delete(existingTrgs, name)
 		}
 		for name, ddl := range canon.indexes {
 			if !existingIdxs[name] {
@@ -483,8 +389,4 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		return fmt.Errorf("post-migration integrity check failed (rolled back): %w", err)
 	}
 	return tx.Commit()
-}
-
-func normalizeSQL(s string) string {
-	return strings.TrimSuffix(strings.Join(strings.Fields(s), " "), ";")
 }

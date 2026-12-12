@@ -69,7 +69,7 @@ func TestIssue163PreviewBoundaries(t *testing.T) {
 	}
 }
 
-func TestIssue164And165PlainRead(t *testing.T) {
+func TestIssue165PlainRead(t *testing.T) {
 	r := newAPITestRig(t)
 	const path = "/api/v1/tools/hash-read"
 	read := func(name string) (int, map[string]any) {
@@ -88,7 +88,7 @@ func TestIssue164And165PlainRead(t *testing.T) {
 			continue
 		}
 		if c != 200 || v["content"] != body || v["file_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(body))) || v["total_lines"] != float64(strings.Count(body, "\n")+1) {
-			t.Fatal(c, len(body))
+			t.Fatal("plain read failed", c, len(body))
 		}
 	}
 	if c, v := read("missing.txt"); c != 404 || v["code"] != "file_missing" {
@@ -102,5 +102,91 @@ func TestIssue164And165PlainRead(t *testing.T) {
 	r.srv.WorkspaceRoot = filepath.Join(r.wsDir, "gone")
 	if c, v := read("a.txt"); c != 500 || v["code"] != nil {
 		t.Fatal("workspace failure", c, v)
+	}
+}
+
+// LeanRein.Bridge.isValidPeerConnectorSpec_refines
+// LeanRein.Policy.IsValidPeerConnectorSpec.correct
+// LeanRein.Bridge.canPreparePeerDispatchEgress_refines
+// LeanRein.Policy.CanPreparePeerDispatchEgress.correct
+// LeanRein.Policy.peer_cloud_both_axes
+// LeanRein.Policy.peer_disabled_denied
+// LeanRein.Policy.peer_acp_requires_owner
+// LeanRein.Bridge.canUpdatePeerDispatchEgress_refines
+// LeanRein.Policy.CanUpdatePeerDispatchEgress.correct
+// LeanRein.Policy.peer_update_preserves_binding
+// LeanRein.Policy.peer_settlement_after_revocation
+func TestIssue162PeerBoundary(t *testing.T) {
+	r := newAPITestRig(t)
+	post := func(path string, body map[string]any, want int) {
+		t.Helper()
+		code, v, _ := r.callJSON("POST", "/api/v1/"+path, body, nil)
+		if code != want {
+			t.Fatal(path, code, v)
+		}
+	}
+	post("peer-connectors", map[string]any{"connector_id": "bad", "transport": "vendor_api", "auth_kind": "api_key", "trust_zone": "loopback"}, 409)
+	post("peer-connectors", map[string]any{"connector_id": "off", "transport": "local", "auth_kind": "none_loopback", "trust_zone": "loopback", "enabled": 0}, 201)
+	post("peer-connectors", map[string]any{"connector_id": "acp", "transport": "official_harness_acp", "auth_kind": "vendor_cli_login", "trust_zone": "external_cloud", "owner_principal_id": "human:owner"}, 201)
+	send := func(conn string, want int) {
+		post("outbox/peer-dispatch", map[string]any{"effect_id": "out", "connector_id": conn, "target_peer": "agent:test"}, want)
+	}
+	send("off", 409)
+	send("acp", 409)
+	egress := func(inf, ch string) {
+		c, v, _ := r.callJSON("PUT", "/api/v1/projects/default/egress", map[string]string{"inference_egress": inf, "channel_connector_egress": ch}, nil)
+		if c != 200 {
+			t.Fatal(c, v)
+		}
+	}
+	egress("cloud_allowed", "none")
+	send("openrouter-grok", 409)
+	egress("loopback_only", "standard")
+	send("openrouter-grok", 409)
+	egress("cloud_allowed", "standard")
+	send("openrouter-grok", 201)
+	if err := r.st.MarkEffectDispatched(t.Context(), "out", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.st.DB().Exec("UPDATE external_effects SET target_ref='other' WHERE effect_id='out'"); err == nil {
+		t.Fatal("in-flight peer was rebound")
+	}
+	egress("loopback_only", "none")
+	if err := r.st.FinalizePeerDispatchAtomic(t.Context(), "out", "", "confirmed", "receipt", 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	c, v, _ := r.callJSON("GET", "/api/v1/outbox/out", nil, nil)
+	if c != 200 || v["status"] != "confirmed" {
+		t.Fatal(c, v)
+	}
+}
+
+func TestIssue161Scope(t *testing.T) {
+	data, err := os.ReadFile("../../ci/lean_coverage_baseline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Manifest []struct {
+			Path     string
+			Critical bool
+		} `json:"scope_manifest"`
+	}
+	if err = json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range report.Manifest {
+		if entry.Path == "internal/run/control.go" && entry.Critical {
+			return
+		}
+	}
+	t.Fatal("run control missing from critical manifest")
+}
+
+func TestIssue164MissingIsExplicit(t *testing.T) {
+	r := newAPITestRig(t)
+	c, v, _ := r.callJSON("POST", "/api/v1/tools/hash-read", map[string]string{"path": "missing.txt"}, nil)
+	if c != 404 || v["code"] != "file_missing" {
+		t.Fatal("missing file is not distinguished", c, v)
 	}
 }

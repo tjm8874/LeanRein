@@ -303,6 +303,20 @@ def main() -> int:
     assert eff_state == ("canceled_before_dispatch", None), f"Consent revocation did not cancel/wipe Outbox: {eff_state}"
     assertions += 4
 
+    # #162. No settlement or partial update may change a peer binding.
+    with con:
+        con.execute("INSERT INTO external_effects VALUES ('locked','proj1','run_owner_clean','run_owner_clean','sess1','c_claude','peer_dispatch','agent:claude','locked','request',NULL,NULL,NULL,NULL,NULL,'dispatched_unknown',1030)")
+    for column, value in (("project_id","other"), ("target_kind","webhook_send"), ("target_ref","other"),
+                          ("connector_id",None), ("run_id",None), ("run_id_audit","other"), ("canonical_req_sha256","other")):
+        expect_abort(con, "immutable peer " + column, f"UPDATE external_effects SET {column}=? WHERE effect_id='locked'", (value,))
+        assertions += 1
+    with con:
+        con.execute("UPDATE peer_connectors SET enabled=0 WHERE connector_id='c_claude'")
+        con.execute("UPDATE external_effects SET status='confirmed' WHERE effect_id='locked'")
+        con.execute("UPDATE peer_connectors SET enabled=1 WHERE connector_id='c_claude'")
+    assert con.execute("SELECT status FROM external_effects WHERE effect_id='locked'").fetchone() == ("confirmed",)
+    assertions += 1
+
     # 6. MIOU stdio MCP SHA-256 Pinning & Owner Playbooks Guard
     expect_abort(
         con,

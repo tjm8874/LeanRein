@@ -237,6 +237,20 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       IO.eprintln "usage: leanrein-oracle step-stall <warned:0|1> <stepsWithoutProgress> <treeCycled:0|1>"
       return 2
+  | ["peer-batch"] =>
+    let stdin ← IO.getStdin
+    let o := LeanRein.SSOTIr.peerBool (id : String → String)
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      match line.splitOn "|" with
+      | ["connector", t, z, a, owner] =>
+        IO.println (LeanRein.SSOTIr.isValidPeerConnectorSpec o t z a owner)
+      | ["prepare", en, t, z, i, c, r, req, owner] =>
+        IO.println (LeanRein.SSOTIr.canPreparePeerDispatchEgress o (en == "true") t z i c r req owner)
+      | ["update", prev, next, same, allow] =>
+        IO.println (LeanRein.SSOTIr.canUpdatePeerDispatchEgress o prev next (same == "true") (allow == "true"))
+      | _ => return 2
+    return 0
   | ["trace-batch"] =>
     let stdin ← IO.getStdin
     let raw ← stdin.readToEnd
@@ -270,7 +284,7 @@ def main (args : List String) : IO UInt32 := do
           return 2
     return 0
   | _ =>
-    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall|trace-batch|rel-fork-batch> ..."
+    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall|peer-batch|trace-batch|rel-fork-batch> ..."
     return 2
 
 end LeanRein.OracleCli

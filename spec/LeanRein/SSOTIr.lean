@@ -279,6 +279,90 @@ def hardwareBiometricDeviceKinds : List String :=
 def allStateMachines : List StateMachine :=
   [runsFSM, approvalsFSM, externalEffectsFSM, usageLedgerFSM, releaseStagesFSM, mergeQueueFSM, collabChainsFSM, pairedDevicesFSM]
 
+/-! #162. One set of peer rules, interpreted as Boolean decisions, Go and SQL.
+    The effect status FSM remains a separate, conjunctive check. -/
+structure PeerOps (α β : Type) where
+  both : α → α → α
+  either : α → α → α
+  neg : α → α
+  eq : β → String → α
+  same : β → β → α
+
+def peerBool {β} [DecidableEq β] (wire : String → β) : PeerOps Bool β :=
+  ⟨(· && ·), (· || ·), (!·), fun x y => decide (x = wire y), fun x y => decide (x = y)⟩
+
+def peerCloud := "external_cloud"
+
+def peerAuthKinds := ["api_key", "oauth2", "mtls", "hmac", "vendor_cli_login", "none_loopback"]
+
+def isValidPeerConnectorSpec {α β} (o : PeerOps α β) (transport zone auth owner : β) : α :=
+  let cloud := o.eq zone peerCloud
+  let lan := o.eq zone "trusted_lan"
+  let vendor := o.both (o.either (o.eq transport "vendor_api") (o.eq transport "a2a")) cloud
+  let acp := o.both (o.eq transport "official_harness_acp")
+    (o.both cloud (o.both (o.neg (o.eq owner "")) (o.eq auth "vendor_cli_login")))
+  let gateway := o.both (o.eq transport "signed_gateway") (o.either lan cloud)
+  let localPeer := o.both (o.eq transport "local")
+    (o.either lan (o.both (o.eq zone "loopback") (o.eq auth "none_loopback")))
+  let validAuth := peerAuthKinds.tail.foldl (fun acc a => o.either acc (o.eq auth a))
+    (o.eq auth peerAuthKinds.head!)
+  o.both validAuth (o.either (o.either vendor acp) (o.either gateway localPeer))
+
+def canPreparePeerDispatchEgress {α β} (o : PeerOps α β) (enabled : α)
+    (transport zone inference channel runID requester owner : β) : α :=
+  let project := o.both (o.eq inference "cloud_allowed")
+    (o.either (o.eq channel "allowlisted") (o.eq channel "standard"))
+  let owned := o.both (o.neg (o.eq runID ""))
+    (o.both (o.neg (o.eq owner "")) (o.same requester owner))
+  o.both enabled (o.both (o.either (o.neg (o.eq zone peerCloud)) project)
+    (o.either (o.neg (o.eq transport "official_harness_acp")) owned))
+
+def canUpdatePeerDispatchEgress {α β} (o : PeerOps α β) (prev next : β)
+    (unchanged eligible : α) : α :=
+  let inFlight := fun s => o.either (o.eq s "dispatched_unknown") (o.eq s "reconcile_required")
+  let settle := o.both (inFlight prev) (o.either (inFlight next) (o.eq next "confirmed"))
+  let abort := o.either (o.eq next "failed") (o.eq next "canceled_before_dispatch")
+  o.both unchanged (o.either abort (o.either settle eligible))
+
+private def peerSyntax (sql : Bool) : PeerOps String String :=
+  let bin := fun (op a b : String) => "(" ++ a ++ op ++ b ++ ")"
+  let eq := if sql then " = " else " == "
+  let q := if sql then "'" else "\""
+  ⟨bin (if sql then " AND " else " && "), bin (if sql then " OR " else " || "),
+   fun a => (if sql then "NOT (" else "!(") ++ a ++ ")", fun a b => a ++ eq ++ q ++ b ++ q, bin eq⟩
+
+private def peerGo (name args expr : String) : String :=
+  "//lean:ensures result == " ++ expr ++ "\nfunc " ++ name ++ "(" ++ args ++ ") bool {\n" ++
+  "\tif " ++ expr ++ " {\n\t\treturn true\n\t}\n\treturn false\n}\n"
+
+def renderPeerGo : String :=
+  let o := peerSyntax false
+  "const PeerCloudZone = \"" ++ peerCloud ++ "\"\n\n" ++
+  peerGo "IsValidPeerConnectorSpec" "transport, zone, auth, owner string"
+    (isValidPeerConnectorSpec o "transport" "zone" "auth" "owner") ++ "\n" ++
+  peerGo "CanPreparePeerDispatchEgress" "enabled bool, transport, zone, inference, channel, runID, requester, owner string"
+    (canPreparePeerDispatchEgress o "enabled" "transport" "zone" "inference" "channel" "runID" "requester" "owner") ++ "\n" ++
+  peerGo "CanUpdatePeerDispatchEgress" "prev, next string, unchanged, eligible bool"
+    (canUpdatePeerDispatchEgress o "prev" "next" "unchanged" "eligible")
+
+def peerBinding := ["project_id", "target_kind", "target_ref", "connector_id", "run_id",
+                    "run_id_audit", "canonical_req_sha256"]
+
+def renderPeerTrigger (update : Bool) : String :=
+  let o := peerSyntax true
+  let valid := isValidPeerConnectorSpec o "c.transport" "c.trust_zone" "c.auth_kind" "c.owner_principal_id"
+  let allow := canPreparePeerDispatchEgress o "c.enabled = 1" "c.transport" "c.trust_zone"
+    "p.inference_egress" "p.channel_connector_egress" "NEW.run_id" "r.requester_principal_id" "c.owner_principal_id"
+  let eligible := "EXISTS (\n    SELECT 1 FROM peer_connectors c JOIN projects p ON p.id = NEW.project_id\n" ++
+    "    LEFT JOIN runs r ON r.run_id = NEW.run_id\n    WHERE c.connector_id = NEW.connector_id\n" ++
+    "      AND " ++ valid ++ "\n      AND " ++ allow ++ "\n  )"
+  let unchanged := "(" ++ String.intercalate "\n    AND " (peerBinding.map fun f => "NEW." ++ f ++ " IS OLD." ++ f) ++ ")"
+  let condition := if update then canUpdatePeerDispatchEgress o "OLD.status" "NEW.status" unchanged eligible else eligible
+  "CREATE TRIGGER peer_dispatch_egress_guard_" ++ (if update then "upd" else "ins") ++ "\nBEFORE " ++
+    (if update then "UPDATE OF status, " ++ String.intercalate ", " peerBinding else "INSERT") ++ " ON external_effects\n" ++
+    (if update then "WHEN (OLD.target_kind = 'peer_dispatch' OR NEW.target_kind = 'peer_dispatch')" else "WHEN NEW.target_kind = 'peer_dispatch'") ++
+    "\n  AND NOT " ++ condition ++ "\nBEGIN\n  SELECT RAISE(ABORT, 'peer_dispatch connector, egress or binding rejected');\nEND;"
+
 /-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
 
 /-- Complete registry of all 49 string `CHECK (col IN (...))` columns in `db/schema.sql`,
@@ -288,7 +372,7 @@ def allSchemaEnumDomains : List SchemaEnumDomain :=
   [ { tableName := "principals", columnName := "principal_kind", allowedValues := ["human", "ai_peer", "system"] }
   , { tableName := "principals", columnName := "trust_zone", allowedValues := ["loopback", "trusted_lan", "external_cloud"] }
   , { tableName := "peer_connectors", columnName := "transport", allowedValues := ["vendor_api", "a2a", "signed_gateway", "local", "official_harness_acp"] }
-  , { tableName := "peer_connectors", columnName := "auth_kind", allowedValues := ["api_key", "oauth2", "mtls", "hmac", "vendor_cli_login", "none_loopback"] }
+  , { tableName := "peer_connectors", columnName := "auth_kind", allowedValues := peerAuthKinds }
   , { tableName := "peer_connectors", columnName := "trust_zone", allowedValues := ["loopback", "trusted_lan", "external_cloud"] }
   , { tableName := "projects", columnName := "inference_egress", allowedValues := ["loopback_only", "trusted_lan_only", "cloud_allowed"] }
   , { tableName := "projects", columnName := "channel_connector_egress", allowedValues := ["none", "allowlisted", "standard"] }
@@ -382,7 +466,7 @@ def renderUsageLedgerJointInvariantTrigger : String :=
 
 def renderAllSQLTriggersBlock : String :=
   "-- BEGIN LEAN-GENERATED SSOT TRIGGERS (DO NOT EDIT; generated by `lake exe leanrein-gen --emit-sql-triggers`)\n" ++
-  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++ [renderUsageLedgerJointInvariantTrigger]) ++ "\n" ++
+  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++ [renderUsageLedgerJointInvariantTrigger, renderPeerTrigger false, renderPeerTrigger true]) ++ "\n" ++
   "-- END LEAN-GENERATED SSOT TRIGGERS\n"
 
 private def renderGoTransitionFn (fnName : String) (ensuresDoc : String) (m : StateMachine) : String :=
@@ -514,7 +598,7 @@ def renderGoMachines : String :=
     pairedDevicesFSM ++ "\n" ++
   requireEvidence "CanResumeParkedRun" ["waiting", "agentControl", "supplied", "sameRequest", "approved"] ++ "\n" ++
   requireEvidence "CanRecordCanary" ["admin", "nonnegative", "withinScale"] ++ "\n" ++
-  requireEvidence "CanReturnToolArtifact" ["readOK", "sizeOK", "digestOK"]
+  requireEvidence "CanReturnToolArtifact" ["readOK", "sizeOK", "digestOK"] ++ "\n" ++ renderPeerGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -654,7 +738,13 @@ structure AstWiringRule where
 /-- Single source of truth for Gate 2F per-(file, method) Go AST wiring rules (#134, #135).
     Emitted one-way to `ci/policy_wiring_rules.gen.json` by `lake exe leanrein-gen`. -/
 def astMethodWiringRules : List AstWiringRule :=
-  [ { file := "internal/run/control.go", method := "CancelRun"
+  [ { file := "internal/store/ledger.go", method := "preparePeerDispatchTx"
+      requiredCall := "policy.IsValidPeerConnectorSpec"
+      reason := "Validate transport, trust zone and authentication before dispatch" }
+  , { file := "internal/store/ledger.go", method := "preparePeerDispatchTx"
+      requiredCall := "policy.CanPreparePeerDispatchEgress"
+      reason := "Check both project egress axes and ACP ownership before insertion" }
+  , { file := "internal/run/control.go", method := "CancelRun"
       requiredCall := "policy.CanTransitionRunStatus"
       reason := "CancelRun must guard runs.status via policy.CanTransitionRunStatus" }
   , { file := "internal/run/control.go", method := "CancelRun"
@@ -684,6 +774,12 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
       requiredCall := "policy.CanTransitionApprovalStatus"
       reason := "#135 ApproveWithDeviceProof must guard approvals.status via policy.CanTransitionApprovalStatus" }
+  , { file := "internal/store/ledger_dispatch.go", method := "checkPeerUpdateTx"
+      requiredCall := "policy.CanUpdatePeerDispatchEgress"
+      reason := "Evaluate revocation and settlement against immutable effect bindings" }
+  , { file := "internal/store/ledger.go", method := "MarkEffectDispatched"
+      requiredCall := "checkPeerUpdateTx"
+      reason := "Recheck peer egress when advancing a prepared effect" }
   , { file := "internal/store/ledger.go", method := "CompleteEffect"
       requiredCall := "policy.CanFinalizeEffect"
       reason := "CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect" }

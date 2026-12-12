@@ -17,6 +17,9 @@
     "Go2Lean.Bytes"
   ],
   "functions": [
+    { "go_func": "IsValidPeerConnectorSpec", "bridge_theorem": "LeanRein.Bridge.isValidPeerConnectorSpec_refines", "obligation": "LeanRein.Policy.IsValidPeerConnectorSpec.spec" },
+    { "go_func": "CanPreparePeerDispatchEgress", "bridge_theorem": "LeanRein.Bridge.canPreparePeerDispatchEgress_refines", "obligation": "LeanRein.Policy.CanPreparePeerDispatchEgress.spec" },
+    { "go_func": "CanUpdatePeerDispatchEgress", "bridge_theorem": "LeanRein.Bridge.canUpdatePeerDispatchEgress_refines", "obligation": "LeanRein.Policy.CanUpdatePeerDispatchEgress.spec" },
     { "go_func": "CanResumeParkedRun", "bridge_theorem": "LeanRein.Policy.CanResumeParkedRun.correct", "obligation": "LeanRein.Policy.CanResumeParkedRun.spec" },
     { "go_func": "CanRecordCanary", "bridge_theorem": "LeanRein.Policy.CanRecordCanary.correct", "obligation": "LeanRein.Policy.CanRecordCanary.spec" },
     { "go_func": "CanReturnToolArtifact", "bridge_theorem": "LeanRein.Policy.CanReturnToolArtifact.correct", "obligation": "LeanRein.Policy.CanReturnToolArtifact.spec" },

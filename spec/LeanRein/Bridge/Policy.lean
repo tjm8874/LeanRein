@@ -222,4 +222,43 @@ theorem approval_device_key_guard : LeanRein.Policy.CanApproveWithDeviceKey.spec
 theorem approval_hardware_device_kind_guard : LeanRein.Policy.IsHardwareBiometricDeviceKind.spec :=
   LeanRein.Policy.IsHardwareBiometricDeviceKind.correct
 
+
+open LeanRein.SSOTIr
+
+-- All wire literals in the peer IR are ASCII. Inputs are arbitrary Go byte strings.
+private def peerWire (s : String) : GoString :=
+  if h : s.toUTF8.data.size < 2 ^ 63 then ⟨s.toUTF8.data, h⟩ else default
+
+theorem isValidPeerConnectorSpec_refines (t z a o : GoString) :
+    LeanRein.Policy.IsValidPeerConnectorSpec t z a o = pure (isValidPeerConnectorSpec (peerBool peerWire) t z a o) := by
+  unfold LeanRein.Policy.IsValidPeerConnectorSpec
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [isValidPeerConnectorSpec, peerBool, peerAuthKinds, List.tail_cons, List.head!, List.foldl_cons, List.foldl_nil,
+      Bool.not_eq_true', decide_eq_false_iff_not, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [isValidPeerConnectorSpec, peerBool, peerAuthKinds, List.tail_cons, List.head!, List.foldl_cons, List.foldl_nil,
+      Bool.not_eq_true', decide_eq_false_iff_not, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+
+theorem canPreparePeerDispatchEgress_refines (en : Bool) (t z i c r q o : GoString) :
+    LeanRein.Policy.CanPreparePeerDispatchEgress en t z i c r q o = pure (canPreparePeerDispatchEgress (peerBool peerWire) en t z i c r q o) := by
+  unfold LeanRein.Policy.CanPreparePeerDispatchEgress
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [canPreparePeerDispatchEgress, peerBool, Bool.not_eq_true', decide_eq_false_iff_not, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [canPreparePeerDispatchEgress, peerBool, Bool.not_eq_true', decide_eq_false_iff_not, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+
+theorem canUpdatePeerDispatchEgress_refines (p n : GoString) (same allow : Bool) :
+    LeanRein.Policy.CanUpdatePeerDispatchEgress p n same allow = pure (canUpdatePeerDispatchEgress (peerBool peerWire) p n same allow) := by
+  unfold LeanRein.Policy.CanUpdatePeerDispatchEgress
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [canUpdatePeerDispatchEgress, peerBool, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [canUpdatePeerDispatchEgress, peerBool, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+
 end LeanRein.Bridge

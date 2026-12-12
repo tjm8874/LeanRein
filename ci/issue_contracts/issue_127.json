@@ -7,7 +7,7 @@
   "required_production_callsites": [
     {
       "file": "db/schema.sql",
-      "pattern": "OLD\\.status IN \\('dispatched_unknown','reconcile_required'\\)"
+      "pattern": "OLD\\.status = 'dispatched_unknown' OR OLD\\.status = 'reconcile_required'"
     }
   ],
   "expected_failure": "#127 FinalizePeerDispatchAtomic failed after egress downgrade"

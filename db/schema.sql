@@ -749,66 +749,6 @@ BEGIN
    WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
 END;
 
-CREATE TRIGGER peer_dispatch_egress_guard_ins
-BEFORE INSERT ON external_effects
-WHEN NEW.target_kind = 'peer_dispatch'
-BEGIN
-  SELECT CASE
-    WHEN NEW.connector_id IS NULL
-      OR (SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS NOT 1
-    THEN RAISE(ABORT, 'peer_dispatch requires an enabled peer_connector')
-    WHEN (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'external_cloud'
-      AND (
-        (SELECT inference_egress FROM projects WHERE id = NEW.project_id) IS NOT 'cloud_allowed'
-        OR (SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id) IS 'none'
-      )
-    THEN RAISE(ABORT, 'peer_dispatch violates project 2-axis egress policy')
-    WHEN (SELECT transport FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'official_harness_acp'
-      AND (
-        NEW.run_id IS NULL
-        OR (SELECT requester_principal_id FROM runs WHERE run_id = NEW.run_id)
-           IS NOT (SELECT owner_principal_id FROM peer_connectors WHERE connector_id = NEW.connector_id)
-      )
-    THEN RAISE(ABORT, 'official_harness_acp requires non-null run_id owned by the connector owner_principal_id')
-  END;
-END;
-
-CREATE TRIGGER peer_dispatch_egress_guard_upd
-BEFORE UPDATE OF status, connector_id, project_id, run_id ON external_effects
-WHEN NEW.target_kind = 'peer_dispatch'
-  AND NEW.status NOT IN ('canceled_before_dispatch','failed')
-  AND NOT (
-    OLD.status IN ('dispatched_unknown','reconcile_required')
-    AND NEW.status IN ('confirmed','dispatched_unknown','reconcile_required')
-    AND NEW.project_id = OLD.project_id
-    AND NEW.target_kind = OLD.target_kind
-    AND NEW.target_ref = OLD.target_ref
-    AND COALESCE(NEW.connector_id, '') = COALESCE(OLD.connector_id, '')
-    AND COALESCE(NEW.run_id, '') = COALESCE(OLD.run_id, '')
-    AND COALESCE(NEW.run_id_audit, '') = COALESCE(OLD.run_id_audit, '')
-    AND NEW.canonical_req_sha256 = OLD.canonical_req_sha256
-  )
-BEGIN
-  SELECT CASE
-    WHEN NEW.connector_id IS NULL
-      OR (SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS NOT 1
-    THEN RAISE(ABORT, 'peer_dispatch requires an enabled peer_connector')
-    WHEN (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'external_cloud'
-      AND (
-        (SELECT inference_egress FROM projects WHERE id = NEW.project_id) IS NOT 'cloud_allowed'
-        OR (SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id) IS 'none'
-      )
-    THEN RAISE(ABORT, 'peer_dispatch violates project 2-axis egress policy')
-    WHEN (SELECT transport FROM peer_connectors WHERE connector_id = NEW.connector_id) = 'official_harness_acp'
-      AND (
-        NEW.run_id IS NULL
-        OR (SELECT requester_principal_id FROM runs WHERE run_id = NEW.run_id)
-           IS NOT (SELECT owner_principal_id FROM peer_connectors WHERE connector_id = NEW.connector_id)
-      )
-    THEN RAISE(ABORT, 'official_harness_acp requires non-null run_id owned by the connector owner_principal_id')
-  END;
-END;
-
 CREATE TRIGGER project_egress_downgrade_evicts_external
 AFTER UPDATE OF inference_egress, channel_connector_egress ON projects
 WHEN NEW.inference_egress IS NOT 'cloud_allowed' OR NEW.channel_connector_egress IS 'none'
@@ -1762,5 +1702,39 @@ WHEN NEW.settled_micro_usd < 0
      ))
 BEGIN
   SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');
+END;
+
+CREATE TRIGGER peer_dispatch_egress_guard_ins
+BEFORE INSERT ON external_effects
+WHEN NEW.target_kind = 'peer_dispatch'
+  AND NOT EXISTS (
+    SELECT 1 FROM peer_connectors c JOIN projects p ON p.id = NEW.project_id
+    LEFT JOIN runs r ON r.run_id = NEW.run_id
+    WHERE c.connector_id = NEW.connector_id
+      AND ((((((c.auth_kind = 'api_key' OR c.auth_kind = 'oauth2') OR c.auth_kind = 'mtls') OR c.auth_kind = 'hmac') OR c.auth_kind = 'vendor_cli_login') OR c.auth_kind = 'none_loopback') AND ((((c.transport = 'vendor_api' OR c.transport = 'a2a') AND c.trust_zone = 'external_cloud') OR (c.transport = 'official_harness_acp' AND (c.trust_zone = 'external_cloud' AND (NOT (c.owner_principal_id = '') AND c.auth_kind = 'vendor_cli_login')))) OR ((c.transport = 'signed_gateway' AND (c.trust_zone = 'trusted_lan' OR c.trust_zone = 'external_cloud')) OR (c.transport = 'local' AND (c.trust_zone = 'trusted_lan' OR (c.trust_zone = 'loopback' AND c.auth_kind = 'none_loopback'))))))
+      AND (c.enabled = 1 AND ((NOT (c.trust_zone = 'external_cloud') OR (p.inference_egress = 'cloud_allowed' AND (p.channel_connector_egress = 'allowlisted' OR p.channel_connector_egress = 'standard'))) AND (NOT (c.transport = 'official_harness_acp') OR (NOT (NEW.run_id = '') AND (NOT (c.owner_principal_id = '') AND (r.requester_principal_id = c.owner_principal_id))))))
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'peer_dispatch connector, egress or binding rejected');
+END;
+
+CREATE TRIGGER peer_dispatch_egress_guard_upd
+BEFORE UPDATE OF status, project_id, target_kind, target_ref, connector_id, run_id, run_id_audit, canonical_req_sha256 ON external_effects
+WHEN (OLD.target_kind = 'peer_dispatch' OR NEW.target_kind = 'peer_dispatch')
+  AND NOT ((NEW.project_id IS OLD.project_id
+    AND NEW.target_kind IS OLD.target_kind
+    AND NEW.target_ref IS OLD.target_ref
+    AND NEW.connector_id IS OLD.connector_id
+    AND NEW.run_id IS OLD.run_id
+    AND NEW.run_id_audit IS OLD.run_id_audit
+    AND NEW.canonical_req_sha256 IS OLD.canonical_req_sha256) AND ((NEW.status = 'failed' OR NEW.status = 'canceled_before_dispatch') OR (((OLD.status = 'dispatched_unknown' OR OLD.status = 'reconcile_required') AND ((NEW.status = 'dispatched_unknown' OR NEW.status = 'reconcile_required') OR NEW.status = 'confirmed')) OR EXISTS (
+    SELECT 1 FROM peer_connectors c JOIN projects p ON p.id = NEW.project_id
+    LEFT JOIN runs r ON r.run_id = NEW.run_id
+    WHERE c.connector_id = NEW.connector_id
+      AND ((((((c.auth_kind = 'api_key' OR c.auth_kind = 'oauth2') OR c.auth_kind = 'mtls') OR c.auth_kind = 'hmac') OR c.auth_kind = 'vendor_cli_login') OR c.auth_kind = 'none_loopback') AND ((((c.transport = 'vendor_api' OR c.transport = 'a2a') AND c.trust_zone = 'external_cloud') OR (c.transport = 'official_harness_acp' AND (c.trust_zone = 'external_cloud' AND (NOT (c.owner_principal_id = '') AND c.auth_kind = 'vendor_cli_login')))) OR ((c.transport = 'signed_gateway' AND (c.trust_zone = 'trusted_lan' OR c.trust_zone = 'external_cloud')) OR (c.transport = 'local' AND (c.trust_zone = 'trusted_lan' OR (c.trust_zone = 'loopback' AND c.auth_kind = 'none_loopback'))))))
+      AND (c.enabled = 1 AND ((NOT (c.trust_zone = 'external_cloud') OR (p.inference_egress = 'cloud_allowed' AND (p.channel_connector_egress = 'allowlisted' OR p.channel_connector_egress = 'standard'))) AND (NOT (c.transport = 'official_harness_acp') OR (NOT (NEW.run_id = '') AND (NOT (c.owner_principal_id = '') AND (r.requester_principal_id = c.owner_principal_id))))))
+  ))))
+BEGIN
+  SELECT RAISE(ABORT, 'peer_dispatch connector, egress or binding rejected');
 END;
 -- END LEAN-GENERATED SSOT TRIGGERS

@@ -96,3 +96,42 @@ func (s *Store) PrepareReserveAndDispatchPeerAtomic(ctx context.Context, spec Pe
 	}
 	return packetSHA, nil
 }
+
+type peerFacts struct {
+	zone, transport, auth, owner, requester, inference, channel string
+	enabled                                                     bool
+}
+
+func readPeerFacts(ctx context.Context, tx *sql.Tx, spec PeerDispatchSpec) (peerFacts, error) {
+	var f peerFacts
+	err := tx.QueryRowContext(ctx, `SELECT c.trust_zone,c.transport,c.auth_kind,COALESCE(c.owner_principal_id,''),
+  COALESCE(r.requester_principal_id,''),p.inference_egress,p.channel_connector_egress,c.enabled
+  FROM peer_connectors c JOIN projects p ON p.id=? LEFT JOIN runs r ON r.run_id=?
+  WHERE c.connector_id=?`, spec.ProjectID, spec.RunID, spec.ConnectorID).Scan(
+		&f.zone, &f.transport, &f.auth, &f.owner, &f.requester, &f.inference, &f.channel, &f.enabled)
+	return f, err
+}
+
+// These callers change status and receipt only. SQLite compares all seven binding
+// columns for arbitrary updates, including changes that do not touch status.
+func (s *Store) checkPeerUpdateTx(ctx context.Context, tx *sql.Tx, id, next string) error {
+	var spec PeerDispatchSpec
+	var prev, kind string
+	if err := tx.QueryRowContext(ctx, `SELECT target_kind,status,project_id,COALESCE(connector_id,''),COALESCE(run_id,'')
+  FROM external_effects WHERE effect_id=?`, id).Scan(&kind, &prev, &spec.ProjectID, &spec.ConnectorID, &spec.RunID); err != nil {
+		return err
+	}
+	if kind != "peer_dispatch" || policy.CanUpdatePeerDispatchEgress(prev, next, true, false) {
+		return nil
+	}
+	f, err := readPeerFacts(ctx, tx, spec)
+	if err != nil {
+		return err
+	}
+	eligible := policy.IsValidPeerConnectorSpec(f.transport, f.zone, f.auth, f.owner) &&
+		policy.CanPreparePeerDispatchEgress(f.enabled, f.transport, f.zone, f.inference, f.channel, spec.RunID, f.requester, f.owner)
+	if !policy.CanUpdatePeerDispatchEgress(prev, next, true, eligible) {
+		return errors.New("peer dispatch no longer allowed")
+	}
+	return nil
+}

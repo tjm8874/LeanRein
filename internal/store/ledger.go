@@ -280,11 +280,15 @@ func (s *Store) preparePeerDispatchTx(ctx context.Context, tx *sql.Tx, spec Peer
 	if runAudit == "" {
 		runAudit = "mcp-broker"
 	}
-	var trustZone string
-	if err := tx.QueryRowContext(ctx, "SELECT trust_zone FROM peer_connectors WHERE connector_id = ?", spec.ConnectorID).Scan(&trustZone); err != nil {
-		return "", fmt.Errorf("unknown connector %s: %w", spec.ConnectorID, err)
+	f, err := readPeerFacts(ctx, tx, spec)
+	if err != nil {
+		return "", err
 	}
-	if trustZone == "external_cloud" && spec.SessionID != "" {
+	if !policy.IsValidPeerConnectorSpec(f.transport, f.zone, f.auth, f.owner) ||
+		!policy.CanPreparePeerDispatchEgress(f.enabled, f.transport, f.zone, f.inference, f.channel, spec.RunID, f.requester, f.owner) {
+		return "", errors.New("peer dispatch violates connector, project egress or ACP ownership policy")
+	}
+	if f.zone == policy.PeerCloudZone && spec.SessionID != "" {
 		var unconsented int
 		if err := tx.QueryRowContext(ctx,
 			"SELECT COUNT(*) FROM space_members WHERE session_id = ? AND project_id = ? AND consent_external_ai = 0",
@@ -328,7 +332,7 @@ func (s *Store) preparePeerDispatchTx(ctx context.Context, tx *sql.Tx, spec Peer
 			return "", fmt.Errorf("external-tainted run %s requires valid matching approval_id for peer_dispatch", spec.RunID)
 		}
 	}
-	_, err := tx.ExecContext(ctx,
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO external_effects(
 		   effect_id, project_id, run_id, run_id_audit, session_id_audit, connector_id,
 		   target_kind, target_ref, effect_idempotency_key, canonical_req_sha256,
@@ -351,6 +355,9 @@ func (s *Store) MarkEffectDispatched(ctx context.Context, effectID, reservationI
 		receipt = "res:" + reservationID
 	}
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		if err := s.checkPeerUpdateTx(ctx, tx, effectID, "dispatched_unknown"); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx,
 			"UPDATE external_effects SET status = 'dispatched_unknown', external_receipt_id = COALESCE(?, external_receipt_id), updated_at = ? WHERE effect_id = ? AND status = 'prepared'",
 			receipt, now, effectID,
@@ -420,6 +427,9 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			// (#130) Route effect status transition through Lean-generated policy.CanFinalizeEffect.
 			if curEffStatus != effStatus && !policy.CanFinalizeEffect(curEffStatus, effStatus) {
 				return fmt.Errorf("effect %s illegal FSM transition %s -> %s", effectID, curEffStatus, effStatus)
+			}
+			if err := s.checkPeerUpdateTx(ctx, tx, effectID, effStatus); err != nil {
+				return err
 			}
 			// (#134) Enforce PeerDispatchJointState invariant: never refund reservation linked to confirmed/reconcile_required effect.
 			if ledgerState == "refunded" && !policy.CanRefundLedgerForEffect(curEffStatus) {
