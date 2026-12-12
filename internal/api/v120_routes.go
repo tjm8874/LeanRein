@@ -79,6 +79,10 @@ func (w *statusCaptureWriter) Write(p []byte) (int, error) {
 // serveWithIdempotency enforces persistent Idempotency-Key deduplication for mutating /api/v1/* calls (#40).
 func (s *Server) serveWithIdempotency(w http.ResponseWriter, r *http.Request, next http.Handler) {
 	idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if strings.HasPrefix(r.URL.Path, "/api/v1/sessions/") && r.URL.Query().Get("dry_estimate") == "true" && strings.HasSuffix(r.URL.Path, "/runs") {
+		next.ServeHTTP(w, r)
+		return
+	}
 	if idemKey == "" || !strings.HasPrefix(r.URL.Path, "/api/v1/") || r.Method == http.MethodGet || r.Method == http.MethodHead || s.Store == nil {
 		next.ServeHTTP(w, r)
 		return

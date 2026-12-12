@@ -28,3 +28,7 @@ internal/capability/keychain.go
 internal/api/auth.go
 web/app.js
 web/index.html
+
+clients/**
+tests/embedding.py
+tests/browser/**

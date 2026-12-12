@@ -9,6 +9,7 @@ cd "$ROOT_DIR"
 echo "=== [Go Gate 2A] Trusted implementation (<= 15,000) and review units (<= 2,000), Test LOC (<= 10,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
 python3 ci/test_audit.py
 python3 ci/check_audit.py
+python3 ci/check_clients.py
 python3 - <<'PY'
 import pathlib, subprocess
 
