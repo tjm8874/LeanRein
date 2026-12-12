@@ -58,3 +58,16 @@ jobs:
 
       - name: Run Go Gates 2A-2D & 3-5 (LOC/Size, 5-OS Static Binaries, 23-Theorem API, PWA, ABBA & Red-Team)
         run: bash scripts/check_go_gates.sh
+
+      - name: Upgrade and roll back a real embedding host, CLI and browser
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/source"
+          git archive 87f91f8ffa128c8a00b936f8ecad2e24879c81e1 | tar -x -C "$scratch/source"
+          (cd "$scratch/source" && CGO_ENABLED=0 go build -o "$scratch/previous" ./cmd/leanrein)
+          cp tests/browser/package*.json "$scratch/"
+          npm ci --prefix "$scratch" --ignore-scripts --no-audit --no-fund
+          export NODE_PATH="$scratch/node_modules" CHROME_BIN="$(command -v google-chrome)"
+          python3 tests/embedding.py "$scratch/previous" ./leanrein --browser
