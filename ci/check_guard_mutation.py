@@ -85,6 +85,8 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
             "CREATE TRIGGER usage_ledger_joint_invariant_guard\nBEFORE UPDATE ON usage_ledger\nWHEN 0 = 1 AND (NEW.settled_micro_usd < 0",
             lambda con: _probe_usage_ledger_overage_and_joint_refund_blocked(con),
         ),
+        ("M05_disabled_peer", "c.enabled = 1 AND", "1 = 1 AND", _probe_disabled_peer),
+        ("M06_peer_rebinding", "NEW.target_ref IS OLD.target_ref", "1 = 1", _probe_peer_rebinding),
     ]
     killed = 0
     for name, before, after, probe_fn in mutants:
@@ -120,6 +122,35 @@ def _seed_base(con: sqlite3.Connection) -> None:
           VALUES ('r1', 's1', 'human:owner', 'p1', 'ik1', 'sha1', 'default', 1, 1, 'external', 'running', 1);
         """
     )
+
+
+def _seed_peer(con, enabled):
+    _seed_base(con)
+    con.execute("INSERT INTO peer_connectors VALUES ('pc','test','local','none_loopback','ref',NULL,NULL,NULL,'local','loopback','tos',1,1,?,1)", (enabled,))
+
+
+_PEER_INSERT = ("INSERT INTO external_effects(effect_id, project_id, run_id_audit, session_id_audit, "
+                "target_kind, connector_id, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
+                "VALUES ('e1','p1','audit','s1','peer_dispatch','pc','ref','ik','sha','dispatched_unknown',1)")
+
+
+def _probe_disabled_peer(con):
+    _seed_peer(con, 0)
+    try:
+        con.execute(_PEER_INSERT)
+        return False
+    except sqlite3.IntegrityError as exc:
+        return "peer_dispatch" in str(exc)
+
+
+def _probe_peer_rebinding(con):
+    _seed_peer(con, 1)
+    con.execute(_PEER_INSERT)
+    try:
+        con.execute("UPDATE external_effects SET target_ref='changed' WHERE effect_id='e1'")
+        return False
+    except sqlite3.IntegrityError as exc:
+        return "peer_dispatch" in str(exc)
 
 
 def _probe_taint_downgrade_blocked(con: sqlite3.Connection) -> bool:
@@ -655,6 +686,15 @@ def check_go_behavioral_guard_mutations() -> None:
             "./internal/store",
             "TestIssue151_PairedDevicesFSMAndApprovalGuards",
             "G08_SESSION_TOKEN_GUARD_BROKEN",
+        ),
+        (
+            "G09_peer_egress_guard",
+            "internal/policy/machines_gen.go",
+            "if (enabled &&",
+            "if (true &&",
+            "./internal/store",
+            "TestIssue162GuardBoundaries",
+            "G09_PEER_EGRESS_GUARD_BROKEN",
         ),
     ]
 

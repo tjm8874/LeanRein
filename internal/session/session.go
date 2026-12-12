@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/store"
@@ -415,7 +416,14 @@ func spillToolResult(ctx context.Context, tx *sql.Tx, st *store.Store, project, 
 	_, err = tx.ExecContext(ctx, `INSERT INTO artifacts(artifact_id,project_id,origin_run_id,kind,filename,mime_type,byte_size,sha256,storage_rel_path,upload_state,created_at)
         VALUES (?,?,?,'tool_overflow','tool_result.overflow.txt','text/plain',?,?,?,'ready',?)`, id, project, runID, len(payload), sha, "overflow/"+id, time.Now().Unix())
 	half := policy.MaxInlineOverflowBytes / 4
-	digest := fmt.Sprintf("%s\n... [spilled %d bytes to artifact %s sha256=%s] ...\n%s", payload[:half], len(payload), id, sha[:12], payload[len(payload)-half:])
+	left, right := half, len(payload)-half
+	for left > half-utf8.UTFMax+1 && !utf8.RuneStart(payload[left]) {
+		left--
+	}
+	for right < len(payload)-half+utf8.UTFMax-1 && !utf8.RuneStart(payload[right]) {
+		right++
+	}
+	digest := fmt.Sprintf("%s\n... [spilled %d bytes to artifact %s sha256=%s] ...\n%s", payload[:left], len(payload), id, sha[:12], payload[right:])
 	return digest, id, path, err
 }
 

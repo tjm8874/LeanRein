@@ -5,6 +5,7 @@ go2lean made this file. `go2lean gen` adds a proof for each new
 function; it does not change the proofs that are here.
 -/
 import LeanRein.Gen.Policy
+import LeanRein.SSOTIr
 
 open Go2Lean Std.WP
 
@@ -238,5 +239,48 @@ theorem CanReturnToolArtifact.correct : CanReturnToolArtifact.spec := by
   intro readOK sizeOK digestOK
   go_verify [CanReturnToolArtifact]
 go_spec CanReturnToolArtifact.correct
+
+theorem IsValidPeerConnectorSpec.correct : IsValidPeerConnectorSpec.spec := by
+  intro transport zone auth owner
+  go_verify [IsValidPeerConnectorSpec]
+go_spec IsValidPeerConnectorSpec.correct
+
+theorem CanPreparePeerDispatchEgress.correct : CanPreparePeerDispatchEgress.spec := by
+  intro enabled transport zone inference channel runID requester owner
+  go_verify [CanPreparePeerDispatchEgress]
+go_spec CanPreparePeerDispatchEgress.correct
+
+theorem CanUpdatePeerDispatchEgress.correct : CanUpdatePeerDispatchEgress.spec := by
+  intro prev next unchanged eligible
+  go_verify [CanUpdatePeerDispatchEgress]
+go_spec CanUpdatePeerDispatchEgress.correct
+
+
+open LeanRein.SSOTIr
+
+theorem peer_cloud_both_axes (t i c run requester owner : String) (enabled : Bool)
+    (h : canPreparePeerDispatchEgress (peerBool id) enabled t "external_cloud" i c run requester owner = true) :
+    i = "cloud_allowed" ∧ (c = "allowlisted" ∨ c = "standard") := by
+  simp [canPreparePeerDispatchEgress, peerBool, peerCloud] at h
+  exact h.2.1
+
+theorem peer_disabled_denied (t z i c run requester owner : String) :
+    canPreparePeerDispatchEgress (peerBool id) false t z i c run requester owner = false := by
+  rfl
+
+theorem peer_acp_requires_owner (z i c run requester owner : String) (enabled : Bool)
+    (h : canPreparePeerDispatchEgress (peerBool id) enabled "official_harness_acp" z i c run requester owner = true) :
+    run ≠ "" ∧ owner ≠ "" ∧ requester = owner := by
+  simp [canPreparePeerDispatchEgress, peerBool, peerCloud] at h
+  exact h.2.2
+
+theorem peer_update_preserves_binding (prev next : String) (same eligible : Bool)
+    (h : canUpdatePeerDispatchEgress (peerBool id) prev next same eligible = true) : same = true := by
+  exact (Bool.and_eq_true_iff.mp h).1
+
+theorem peer_settlement_after_revocation :
+    canUpdatePeerDispatchEgress (peerBool id) "dispatched_unknown" "confirmed" true false = true ∧
+    canUpdatePeerDispatchEgress (peerBool id) "prepared" "dispatched_unknown" true false = false := by
+  decide
 
 end LeanRein.Policy

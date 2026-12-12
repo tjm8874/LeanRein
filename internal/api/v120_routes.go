@@ -322,6 +322,7 @@ func (s *Server) handleCompactSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHashRead(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Path      string `json:"path"`
+		PlainText bool   `json:"plain_text,omitempty"`
 		StartLine int    `json:"start_line,omitempty"`
 		EndLine   int    `json:"end_line,omitempty"`
 	}
@@ -329,13 +330,18 @@ func (s *Server) handleHashRead(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	tagged, shaHex, total, truncated, err := tools.ReadHashRangeConfined(s.WorkspaceRoot, body.Path, body.StartLine, body.EndLine)
+	tagged, shaHex, total, truncated, err := tools.ReadHashRangeConfined(s.WorkspaceRoot, body.Path, body.StartLine, body.EndLine, body.PlainText)
 	if err != nil {
-		code := http.StatusNotFound
-		if errors.Is(err, tools.ErrForbiddenTarget) {
-			code = http.StatusForbidden
+		switch {
+		case errors.Is(err, tools.ErrFileMissing):
+			writeJSON(w, http.StatusNotFound, map[string]string{"code": "file_missing", "error": "Workspace file missing"})
+		case errors.Is(err, tools.ErrForbiddenTarget):
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		case errors.Is(err, tools.ErrInvalidText):
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Workspace read failed"})
 		}
-		writeJSON(w, code, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

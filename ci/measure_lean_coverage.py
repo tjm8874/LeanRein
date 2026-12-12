@@ -191,15 +191,186 @@ class DecisionRecord:
     matched_theorems: list[str] = field(default_factory=list)
 
 
-def _matches_any(rel_posix: str, globs: list[str]) -> bool:
+def _first_matching_glob(rel_posix: str, globs: list[str]) -> str | None:
     for pat in globs:
         if fnmatch.fnmatch(rel_posix, pat):
-            return True
+            return pat
         if pat.startswith("**/") and fnmatch.fnmatch(rel_posix, pat[3:]):
-            return True
+            return pat
         if pat.endswith("/**") and (rel_posix == pat[:-3] or rel_posix.startswith(pat[:-2])):
-            return True
-    return False
+            return pat
+    return None
+
+
+def _matches_any(rel_posix: str, globs: list[str]) -> bool:
+    return _first_matching_glob(rel_posix, globs) is not None
+
+
+def _classify_candidate_file(
+    rel_posix: str,
+    header_generated: bool,
+    exclude_globs: list[str],
+    critical_globs: list[str],
+    generated_globs: list[str],
+) -> dict[str, Any]:
+    """Single deterministic classifier used for both scanning and scope-drift diffs."""
+    exclude_rule = _first_matching_glob(rel_posix, exclude_globs)
+    scanned = exclude_rule is None
+    critical_rule = _first_matching_glob(rel_posix, critical_globs) if (scanned and critical_globs) else None
+    generated_rule = _first_matching_glob(rel_posix, generated_globs) if scanned else None
+    is_generated = scanned and (generated_rule is not None or header_generated)
+    return {
+        "path": rel_posix,
+        "scanned": scanned,
+        "critical": scanned and critical_rule is not None,
+        "generated": is_generated,
+        "generated_by_header": bool(header_generated) if scanned else False,
+        "exclude_rule": exclude_rule,
+        "critical_rule": critical_rule,
+        "generated_rule": generated_rule,
+    }
+
+
+def compute_scope_drift(
+    current_manifest: list[dict[str, Any]],
+    current_config: dict[str, list[str]],
+    baseline_report: dict[str, Any],
+) -> dict[str, Any]:
+    """Detect scope shrinkage, exclusion additions, swaps, and reclassifications against a baseline."""
+    base_config = baseline_report.get("scope_config")
+    base_manifest = baseline_report.get("scope_manifest")
+
+    if not isinstance(base_config, dict) and not isinstance(base_manifest, list):
+        return {
+            "status": "UNCOMPARABLE",
+            "reason": "baseline report lacks scope_manifest and scope_config (legacy schema)",
+            "warnings": [],
+            "dropped_from_critical": [],
+            "added_to_critical": [],
+            "excluded_by_config": [],
+            "reclassified_to_generated": [],
+            "removed_files": [],
+            "added_files": [],
+            "equal_count_critical_swap": False,
+        }
+
+    base_by_path: dict[str, dict[str, Any]] = {}
+    if isinstance(base_manifest, list):
+        for entry in base_manifest:
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+                base_by_path[entry["path"]] = entry
+
+    cur_by_path = {e["path"]: e for e in current_manifest}
+    removed_files = sorted(p for p in base_by_path if p not in cur_by_path)
+    added_files = sorted(p for p in cur_by_path if p not in base_by_path) if base_by_path else []
+
+    dropped_from_critical: list[dict[str, Any]] = []
+    added_to_critical: list[dict[str, Any]] = []
+    excluded_by_config: list[dict[str, Any]] = []
+    reclassified_to_generated: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+
+    if isinstance(base_config, dict):
+        old_excl = list(base_config.get("exclude_globs") or [])
+        old_crit = list(base_config.get("critical_globs") or [])
+        old_gen = list(base_config.get("generated_globs") or [])
+        eval_pairs = [
+            (
+                base_by_path.get(cur["path"]) or _classify_candidate_file(
+                    cur["path"],
+                    bool(cur.get("generated_by_header", False)),
+                    old_excl,
+                    old_crit,
+                    old_gen,
+                ),
+                cur,
+            )
+            for cur in current_manifest
+        ]
+    else:
+        eval_pairs = [
+            (base_by_path[p], cur_by_path[p])
+            for p in sorted(cur_by_path)
+            if p in base_by_path
+        ]
+
+    for old_e, new_e in eval_pairs:
+        path = new_e["path"]
+        if old_e["scanned"] and not new_e["scanned"]:
+            item = {
+                "kind": "excluded_by_config",
+                "path": path,
+                "rule": new_e["exclude_rule"],
+                "detail": f"`{path}` excluded from scanning by exclude rule `{new_e['exclude_rule']}`",
+            }
+            excluded_by_config.append(item)
+            warnings.append(item)
+        if old_e["critical"] and not new_e["critical"]:
+            if not new_e["scanned"]:
+                reason = f"excluded from scanning by `{new_e['exclude_rule']}` (previously matched critical rule `{old_e['critical_rule']}`)"
+            else:
+                reason = f"no longer matches critical_globs (previously matched `{old_e['critical_rule']}`)"
+            item = {
+                "kind": "dropped_from_critical",
+                "path": path,
+                "previous_rule": old_e["critical_rule"],
+                "exclude_rule": new_e["exclude_rule"],
+                "detail": f"`{path}` dropped from critical scope: {reason}",
+            }
+            dropped_from_critical.append(item)
+            warnings.append(item)
+        elif (not old_e["critical"]) and new_e["critical"]:
+            added_to_critical.append({
+                "kind": "added_to_critical",
+                "path": path,
+                "rule": new_e["critical_rule"],
+                "detail": f"`{path}` added to critical scope by `{new_e['critical_rule']}`",
+            })
+        if old_e["scanned"] and new_e["scanned"] and (not old_e["generated"]) and new_e["generated"]:
+            rule_desc = new_e["generated_rule"] or "generated_header"
+            item = {
+                "kind": "reclassified_to_generated",
+                "path": path,
+                "rule": new_e["generated_rule"],
+                "detail": f"`{path}` reclassified from regular source to generated by `{rule_desc}`",
+            }
+            reclassified_to_generated.append(item)
+            warnings.append(item)
+
+    # A move out of the critical domain can also delete the original path.
+    for path in removed_files:
+        if base_by_path[path].get("critical"):
+            item = {"kind": "dropped_from_critical", "path": path,
+                    "detail": f"Critical file removed or moved: {path}"}
+            dropped_from_critical.append(item)
+            warnings.append(item)
+
+    equal_swap = bool(
+        dropped_from_critical
+        and added_to_critical
+        and len(dropped_from_critical) == len(added_to_critical)
+    )
+    if equal_swap:
+        dropped_paths = ", ".join(x["path"] for x in dropped_from_critical)
+        added_paths = ", ".join(x["path"] for x in added_to_critical)
+        warnings.append({
+            "kind": "critical_scope_swap",
+            "path": dropped_paths,
+            "added_paths": [x["path"] for x in added_to_critical],
+            "detail": f"equal-count critical scope swap detected: dropped [{dropped_paths}] -> added [{added_paths}]",
+        })
+
+    return {
+        "status": "WARN" if warnings else "CLEAN",
+        "warnings": warnings,
+        "dropped_from_critical": dropped_from_critical,
+        "added_to_critical": added_to_critical,
+        "excluded_by_config": excluded_by_config,
+        "reclassified_to_generated": reclassified_to_generated,
+        "removed_files": removed_files,
+        "added_files": added_files,
+        "equal_count_critical_swap": equal_swap,
+    }
 
 
 def _is_generated_header(text: str) -> bool:
@@ -1366,32 +1537,39 @@ def measure_repository(
     all_consts: list[ConstRecord] = []
     all_funcs: list[FuncRecord] = []
     all_decisions: list[DecisionRecord] = []
+    scope_manifest: list[dict[str, Any]] = []
     files_scanned = 0
 
     for dirpath, dirnames, filenames in os.walk(repo_root):
-        rel_dir = Path(dirpath).relative_to(repo_root).as_posix()
-        # Prune heavy directories early
+        # Prune only VCS / build-artifact directories; keep user exclude_globs visible for scope-drift detection (#14).
         dirnames[:] = [
             d
             for d in sorted(dirnames)
             if d not in (".git", ".lake", "target", "node_modules", "vendor", "dist", "__pycache__")
-            and not _matches_any((f"{rel_dir}/{d}" if rel_dir != "." else d) + "/x", excl)
         ]
         for fname in sorted(filenames):
             fp = Path(dirpath) / fname
             rel = fp.relative_to(repo_root).as_posix()
-            if _matches_any(rel, excl):
-                continue
             suf = fp.suffix.lower()
             if suf not in (".go", ".rs", ".cu", ".cuh", ".sql"):
                 continue
+            pre_cls = _classify_candidate_file(rel, False, excl, crit_globs, gen_globs)
+            if not pre_cls["scanned"]:
+                scope_manifest.append(pre_cls)
+                continue
             files_scanned += 1
-            cfg_gen = _matches_any(rel, gen_globs)
+            cfg_gen = pre_cls["generated_rule"] is not None
             if suf == ".go":
+                go_text = fp.read_text(encoding="utf-8", errors="replace")
+                hdr_gen = _is_generated_header(go_text)
+                scope_manifest.append(_classify_candidate_file(rel, hdr_gen, excl, crit_globs, gen_globs))
                 go_entries.append((rel, fp, cfg_gen))
             else:
                 text = fp.read_text(encoding="utf-8", errors="replace")
-                is_gen = cfg_gen or _is_generated_header(text)
+                hdr_gen = _is_generated_header(text)
+                cls = _classify_candidate_file(rel, hdr_gen, excl, crit_globs, gen_globs)
+                scope_manifest.append(cls)
+                is_gen = cls["generated"]
                 if suf == ".rs":
                     cs, fs, ds = parse_rust_file(rel, text, is_gen)
                 elif suf in (".cu", ".cuh"):
@@ -1402,7 +1580,14 @@ def measure_repository(
                 all_funcs.extend(fs)
                 all_decisions.extend(ds)
 
-    pkg_by_file, go_cs, go_fs, go_ds, go_parser_used = parse_go_files_batch(
+    scope_manifest.sort(key=lambda e: e["path"])
+    scope_config = {
+        "exclude_globs": excl,
+        "critical_globs": crit_globs,
+        "generated_globs": gen_globs,
+    }
+
+    pkg_by_file, go_cs, go_fs, go_ds, go_parser = parse_go_files_batch(
         repo_root, go_entries, use_go_ast=use_go_ast, require_go_ast=require_go_ast
     )
     all_consts.extend(go_cs)
@@ -1514,6 +1699,11 @@ def measure_repository(
 
     # Threshold & ratchet evaluation (fail-closed)
     violations: list[dict[str, Any]] = []
+    if require_go_ast and go_entries and go_parser != "go_ast":
+        violations.append({
+            "rule": "go_ast_required_failed",
+            "detail": f"expected go_parser='go_ast', got '{go_parser}'",
+        })
     eval_scope_name = "critical_domain" if critical_summary is not None else "overall"
     eval_scope = critical_summary if critical_summary is not None else overall
 
@@ -1537,41 +1727,47 @@ def measure_repository(
                     "required": req,
                 })
 
-    if ratchet and baseline_path is not None:
+    scope_drift: dict[str, Any] | None = None
+    if baseline_path is not None:
         if not baseline_path.is_file():
-            violations.append({
-                "rule": "missing_baseline",
-                "detail": f"Ratchet baseline file not found: {baseline_path}",
-            })
+            if ratchet:
+                violations.append({
+                    "rule": "missing_baseline",
+                    "detail": f"Ratchet baseline file not found: {baseline_path}",
+                })
         else:
             base = json.loads(baseline_path.read_text(encoding="utf-8"))
-            base_scope = base.get(eval_scope_name) or base.get("overall")
-            if base_scope:
-                ratchet_pairs = [
-                    ("constants.ssot_pct", eval_scope["constants"]["ssot_pct"], base_scope["constants"]["ssot_pct"]),
-                    ("constants.verified_pct", eval_scope["constants"]["verified_pct"], base_scope["constants"]["verified_pct"]),
-                    ("functions.ssot_wired_pct", eval_scope["functions"]["ssot_wired_pct"], base_scope["functions"]["ssot_wired_pct"]),
-                    ("functions.verified_pct", eval_scope["functions"]["verified_pct"], base_scope["functions"]["verified_pct"]),
-                    ("decisions.lean_guarded_pct", eval_scope["decisions"]["lean_guarded_pct"], base_scope["decisions"]["lean_guarded_pct"]),
-                    ("decisions.verified_pct", eval_scope["decisions"]["verified_pct"], base_scope["decisions"]["verified_pct"]),
-                ]
-                for metric, actual, prev in ratchet_pairs:
-                    if actual + ratchet_tolerance < prev:
-                        violations.append({
-                            "rule": "coverage_ratchet_regression",
-                            "scope": eval_scope_name,
-                            "metric": metric,
-                            "actual": actual,
-                            "baseline": prev,
-                            "tolerance": ratchet_tolerance,
-                        })
+            scope_drift = compute_scope_drift(scope_manifest, scope_config, base)
+            if ratchet:
+                if scope_drift["status"] != "CLEAN":
+                    violations.append({"rule": "scope_drift", "detail": scope_drift["status"]})
+                base_scope = base.get(eval_scope_name) or base.get("overall")
+                if base_scope:
+                    ratchet_pairs = [
+                        ("constants.ssot_pct", eval_scope["constants"]["ssot_pct"], base_scope["constants"]["ssot_pct"]),
+                        ("constants.verified_pct", eval_scope["constants"]["verified_pct"], base_scope["constants"]["verified_pct"]),
+                        ("functions.ssot_wired_pct", eval_scope["functions"]["ssot_wired_pct"], base_scope["functions"]["ssot_wired_pct"]),
+                        ("functions.verified_pct", eval_scope["functions"]["verified_pct"], base_scope["functions"]["verified_pct"]),
+                        ("decisions.lean_guarded_pct", eval_scope["decisions"]["lean_guarded_pct"], base_scope["decisions"]["lean_guarded_pct"]),
+                        ("decisions.verified_pct", eval_scope["decisions"]["verified_pct"], base_scope["decisions"]["verified_pct"]),
+                    ]
+                    for metric, actual, prev in ratchet_pairs:
+                        if actual + ratchet_tolerance < prev:
+                            violations.append({
+                                "rule": "coverage_ratchet_regression",
+                                "scope": eval_scope_name,
+                                "metric": metric,
+                                "actual": actual,
+                                "baseline": prev,
+                                "tolerance": ratchet_tolerance,
+                            })
 
     return {
         "schema_version": 1,
         "status": "PASS" if not violations else "FAIL",
         "repo_name": repo_root.name,
         "files_scanned": files_scanned,
-        "go_parser": go_parser_used,
+        "go_parser": go_parser,
         "go_files_parsed": len(go_entries),
         "lean_spec": {
             "lean_files": lean_index.lean_files,
@@ -1584,6 +1780,9 @@ def measure_repository(
         "by_language": by_language,
         "top_unverified_hotspots": hotspots,
         "evaluated_scope": eval_scope_name,
+        "scope_config": scope_config,
+        "scope_manifest": scope_manifest,
+        "scope_drift": scope_drift,
         "violations": violations,
     }
 
@@ -1671,6 +1870,25 @@ def format_report_text(rep: dict[str, Any], markdown: bool = False) -> str:
                     f"decisions={h['unv_decisions']} (loops={h['unv_loops']}, magic={h['magic_literals']})"
                 )
 
+    sd = rep.get("scope_drift")
+    if isinstance(sd, dict):
+        if sd.get("status") == "UNCOMPARABLE":
+            lines.append(
+                f"\n### Scope Drift\n- UNCOMPARABLE: {sd.get('reason', 'baseline lacks scope data')}"
+                if markdown
+                else f"\n[Scope Drift]\n  UNCOMPARABLE: {sd.get('reason', 'baseline lacks scope data')}"
+            )
+        elif sd.get("warnings"):
+            lines.append("\n### Scope Drift Warnings" if markdown else "\n[Scope Drift Warnings]")
+            if markdown:
+                lines.append("| Kind | Path | Detail |")
+                lines.append("| :--- | :--- | :--- |")
+                for w in sd["warnings"]:
+                    lines.append(f"| `{w['kind']}` | `{w['path']}` | {w['detail']} |")
+            else:
+                for w in sd["warnings"]:
+                    lines.append(f"  - [{w['kind']}] {w['detail']}")
+
     if rep["violations"]:
         lines.append("\nViolations:")
         for v in rep["violations"]:
@@ -1689,7 +1907,7 @@ def main() -> int:
     ap.add_argument("--ratchet", action="store_true", help="Fail if any coverage metric regresses below --baseline")
     ap.add_argument("--ratchet-tolerance", type=float, default=0.0, help="Allowed percentage-point tolerance for ratchet")
     ap.add_argument("--no-go-ast", action="store_true", help="Force Python Go scanner instead of `go/ast` helper")
-    ap.add_argument("--require-go-ast", action="store_true", help="Fail if compiled `go/ast` helper cannot run (no silent Python fallback)")
+    ap.add_argument("--require-go-ast", action="store_true", help="Fail closed if Go files exist and compiler-grade go/ast parsing fails")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
     ap.add_argument("--markdown", action="store_true", help="Emit Markdown tables")
     ap.add_argument("--write-json", default=None, help="Write JSON report to file path")

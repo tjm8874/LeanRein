@@ -25,6 +25,13 @@ async function clients(browser) {
   await desk.click("#diff");
   await desk.waitForFunction(()=>document.querySelector("#patch").textContent.includes("+eta = 4"));
   await ready();
+  fs.unlinkSync(input.file);
+  await desk.click("#diff");
+  await desk.waitForFunction(()=>document.querySelector("#patch").textContent.includes("+++ /dev/null"));
+  await ready();
+  await desk.click("#rewind");
+  await ready();
+  assert.equal(fs.readFileSync(input.file,"utf8"),"eta = 1\n");
   await desk.fill("#message","What was the previous ETA?");
   await desk.click("#send");
   await desk.waitForFunction(()=>document.querySelectorAll("#feed article").length===6);

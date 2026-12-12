@@ -96,6 +96,8 @@
     {"trigger": "release_ledgers_stage_fsm_guard", "table": "release_ledgers", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.release_stage != NEW.release_stage", "published", "yanked", "RAISE(ABORT"]},
     {"trigger": "merge_queue_status_fsm_guard", "table": "merge_queue", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "queued", "merged", "RAISE(ABORT"]},
     {"trigger": "collab_chains_stage_fsm_guard", "table": "collab_chains", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.stage != NEW.stage", "scouting", "completed", "RAISE(ABORT"]},
+    {"trigger": "peer_dispatch_egress_guard_ins", "table": "external_effects", "timing": "BEFORE INSERT", "must_contain_sql": ["c.enabled = 1", "p.channel_connector_egress", "p.inference_egress", "r.requester_principal_id = c.owner_principal_id", "RAISE(ABORT"]},
+    {"trigger": "peer_dispatch_egress_guard_upd", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status", "NEW.canonical_req_sha256 IS OLD.canonical_req_sha256", "c.enabled = 1", "RAISE(ABORT"]},
     {"trigger": "paired_devices_status_fsm_guard", "table": "paired_devices", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "active", "revoked", "RAISE(ABORT"]}
   ]
 }

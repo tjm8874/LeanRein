@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **114 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **125 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -107,8 +107,8 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/runs/{run_id}/rewind` | `rewindRunToStep` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:444` |
 | `POST` | `/api/v1/tools/hash-edit` | `applyHashEdit` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:470` |
 | `POST` | `/api/v1/tools/hash-read` | `readHashRange` | `admin` / `session` | `200` | `internal/api/v120_routes.go:322` |
-| `POST` | `/api/v1/tools/search` | `searchWorkspaceConfined` | `admin` / `session` | `200` | `internal/api/v120_routes.go:350` |
-| `POST` | `/api/v1/mcp/verify-pins` | `verifyMCPToolPins` | `admin` / `session` | `200` | `internal/api/v120_routes.go:367` |
+| `POST` | `/api/v1/tools/search` | `searchWorkspaceConfined` | `admin` / `session` | `200` | `internal/api/v120_routes.go:356` |
+| `POST` | `/api/v1/mcp/verify-pins` | `verifyMCPToolPins` | `admin` / `session` | `200` | `internal/api/v120_routes.go:373` |
 | `PUT` | `/api/v1/projects/{project_id}/egress` | `updateProjectEgress` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:24` |
 | `POST` | `/api/v1/peer-connectors` | `createPeerConnector` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:66` |
 | `POST` | `/api/v1/sessions/{session_id}/members` | `addSpaceMember` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:123` |
@@ -745,16 +745,17 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 #### `POST /api/v1/tools/hash-read` (`readHashRange`)
 
-- **Summary**: Read a bounded symlink-free secret-safe LINE#HASH file slice inside os.OpenRoot
+- **Summary**: Read a confined LINE#HASH slice or set plain_text to true for complete UTF-8 text up to 512 KiB
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
 - **Go Handler**: `handleHashRead` (`internal/api/v120_routes.go:322`)
-- **HTTP Status Codes**: `200` (Tagged file slice), `400`, `401`, `403` (Secret or symlink target forbidden), `404` (File not found)
+- **HTTP Status Codes**: `200` (Tagged file slice or complete text with SHA-256), `400`, `401`, `403` (Secret or symlink target forbidden), `404` (Workspace file missing (code file_missing)), `422` (Plain text is not UTF-8 or exceeds 512 KiB), `500` (Workspace read failed)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `path`, `file_sha256`, `total_lines`, `content`
 - **Additional / Conditional `2xx` JSON Keys**: `truncated`
 
 | Request JSON Field | Go Type | Presence | Notes |
 | --- | --- | --- | --- |
 | `path` | `string` | accepted | Go field `Path` |
+| `plain_text` | `bool` | optional (`omitempty`) | Go field `PlainText` |
 | `start_line` | `int` | optional (`omitempty`) | Go field `StartLine` |
 | `end_line` | `int` | optional (`omitempty`) | Go field `EndLine` |
 
@@ -762,7 +763,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Perform a bounded symlink-free secret-safe workspace search returning LINE#HASH hits
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleWorkspaceSearch` (`internal/api/v120_routes.go:350`)
+- **Go Handler**: `handleWorkspaceSearch` (`internal/api/v120_routes.go:356`)
 - **HTTP Status Codes**: `200` (Search hits), `400`, `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `query`, `hits`
 
@@ -775,7 +776,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Pin or verify MCP tool descriptors in mcp_tool_pins and drop rug-pulled tool mutations
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleVerifyMCPToolPins` (`internal/api/v120_routes.go:367`)
+- **Go Handler**: `handleVerifyMCPToolPins` (`internal/api/v120_routes.go:373`)
 - **HTTP Status Codes**: `200` (Tool pin verification result), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `server_id`, `pinned`, `dropped`
 
@@ -1297,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (114 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (125 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1444,3 +1445,14 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 112 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanResumeParkedRun.correct` | Resume only the exact approved request under agent control |
 | 113 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanRecordCanary.correct` | Only an admin may report a score within the basis point range |
 | 114 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanReturnToolArtifact.correct` | A successful read must match the committed length and digest |
+| 115 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isValidPeerConnectorSpec_refines` | Connector matrix agrees with the extracted Go policy |
+| 116 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.IsValidPeerConnectorSpec.correct` | Connector matrix satisfies the generated contract |
+| 117 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPreparePeerDispatchEgress_refines` | Project egress and ownership agrees with the extracted Go policy |
+| 118 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanPreparePeerDispatchEgress.correct` | Project egress and ownership satisfies the generated contract |
+| 119 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canUpdatePeerDispatchEgress_refines` | Recovery with fixed bindings agrees with the extracted Go policy |
+| 120 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanUpdatePeerDispatchEgress.correct` | Recovery with fixed bindings satisfies the generated contract |
+| 121 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_cloud_both_axes` | Cloud dispatch requires both egress grants |
+| 122 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_disabled_denied` | Disabled connectors cannot prepare |
+| 123 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_acp_requires_owner` | ACP requires an identified run and its owner |
+| 124 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_update_preserves_binding` | Settlement cannot rebind an effect |
+| 125 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_settlement_after_revocation` | Revocation blocks new sends but allows existing settlement |

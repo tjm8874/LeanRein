@@ -374,3 +374,29 @@ func CanReturnToolArtifact(readOK, sizeOK, digestOK bool) bool {
 	}
 	return true
 }
+
+const PeerCloudZone = "external_cloud"
+
+//lean:ensures result == ((((((auth == "api_key" || auth == "oauth2") || auth == "mtls") || auth == "hmac") || auth == "vendor_cli_login") || auth == "none_loopback") && ((((transport == "vendor_api" || transport == "a2a") && zone == "external_cloud") || (transport == "official_harness_acp" && (zone == "external_cloud" && (!(owner == "") && auth == "vendor_cli_login")))) || ((transport == "signed_gateway" && (zone == "trusted_lan" || zone == "external_cloud")) || (transport == "local" && (zone == "trusted_lan" || (zone == "loopback" && auth == "none_loopback"))))))
+func IsValidPeerConnectorSpec(transport, zone, auth, owner string) bool {
+	if ((((((auth == "api_key" || auth == "oauth2") || auth == "mtls") || auth == "hmac") || auth == "vendor_cli_login") || auth == "none_loopback") && ((((transport == "vendor_api" || transport == "a2a") && zone == "external_cloud") || (transport == "official_harness_acp" && (zone == "external_cloud" && (!(owner == "") && auth == "vendor_cli_login")))) || ((transport == "signed_gateway" && (zone == "trusted_lan" || zone == "external_cloud")) || (transport == "local" && (zone == "trusted_lan" || (zone == "loopback" && auth == "none_loopback")))))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (enabled && ((!(zone == "external_cloud") || (inference == "cloud_allowed" && (channel == "allowlisted" || channel == "standard"))) && (!(transport == "official_harness_acp") || (!(runID == "") && (!(owner == "") && (requester == owner))))))
+func CanPreparePeerDispatchEgress(enabled bool, transport, zone, inference, channel, runID, requester, owner string) bool {
+	if (enabled && ((!(zone == "external_cloud") || (inference == "cloud_allowed" && (channel == "allowlisted" || channel == "standard"))) && (!(transport == "official_harness_acp") || (!(runID == "") && (!(owner == "") && (requester == owner)))))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (unchanged && ((next == "failed" || next == "canceled_before_dispatch") || (((prev == "dispatched_unknown" || prev == "reconcile_required") && ((next == "dispatched_unknown" || next == "reconcile_required") || next == "confirmed")) || eligible)))
+func CanUpdatePeerDispatchEgress(prev, next string, unchanged, eligible bool) bool {
+	if (unchanged && ((next == "failed" || next == "canceled_before_dispatch") || (((prev == "dispatched_unknown" || prev == "reconcile_required") && ((next == "dispatched_unknown" || next == "reconcile_required") || next == "confirmed")) || eligible))) {
+		return true
+	}
+	return false
+}

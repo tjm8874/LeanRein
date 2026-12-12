@@ -150,6 +150,14 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "collab_chains"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["OLD.stage != NEW.stage", "scouting", "completed", "RAISE(ABORT"] }
+  , { triggerName := "peer_dispatch_egress_guard_ins"
+      tableName := "external_effects"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["c.enabled = 1", "p.channel_connector_egress", "p.inference_egress", "r.requester_principal_id = c.owner_principal_id", "RAISE(ABORT"] }
+  , { triggerName := "peer_dispatch_egress_guard_upd"
+      tableName := "external_effects"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.status", "NEW.canonical_req_sha256 IS OLD.canonical_req_sha256", "c.enabled = 1", "RAISE(ABORT"] }
   , { triggerName := "paired_devices_status_fsm_guard"
       tableName := "paired_devices"
       timing := "BEFORE UPDATE"
@@ -170,7 +178,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 15 ∧
+    criticalTriggerContracts.length = 17 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

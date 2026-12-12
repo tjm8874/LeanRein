@@ -12,6 +12,10 @@ class Failure(Exception):
         super().__init__(reason)
 
 
+class FileMissing(Failure):
+    pass
+
+
 def ident(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,126}", value):
         raise Failure(400, "Invalid identifier")
@@ -40,6 +44,10 @@ class Hub:
             conn.request("GET" if data is None else "POST", "/api/v1/" + path,
                          None if data is None else json.dumps(data, ensure_ascii=False).encode(), headers)
             response = conn.getresponse()
+            if path == "tools/hash-read" and response.status == 404:
+                body = json.loads(response.read(4096))
+                if isinstance(body, dict) and body.get("code") == "file_missing":
+                    raise FileMissing(404, "Workspace file missing")
             if not 200 <= response.status < 300:
                 raise Failure(response.status, f"Hub HTTP {response.status}")
             raw = response.read(16*1024*1024+1)

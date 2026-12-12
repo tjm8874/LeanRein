@@ -1,0 +1,14 @@
+{
+  "issue": 162,
+  "base_commit": "acab75b1d9db4ea5f10b745deadda014dd4f9eae",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issues_161_165_test.go",
+  "repro_test": "TestIssue162PeerBoundary",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger.go",
+      "pattern": "policy\\.CanPreparePeerDispatchEgress\\("
+    }
+  ],
+  "expected_failure": "in-flight peer was rebound"
+}

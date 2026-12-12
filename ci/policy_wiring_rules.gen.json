@@ -10,6 +10,8 @@
     {"regex": "\\bpendingCount\\s*(?:<=|>=|<|>|==)\\s*20\\b", "description": "compaction pending cliff literal (use policy.MaxCompactionPending)"}
   ],
   "ast_method_wiring_rules": [
+    {"file": "internal/store/ledger.go", "method": "preparePeerDispatchTx", "required_call": "policy.IsValidPeerConnectorSpec", "reason": "Validate transport, trust zone and authentication before dispatch"},
+    {"file": "internal/store/ledger.go", "method": "preparePeerDispatchTx", "required_call": "policy.CanPreparePeerDispatchEgress", "reason": "Check both project egress axes and ACP ownership before insertion"},
     {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanTransitionRunStatus", "reason": "CancelRun must guard runs.status via policy.CanTransitionRunStatus"},
     {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanTransitionUsageState", "reason": "#134 CancelRun must guard usage_ledger.state refund via policy.CanTransitionUsageState"},
     {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanRefundOnCancel", "reason": "CancelRun must preserve in-flight reservations"},
@@ -20,6 +22,8 @@
     {"file": "internal/store/approval.go", "method": "DecideApprovalRejected", "required_call": "policy.CanTransitionApprovalStatus", "reason": "#135 DecideApprovalRejected must guard approvals.status via policy.CanTransitionApprovalStatus"},
     {"file": "internal/store/approval.go", "method": "ApproveWithSessionToken", "required_call": "policy.CanTransitionApprovalStatus", "reason": "#135 ApproveWithSessionToken must guard approvals.status via policy.CanTransitionApprovalStatus"},
     {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.CanTransitionApprovalStatus", "reason": "#135 ApproveWithDeviceProof must guard approvals.status via policy.CanTransitionApprovalStatus"},
+    {"file": "internal/store/ledger_dispatch.go", "method": "checkPeerUpdateTx", "required_call": "policy.CanUpdatePeerDispatchEgress", "reason": "Evaluate revocation and settlement against immutable effect bindings"},
+    {"file": "internal/store/ledger.go", "method": "MarkEffectDispatched", "required_call": "checkPeerUpdateTx", "reason": "Recheck peer egress when advancing a prepared effect"},
     {"file": "internal/store/ledger.go", "method": "CompleteEffect", "required_call": "policy.CanFinalizeEffect", "reason": "CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect"},
     {"file": "internal/store/ledger.go", "method": "FinalizePeerDispatchAtomic", "required_call": "policy.CanFinalizeEffect", "reason": "FinalizePeerDispatchAtomic must guard external_effects.status via policy.CanFinalizeEffect"},
     {"file": "internal/store/ledger.go", "method": "FinalizePeerDispatchAtomic", "required_call": "policy.CanTransitionUsageState", "reason": "#134 FinalizePeerDispatchAtomic must guard usage_ledger.state via policy.CanTransitionUsageState"},

@@ -8,7 +8,7 @@ from pathlib import Path
 import secrets
 import time
 from urllib.parse import urlencode
-from hub import Failure, ident
+from hub import Failure, FileMissing, ident
 
 COMMANDS = ("status usage sessions resume fork search submit run events trace takeover return-control "
             "cancel approvals challenge approve reject diff snapshot rewind chat").split()
@@ -75,18 +75,9 @@ def replay(hub, session, after):
 def read_text(hub, path):
     if not path or len(path)>512 or any(ord(c)<32 for c in path):
         raise Failure(400,"Select a workspace text file")
-    lines, expected = [], None
-    while True:
-        data = hub.call("tools/hash-read",dict(path=path,start_line=len(lines)+1,end_line=len(lines)+200))
-        expected = expected or data["file_sha256"]
-        if expected != data["file_sha256"] or data["truncated"]:
-            raise Failure(409,"File changed or exceeds 512 KiB")
-        page = data["content"].split("\n")
-        lines.extend(line.partition("|")[2] for line in page)
-        if len(lines) >= data["total_lines"]:
-            break
-    text = "\n".join(lines)
-    if digest(text) != expected:
+    data = hub.call("tools/hash-read", dict(path=path, plain_text=True))
+    text = data["content"]
+    if data["truncated"] or digest(text) != data["file_sha256"]:
         raise Failure(409,"Expected a complete UTF-8 text file")
     return text
 
@@ -114,11 +105,17 @@ def snapshot(hub, cmd, run, step, paths, confirm):
     if not file.is_file() or not file.stat().st_size:
         raise Failure(404,"No baseline in this operator session")
     saved = json.loads(file.read_text())
-    patches = {}
+    patches, revisions = {}, {}
     for p,text in saved["files"].items():
-        current = read_text(hub,p)
-        patches[p] = "\n".join(difflib.unified_diff(text.split("\n"),current.split("\n"),"a/"+p,"b/"+p,lineterm=""))
-    mark = digest(json.dumps([name,saved["tree"],patches],sort_keys=True))
+        try:
+            current = read_text(hub,p)
+        except FileMissing:
+            current = None
+        revisions[p] = None if current is None else digest(current)
+        patches[p] = "\n".join(difflib.unified_diff(
+            text.split("\n"), [] if current is None else current.split("\n"),
+            "a/"+p, "/dev/null" if current is None else "b/"+p, lineterm=""))
+    mark = digest(json.dumps([name,saved["tree"],revisions,patches],sort_keys=True))
     review = dict(run_id=run,step_no=step,tree_sha=saved["tree"],files=patches,review=mark,
                   scope="Diff covers selected files only. Rewind restores the whole Git snapshot, not DB, charges or notifications.")
     if cmd == "diff":
