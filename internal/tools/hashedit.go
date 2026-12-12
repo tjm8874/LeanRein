@@ -16,11 +16,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tjm8874/LeanRein/internal/principal"
 )
 
 var (
+	ErrInvalidText     = errors.New("expected UTF-8 text up to 512 KiB")
 	ErrHashMismatch    = errors.New("LINE#HASH anchor mismatch: original buffer preserved untouched")
 	ErrForbiddenTarget = errors.New("target path blocked by LeanRein workspace secret-path exclusion")
 	ErrConcurrentEdit  = errors.New("concurrent file modification detected before commit: older edit rejected")
@@ -341,17 +343,24 @@ func (r *EgressAuditRing) Recent() []DeniedDomainEvent {
 }
 
 // ReadHashRangeConfined reads a bounded line range with `LINE#HASH|text` tags using ReadFileConfined (#31, #66).
-func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int) (string, string, int, bool, error) {
+func ReadHashRangeConfined(workspaceRoot, relPath string, startLine, endLine int, plain bool) (string, string, int, bool, error) {
 	const maxRead = 512 << 10
 	raw, err := ReadFileConfined(workspaceRoot, relPath, maxRead+1)
 	if err != nil {
 		return "", "", 0, false, err
 	}
 	truncated := len(raw) > maxRead
+	if plain && (truncated || !utf8.Valid(raw)) {
+		return "", "", 0, false, ErrInvalidText
+	}
 	if truncated {
 		raw = raw[:maxRead]
 	}
 	sum := sha256.Sum256(raw)
+	if plain {
+		text := string(raw)
+		return text, hex.EncodeToString(sum[:]), strings.Count(text, "\n") + 1, false, nil
+	}
 	lines := strings.Split(string(raw), "\n")
 	if startLine < 1 {
 		startLine = 1

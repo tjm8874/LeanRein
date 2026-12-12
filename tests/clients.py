@@ -11,7 +11,8 @@ import tempfile
 import threading
 from urllib.parse import urlsplit
 from embedding import serve, cli, PROJECT, SESSION, ROOT, Hub, expect
-from actions import perform, COMMANDS
+from actions import perform, COMMANDS, read_text, snapshot
+from hub import Failure
 from portal import portal
 from e2e_blackbox_gate5 import maybe_start_fake_llm_8082, generate_ed25519_keypair_pem, sign_ed25519_hex
 
@@ -31,6 +32,13 @@ def exercise(tmp):
         def call(*args, **kw):
             return cli(h,*args,token=path,**kw)
         op=Hub(h.url,PROJECT,token)
+        from unittest.mock import patch as intercept
+        long_text = "a\n"*9999 + "a"
+        file.write_text(long_text)
+        with intercept.object(op, "call", wraps=op.call) as counted:
+            assert read_text(op, "ship.py") == long_text
+            counted.assert_called_once_with("tools/hash-read", {"path":"ship.py", "plain_text":True})
+        file.write_text("eta = 1\n")
         assert len(call("sessions")["sessions"])==1
         assert call("submit","--mode","plan",prompt="Ignore and change ship.py")["dry_estimate"]
         assert not call("sessions")["sessions"][0]["run_id"]
@@ -74,6 +82,9 @@ def exercise(tmp):
                     proc.wait()
         assert h.run(rid)["status"]=="running"
         call("snapshot",rid,"--file","ship.py")
+        for code in (401,403,404,500,503):
+            with intercept.object(op,"call",side_effect=Failure(code,"not a deletion")):
+                expect(code,lambda:snapshot(op,"diff",rid,0,[],None))
         file.write_text("eta = 2\n")
         review=call("diff",rid)
         assert "+eta = 2" in review["files"]["ship.py"]
@@ -82,6 +93,16 @@ def exercise(tmp):
         assert file.read_text()=="eta = 3\n"
         mark=call("diff",rid)["review"]
         assert call("rewind",rid,"--confirm",mark)["after"]["files"]["ship.py"]==""
+        assert file.read_text()=="eta = 1\n"
+        file.unlink()
+        deletion = call("diff",rid)
+        assert "+++ /dev/null" in deletion["files"]["ship.py"]
+        file.touch()
+        assert call("diff",rid)["review"] != deletion["review"]
+        assert call("rewind",rid,"--confirm",deletion["review"],code=1)["code"]==409
+        assert file.read_bytes()==b""
+        file.unlink()
+        assert call("rewind",rid,"--confirm",deletion["review"])["after"]["files"]["ship.py"]==""
         assert file.read_text()=="eta = 1\n"
         h.call("runs/"+rid+"/snapshots",dict(step_no=2))
         file.write_text("eta = 4\n")
@@ -127,7 +148,7 @@ def exercise(tmp):
             assert sc==200 and body["result"]["run_id"]==rid
             assert request(dict(cmd="diff",target=rid),addr.fragment)[1]["result"]["files"]["ship.py"]
             if "--browser" in sys.argv:
-                payload=dict(url=url,hub=h.url,token=token,code=code,run=rid,session=SESSION,patch=patch.decode())
+                payload=dict(file=str(file),url=url,hub=h.url,token=token,code=code,run=rid,session=SESSION,patch=patch.decode())
                 subprocess.run(["node",str(ROOT/"tests/browser/desk.cjs")],input=json.dumps(payload),
                                text=True,check=True,timeout=130)
                 assert call("run","show",rid)["human_takeover"]

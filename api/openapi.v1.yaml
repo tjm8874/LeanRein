@@ -343,12 +343,26 @@ paths:
   /api/v1/tools/hash-read:
     post:
       operationId: readHashRange
-      summary: Read a bounded symlink-free secret-safe LINE#HASH file slice inside os.OpenRoot
+      summary: Read a confined LINE#HASH slice or set plain_text to true for complete UTF-8 text up to 512 KiB
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string }
+                start_line: { type: integer }
+                end_line: { type: integer }
+                plain_text: { type: boolean, default: false, description: Return complete text ignoring line range }
       x-required-keys: [path, file_sha256, total_lines, content]
       responses:
-        "200": { description: Tagged file slice }
+        "200": { description: Tagged file slice or complete text with SHA-256 }
         "403": { description: Secret or symlink target forbidden }
-        "404": { description: File not found }
+        "404": { description: Workspace file missing (code file_missing) }
+        "422": { description: Plain text is not UTF-8 or exceeds 512 KiB }
+        "500": { description: Workspace read failed }
   /api/v1/tools/search:
     post:
       operationId: searchWorkspaceConfined

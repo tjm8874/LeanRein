@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/tjm8874/LeanRein/internal/principal"
 )
+
+var ErrFileMissing = errors.New("workspace file missing")
 
 // ReadFileConfined reads a workspace-relative regular file strictly inside `os.OpenRoot`,
 // walking intermediate directories fd-by-fd via `os.Root.OpenRoot(seg)` to eliminate TOCTOU
@@ -50,6 +53,9 @@ func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, er
 			return nil, fmt.Errorf("%w: forbidden secret component %q", ErrForbiddenTarget, curPath)
 		}
 		fi, lErr := curRoot.Lstat(seg)
+		if errors.Is(lErr, os.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %w", ErrFileMissing, lErr)
+		}
 		if lErr != nil {
 			return nil, lErr
 		}
