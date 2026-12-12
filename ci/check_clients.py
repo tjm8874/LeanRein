@@ -2,7 +2,7 @@
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1] / "clients"
-allowed = {"desk.py", "hub.py"}
+allowed = {"desk.py", "hub.py", "actions.py", "portal.py", "index.html", "desk.css", "desk.js"}
 files = {p.relative_to(root).as_posix(): p for p in root.rglob("*")
          if p.is_file() and "__pycache__" not in p.parts}
 assert set(files) == allowed and not any(p.is_symlink() for p in files.values())

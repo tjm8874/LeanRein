@@ -31,3 +31,4 @@
 /clients/                                @tjm8874
 /tests/embedding.py                      @tjm8874
 /tests/browser/                          @tjm8874
+/tests/clients.py                        @tjm8874

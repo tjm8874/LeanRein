@@ -32,3 +32,4 @@ web/index.html
 clients/**
 tests/embedding.py
 tests/browser/**
+tests/clients.py

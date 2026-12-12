@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.18.0",
+  "schema_version": "1.19.0",
   "canonical_counts": {
     "regular_tables": 52,
     "total_tables": 62,

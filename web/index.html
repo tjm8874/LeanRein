@@ -13,7 +13,7 @@
   <header class="topbar">
     <div>
       <h1>LeanRein <span class="badge" id="ver-badge">Preview</span></h1>
-      <p class="subtitle">Operator console · Preview · Use a short-lived session token</p>
+      <p class="subtitle">Operator console · WebAuthn · Use a short-lived session token</p>
     </div>
     <div class="card-head">
       <input type="password" id="inp-token" placeholder="Short-lived Session Token (lrs_...)" aria-label="Short-lived Session Token">
@@ -33,6 +33,8 @@
         <h2 id="h-devices">2. Zero-Secret Edge Devices (Explicit Enrollment Required)</h2>
         <button type="button" class="primary" id="btn-pair">Pair Device With Code</button>
       </div>
+      <button id="btn-uv" type="button">Pair WebAuthn</button>
+      <label>Authenticator ID <input id="uv-id" autocomplete="off"></label>
       <p class="hint">Vendor API keys stay strictly on the Hub. High-risk (&gt;=7500 bps) approvals require W3C WebAuthn UV=1 assertion.</p>
       <div tabindex="0" role="region" aria-labelledby="cap-devices" class="table-wrapper">
         <table class="tbl-devices">
@@ -56,6 +58,8 @@
         <h2 id="h-approvals">3. 1-Time Cryptographic Challenge Approvals</h2>
         <button type="button" id="btn-sim-approval">+ Test Standard Approval (4500 bps)</button>
       </div>
+      <label>Protected patch <input type="file" id="patch"></label>
+      <pre id="patch-view"></pre>
       <div tabindex="0" role="region" aria-labelledby="cap-approvals" class="table-wrapper">
         <table class="tbl-approvals">
           <caption id="cap-approvals">Pending &amp; Decided Governance Approvals</caption>

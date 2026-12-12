@@ -23,12 +23,12 @@ SESSION = "sess-" + PROJECT
 
 
 @contextlib.contextmanager
-def serve(binary, tmp):
+def serve(binary, tmp, host="127.0.0.1"):
     ws = tmp / "workspace"
     ws.mkdir(exist_ok=True)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        addr = f"127.0.0.1:{sock.getsockname()[1]}"
+        addr = f"{host}:{sock.getsockname()[1]}"
     path = tmp / "state/leanrein" / PROJECT / "api.token"
     proc = subprocess.Popen([str(Path(binary).resolve()), "serve", "--project", PROJECT, "--addr", addr],
                             cwd=ws, env={"PATH": os.environ["PATH"], "HOME": str(tmp),

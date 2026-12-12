@@ -21,8 +21,8 @@ def ident(value):
 class Hub:
     def __init__(self, url, project, token, timeout=10):
         addr = urlsplit(url)
-        if (addr.scheme != "http" or addr.hostname != "127.0.0.1" or not addr.port
-                or url != f"http://127.0.0.1:{addr.port}"):
+        if (addr.scheme != "http" or addr.hostname not in ("localhost","127.0.0.1") or not addr.port
+                or url != f"http://{addr.hostname}:{addr.port}"):
             raise Failure(400, "Expected http://127.0.0.1:PORT")
         self.url, self.port, self.project = url, addr.port, ident(project)
         self.token, self.timeout = token.strip(), timeout
@@ -32,7 +32,7 @@ class Hub:
 
     def call(self, path, data=None, *, key=None, timeout=None, stream=False):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout or self.timeout)
-        headers = {"Authorization": "Bearer " + self.token, "Origin": self.url,
+        headers = {"Host":urlsplit(self.url).netloc,"Authorization": "Bearer " + self.token, "Origin": self.url,
                    "Content-Type": "application/json"}
         if key:
             headers["Idempotency-Key"] = ident(key)

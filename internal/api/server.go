@@ -21,7 +21,7 @@ import (
 	"github.com/tjm8874/LeanRein/internal/tools"
 )
 
-const ReleaseVersion = "1.18.0"
+const ReleaseVersion = "1.19.0"
 
 type Server struct {
 	ProjectID     string
@@ -104,6 +104,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.registerDeviceAndApprovalRoutes(mux)
 	s.registerSessionAndRunRoutes(mux)
+	mux.HandleFunc("GET /api/v1/sessions", s.handleListSessions)
 	s.registerCollabAndReleaseRoutes(mux)
 	s.registerPhase3ContainmentAndPWARoutes(mux)
 	s.registerV120Routes(mux)
@@ -446,4 +447,13 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
+}
+
+func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.SessionIndex(r.Context(), s.ProjectID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "session index unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"project_id": s.ProjectID, "sessions": list})
 }

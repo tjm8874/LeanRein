@@ -128,7 +128,7 @@ structure Entry where
 def entries : List Entry :=
   [ ⟨"status", "接続先・稼働状態", some "getStatus"⟩
   , ⟨"usage", "使用額・予約額・残額", some "getUsage"⟩
-  , ⟨"sessions", "会話一覧", none⟩
+  , ⟨"sessions", "会話一覧", some "listSessions"⟩
   , ⟨"resume", "会話履歴を開く", some "getSessionEvents"⟩
   , ⟨"fork", "指定時点から分岐", some "forkSession"⟩
   , ⟨"search", "履歴検索", some "searchTrigram"⟩
@@ -143,10 +143,10 @@ def entries : List Entry :=
   , ⟨"challenge", "署名要求を取得", some "issueApprovalChallenge"⟩
   , ⟨"approve", "承認", some "decideApproval"⟩
   , ⟨"reject", "拒否", some "decideApproval"⟩
-  , ⟨"diff", "変更差分を確認", none⟩
+  , ⟨"diff", "変更差分を確認", some "readHashRange"⟩
   , ⟨"snapshot", "復元点を記録", some "recordStepSnapshot"⟩
   , ⟨"rewind", "作業ツリーを復元", some "rewindRunToStep"⟩
-  , ⟨"chat", "対話とツール実行を継続", none⟩ ]
+  , ⟨"chat", "対話とツール実行を継続", some "mcpStreamableHTTP"⟩ ]
 
 def entryRows : String :=
   String.intercalate "\n" (entries.map fun e =>

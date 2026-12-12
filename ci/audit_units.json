@@ -48,6 +48,7 @@
     "files": [
       "internal/store/store.go",
       "internal/store/migrate.go",
+      "internal/store/session_index.go",
       "assets.go"
     ],
     "also_review": [],

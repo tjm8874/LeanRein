@@ -2,7 +2,7 @@
 
 **LeanRein v1.17.1 設計基準・2026年12月11日調査時点**
 
-更新履歴　v1.17.3 でホストからの明示再開とツール結果の全文取得を追加した。以下の設計表は v1.18.0 の OpenAPI と照合している。[手戻り監査記録](ReworkAudit.md)も参照。
+更新履歴　v1.17.3 でホストからの明示再開とツール結果の全文取得を追加した。以下の設計表は v1.19.0 の OpenAPI と照合している。[手戻り監査記録](ReworkAudit.md)も参照。
 
 業務 Web アプリのサーバーを第一の利用者とする。CLI・GUI は同じ公開 API を使う参照クライアントとし、承認・予算・履歴・停止の判定はコアに集約する。現行版の利用手順は[組み込みガイド](Embedding.md)と[実装から生成した API リファレンス](LeanRein_CoreAPI_Reference.md)を参照する。以下の「必須」は新しいクライアントを適合と判定する条件である。
 
@@ -32,17 +32,17 @@
 
 ## 3. 共通の操作契約
 
-以下の対応表は [ClientSurface.lean](../spec/LeanRein/ClientSurface.lean) と [OpenAPI](../api/openapi.v1.yaml) から生成する。CLI 名は今後の設計名で、現行バイナリのヘルプとは異なる。右列は利用できる基礎操作を示す。実行可能な権限、引数、応答は API リファレンスに従う。終了コードの「-」は未確定を示す。
+以下の対応表は [ClientSurface.lean](../spec/LeanRein/ClientSurface.lean) と [OpenAPI](../api/openapi.v1.yaml) から生成する。CLI 名は配布 ZIP の `python3 clients/desk.py` に続けて指定する。管理用バイナリは従来の14コマンドを維持する。右列は利用できる基礎操作を示す。実行可能な権限、引数、応答は API リファレンスに従う。終了コードの「-」は未確定を示す。
 
 <!-- BEGIN generated ClientSurface -->
 
-### 操作と API の対応（OpenAPI 1.18.0）
+### 操作と API の対応（OpenAPI 1.19.0）
 
 | CLI 設計名 | GUI の操作 | 公開 API の基礎操作 |
 |---|---|---|
 | `status` | 接続先・稼働状態 | `GET /api/v1/status` |
 | `usage` | 使用額・予約額・残額 | `GET /api/v1/usage` |
-| `sessions` | 会話一覧 | 専用 API 未提供 |
+| `sessions` | 会話一覧 | `GET /api/v1/sessions` |
 | `resume` | 会話履歴を開く | `GET /api/v1/sessions/{session_id}/events` |
 | `fork` | 指定時点から分岐 | `POST /api/v1/sessions/{session_id}/fork` |
 | `search` | 履歴検索 | `GET /api/v1/search` |
@@ -57,10 +57,10 @@
 | `challenge` | 署名要求を取得 | `POST /api/v1/approvals/{approval_id}/challenge` |
 | `approve` | 承認 | `POST /api/v1/approvals/{approval_id}` |
 | `reject` | 拒否 | `POST /api/v1/approvals/{approval_id}` |
-| `diff` | 変更差分を確認 | 専用 API 未提供 |
+| `diff` | 変更差分を確認 | `POST /api/v1/tools/hash-read` |
 | `snapshot` | 復元点を記録 | `POST /api/v1/runs/{run_id}/snapshots` |
 | `rewind` | 作業ツリーを復元 | `POST /api/v1/runs/{run_id}/rewind` |
-| `chat` | 対話とツール実行を継続 | 専用 API 未提供 |
+| `chat` | 対話とツール実行を継続 | `POST /api/v1/mcp` |
 
 ### Run の状態と待機結果
 
@@ -94,14 +94,14 @@
 
 対話端末では接続先・モード・対象をプロンプトに表示する。`/plan`、`/resume`、`/diff` は対応操作への短縮入力とする。ヘルプと補完は利用可能な操作を示す。入力を標準入力からも受け、トークンをコマンドライン引数や履歴に残さない。
 
-以下は将来の構文例。現行サブコマンドとの衝突は互換テストで検出する。
+以下は参照 CLI の例。接続先とセッションの準備は[利用手順](Embedding.md#desk)を参照。
 
 ```sh
-leanrein submit --session s1 --mode plan --json < request.txt
-leanrein run show r1 --wait --timeout 300 --jsonl
-leanrein resume s1
-leanrein diff r1
-leanrein cancel r1
+python3 clients/desk.py submit --session s1 --mode plan --json < request.txt
+python3 clients/desk.py run show r1 --wait --timeout 300 --jsonl
+python3 clients/desk.py resume s1
+python3 clients/desk.py diff r1
+python3 clients/desk.py cancel r1
 ```
 
 - `--json` は単一の結果、`--jsonl` は UTF-8 で1行1オブジェクト。標準出力には指定形式のみ、進捗と診断は標準エラーに出す。非対話では色・スピナー・確認待ちを無効化し、承認を自動許可しない。
@@ -137,14 +137,14 @@ leanrein cancel r1
 | 完了と中止が競合 | 最初に確定した終端と理由を維持し、全端末の再照会結果が一致 |
 | ファイル変更と外部送信の後に復元 | 保存対象だけが戻り、外部送信の事実と監査履歴が残る |
 
-## 7. 検証範囲と v1.18.0 の公開判断
+## 7. 検証範囲と公開判断
 
 Lean の7命題は、モードと許可の上限、承認対象の一致、保護対象の本人確認と差分確認、成功の根拠、終端の保全、カーソルの単調性と再適用時の不変性を扱う。現在性・本人確認の真偽はモデルへの入力である。暗号実装、画面の描画、重複イベントの副作用排除、ワーカーの停止まで証明したものではない。[HTTP 境界テスト](../internal/api/client_surface_test.go)は見積もり、全状態の中止、要約の変更と低保証承認の拒否、SSE 再取得を照合する。
 
-| 公開範囲 | v1.18.0 での判定条件 |
+| 公開範囲 | 判定と条件 |
 |---|---|
 | 単一プロジェクトの組み込み API | **v1.18.0 で一般公開**。[試験と運用範囲](Embedding.md)を参照。専用ハブを前提に認可漏れ、再送と再起動、競合、外部作用の成否不明、監査と復元を実アプリで試す。旧版からの移行と復旧を試験し、対応 OS・互換方針・既知の制約を明示する |
-| CLI・GUI | **v1.18.0 はプレビュー**。既存の管理 CLI と PWA に加え、同じ依頼を両方から扱う契約試験を用意する。会話一覧・実差分・対話継続、切断からの復帰、対応端末での高リスク承認を通すまで完全準拠とはしない |
+| CLI・GUI | **v1.19.0 で単一プロジェクトの運用クライアントを正式提供**。CLI、作業デスク、同一オリジンの署名画面からなる。会話・実行一覧、分岐、ローカルモデル対話、選択ファイルの差分と全体復元、切断後の履歴再取得、WebAuthn 署名を[結合試験](../tests/clients.py)で扱う。物理端末の生体認証や利用者端末ごとの互換性を保証しない |
 | 自律改修・複数テナント | **一般公開対象外**。永続ワーカー、承認後の一度だけの再開、操作権移譲と停止、プロジェクト横断の拒否、配布承認とロールバックを実証して再判定する |
 
 v1.17.2 では [#153](https://github.com/tjm8874/LeanRein/issues/153) の前提変異検査、[#154](https://github.com/tjm8874/LeanRein/issues/154) のメソッド逆引き時の回帰試験欠落、[#155](https://github.com/tjm8874/LeanRein/issues/155) の scouting 継続時の 409 を修正した。v1.17.3 ではこれらを含む47件の旧版との比較試験を CI に組み込んだ。CI 合格だけで一般公開を判定しない。
