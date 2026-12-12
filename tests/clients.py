@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,19 @@ def exercise(tmp):
         assert not call("sessions")["sessions"][0]["run_id"] and file.read_text()=="eta = 1\n"
         history=call("events",SESSION)
         assert len(history["events"])==4
+        # "type" is the CLI envelope, "kind" is the original event. Keep both.
+        env=dict(os.environ,LEANREIN_URL=h.url,LEANREIN_PROJECT=PROJECT,LEANREIN_TOKEN_FILE=str(path))
+        desk=[sys.executable,str(ROOT/"clients/desk.py")]
+        def jsonlines(*args):
+            raw=subprocess.check_output([*desk,*args,"--jsonl"],env=env,text=True,timeout=12)
+            assert token not in raw
+            return [json.loads(line) for line in raw.splitlines()]
+        records=jsonlines("events",SESSION)
+        assert [x["type"] for x in records]==["event"]*4+["result"]
+        assert [x["kind"] for x in records[:-1]]==[e["kind"] for e in history["events"]]
         cursor=history["after_event_id"]
+        assert records[-1]["after_event_id"]==cursor
+        assert jsonlines("events",SESSION,"--after",str(cursor))==[records[-1]]
         assert call("events",SESSION,"--after",str(cursor))["events"]==[]
         call("fork",SESSION,"--after",str(cursor),"--child","branch")
         assert len(call("resume","branch")["events"])==4
@@ -48,6 +61,17 @@ def exercise(tmp):
         rid=accepted["run_id"]
         assert accepted["type"]=="accepted"
         assert call("run","show",rid,"--wait","--timeout","1",code=5)["code"]==504
+        if os.name=="posix":
+            proc=subprocess.Popen([*desk,"run","show",rid,"--wait","--timeout","8","--jsonl"],
+                                  stdout=subprocess.PIPE,env=env,text=True)
+            try:
+                assert json.loads(proc.stdout.readline())["status"]=="running"
+                proc.send_signal(signal.SIGINT)
+                assert proc.wait(timeout=10)==130
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
         assert h.run(rid)["status"]=="running"
         call("snapshot",rid,"--file","ship.py")
         file.write_text("eta = 2\n")

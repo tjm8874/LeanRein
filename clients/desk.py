@@ -19,14 +19,14 @@ def connect(timeout=10):
     return Hub(os.environ["LEANREIN_URL"], os.environ["LEANREIN_PROJECT"], token.read_text(), timeout=timeout)
 
 
-def emit(args, kind, **data):
-    record = {**data,"schema_version":1,"type":kind,"project_id":os.getenv("LEANREIN_PROJECT")}
+def emit(args, category, **data):
+    record = {**data,"schema_version":1,"type":category,"project_id":os.getenv("LEANREIN_PROJECT")}
     if args.json or args.jsonl:
         print(json.dumps(record, ensure_ascii=False), flush=True)
     else:
         readable = json.dumps(record,indent=2,ensure_ascii=False)
         safe = "".join(c if c.isprintable() or c=="\n" else ascii(c)[1:-1] for c in readable)
-        print(safe, file=sys.stderr if kind=="error" else sys.stdout)
+        print(safe, file=sys.stderr if category=="error" else sys.stdout)
 
 
 def wait(hub, args):
