@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "LeanRein Sovereign Multi-LLM Control Plane API"
-  version: "1.18.0"
+  version: "1.19.0"
   description: "Frozen /api/v1/* REST, SSE, and Streamable HTTP MCP contract for server-side integrations. See ci/verification_receipt.json for proof scope."
 servers:
   - url: "http://127.0.0.1:8420"
@@ -170,6 +170,14 @@ paths:
         "200": { description: Full result and SHA-256 }
         "403": { description: Admin token required }
         "404": { description: Artifact unavailable }
+  /api/v1/sessions:
+    get:
+      operationId: listSessions
+      summary: Index project conversations and runs including empty sessions
+      x-required-keys: [project_id, sessions]
+      responses:
+        "200": { description: Project session and run index }
+        "500": { description: Session index unavailable }
   /api/v1/sessions/{session_id}/events:
     post:
       operationId: appendSessionEvent

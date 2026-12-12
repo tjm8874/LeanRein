@@ -73,7 +73,7 @@ func (s *Server) handleEvaluateRisk(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.Store.DB().QueryContext(r.Context(),
-		`SELECT approval_id, project_id, action_scope, target_resource, summary_sha256, risk_score_bps, status, COALESCE(auth_assurance,'')
+		`SELECT approval_id, project_id, action_scope, target_resource, summary_sha256, risk_score_bps, status, COALESCE(auth_assurance,''), COALESCE(run_id,''), MIN(idle_expires_at,hard_expires_at), canonical_args_hash
 		   FROM approvals WHERE project_id = ? ORDER BY idle_expires_at DESC`, s.ProjectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -83,17 +83,22 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	list := []map[string]any{}
 	for rows.Next() {
 		var id, pid, scope, target, sumSHA, status, assurance string
+		var runID, digest string
+		var expiry int64
 		var bps int
-		if rows.Scan(&id, &pid, &scope, &target, &sumSHA, &bps, &status, &assurance) == nil {
+		if rows.Scan(&id, &pid, &scope, &target, &sumSHA, &bps, &status, &assurance, &runID, &expiry, &digest) == nil {
 			list = append(list, map[string]any{
-				"approval_id":     id,
-				"project_id":      pid,
-				"action_scope":    scope,
-				"target_resource": target,
-				"summary_sha256":  sumSHA,
-				"risk_score_bps":  bps,
-				"status":          status,
-				"auth_assurance":  assurance,
+				"approval_id":         id,
+				"project_id":          pid,
+				"action_scope":        scope,
+				"target_resource":     target,
+				"summary_sha256":      sumSHA,
+				"risk_score_bps":      bps,
+				"status":              status,
+				"auth_assurance":      assurance,
+				"run_id":              runID,
+				"expires_at":          expiry,
+				"canonical_args_hash": digest,
 			})
 		}
 	}
@@ -282,13 +287,13 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 		SignatureHex string `json:"signature_hex,omitempty"`
 		SignatureB64 string `json:"signature_b64,omitempty"`
 		WebAuthn     *struct {
-			RPID               string `json:"rp_id"`
-			AuthenticatorB64   string `json:"authenticator_data_b64"`
-			ClientDataJSONB64  string `json:"client_data_json_b64"`
-			AttestationObjB64  string `json:"attestation_object_b64,omitempty"`
-			SignatureHex       string `json:"signature_hex,omitempty"`
-			SignatureB64       string `json:"signature_b64,omitempty"`
-			DisplayedDiffSHA   string `json:"displayed_diff_sha256,omitempty"`
+			RPID              string `json:"rp_id"`
+			AuthenticatorB64  string `json:"authenticator_data_b64"`
+			ClientDataJSONB64 string `json:"client_data_json_b64"`
+			AttestationObjB64 string `json:"attestation_object_b64,omitempty"`
+			SignatureHex      string `json:"signature_hex,omitempty"`
+			SignatureB64      string `json:"signature_b64,omitempty"`
+			DisplayedDiffSHA  string `json:"displayed_diff_sha256,omitempty"`
 		} `json:"webauthn_assertion,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {

@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FROM SOURCE BY scripts/gen_core_api_reference.py — DO NOT EDIT MANUALLY -->
-# LeanRein Core API Reference (`v1.18.0`)
+# LeanRein Core API Reference (`v1.19.0`)
 
 > **Single Source of Truth (Auto-Generated)**: This document is deterministically generated from the live Go AST (`internal/api/*.go`, `internal/mcp/broker.go`, `cmd/leanrein/main.go`), `api/openapi.v1.yaml`, `config/default.leanrein.json`, `db/schema.sql`, and `spec/LeanRein.lean`.
 > - **Regenerate**: `python3 scripts/gen_core_api_reference.py`
@@ -9,8 +9,8 @@
 
 | Dimension | Verified Count / Value | Authoritative Source |
 | --- | --- | --- |
-| Product & Release Version | `LeanRein v1.18.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
-| Public HTTP REST / SSE / MCP Operations | **71 operations** across **67 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
+| Product & Release Version | `LeanRein v1.19.0` (Schema `v0.9.5`) | `cmd/leanrein/main.go`, `internal/api/server.go`, `api/openapi.v1.yaml` |
+| Public HTTP REST / SSE / MCP Operations | **72 operations** across **68 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
@@ -58,32 +58,33 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 
 ---
 
-## 3. HTTP REST & SSE API v1 Reference (71 Operations)
+## 3. HTTP REST & SSE API v1 Reference (72 Operations)
 
 ### 3.0 Endpoint Index
 
 | Method | Path | Operation ID | Auth Tier | 2xx | Handler Source |
 | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/health` | `getHealth` | `admin` / `session` | `200` | `internal/api/server.go:195` |
-| `POST` | `/api/v1/auth/session` | `issueSessionToken` | `admin_token` | `201` | `internal/api/server.go:174` |
-| `GET` | `/api/v1/status` | `getStatus` | `admin` / `session` | `200` | `internal/api/server.go:219` |
-| `GET` | `/api/v1/config` | `getConfig` | `admin` / `session` | `200` | `internal/api/server.go:260` |
-| `POST` | `/api/v1/config/effective` | `resolveEffectiveConfig` | `admin` / `session` | `200` | `internal/api/server.go:285` |
-| `GET` | `/api/v1/usage` | `getUsage` | `admin` / `session` | `200` | `internal/api/server.go:350` |
-| `POST` | `/api/v1/quota-windows` | `upsertQuotaWindow` | `admin` / `session` | `200` | `internal/api/server.go:316` |
-| `POST` | `/api/v1/budget/reserve` | `reserveBudget` | `admin` / `session` | `200` | `internal/api/server.go:386` |
-| `POST` | `/api/v1/budget/settle` | `settleBudget` | `admin` / `session` | `200` | `internal/api/server.go:419` |
+| `GET` | `/api/v1/health` | `getHealth` | `admin` / `session` | `200` | `internal/api/server.go:196` |
+| `POST` | `/api/v1/auth/session` | `issueSessionToken` | `admin_token` | `201` | `internal/api/server.go:175` |
+| `GET` | `/api/v1/status` | `getStatus` | `admin` / `session` | `200` | `internal/api/server.go:220` |
+| `GET` | `/api/v1/config` | `getConfig` | `admin` / `session` | `200` | `internal/api/server.go:261` |
+| `POST` | `/api/v1/config/effective` | `resolveEffectiveConfig` | `admin` / `session` | `200` | `internal/api/server.go:286` |
+| `GET` | `/api/v1/usage` | `getUsage` | `admin` / `session` | `200` | `internal/api/server.go:351` |
+| `POST` | `/api/v1/quota-windows` | `upsertQuotaWindow` | `admin` / `session` | `200` | `internal/api/server.go:317` |
+| `POST` | `/api/v1/budget/reserve` | `reserveBudget` | `admin` / `session` | `200` | `internal/api/server.go:387` |
+| `POST` | `/api/v1/budget/settle` | `settleBudget` | `admin` / `session` | `200` | `internal/api/server.go:420` |
 | `GET` | `/api/v1/devices` | `listDevices` | `admin` / `session` | `200` | `internal/api/devices.go:41` |
 | `POST` | `/api/v1/devices` | `pairDevice` | `admin` / `session` | `201` | `internal/api/devices.go:72` |
 | `POST` | `/api/v1/devices/enroll` | `issueEnrollmentCode` | `admin_token` | `201` | `internal/api/devices.go:11` |
 | `DELETE` | `/api/v1/devices/{device_id}` | `revokeDevice` | `admin_token` | `200` | `internal/api/devices.go:137` |
 | `POST` | `/api/v1/risk/evaluate` | `evaluateRisk` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:32` |
 | `GET` | `/api/v1/approvals` | `listApprovals` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:74` |
-| `POST` | `/api/v1/approvals` | `createApproval` | `admin` / `session` | `201` | `internal/api/devices_approvals.go:103` |
-| `POST` | `/api/v1/approvals/{approval_id}/challenge` | `issueApprovalChallenge` | `admin` / `session` | `201` | `internal/api/devices_approvals.go:205` |
-| `POST` | `/api/v1/approvals/{approval_id}` | `decideApproval` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:273` |
-| `POST` | `/api/v1/approvals/delegated` | `delegatedApproval` | `admin` / `session` | `200`, `201` | `internal/api/devices_approvals.go:362` |
+| `POST` | `/api/v1/approvals` | `createApproval` | `admin` / `session` | `201` | `internal/api/devices_approvals.go:108` |
+| `POST` | `/api/v1/approvals/{approval_id}/challenge` | `issueApprovalChallenge` | `admin` / `session` | `201` | `internal/api/devices_approvals.go:210` |
+| `POST` | `/api/v1/approvals/{approval_id}` | `decideApproval` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:278` |
+| `POST` | `/api/v1/approvals/delegated` | `delegatedApproval` | `admin` / `session` | `200`, `201` | `internal/api/devices_approvals.go:367` |
 | `GET` | `/api/v1/artifacts/{artifact_id}` | `getToolOverflow` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:45` |
+| `GET` | `/api/v1/sessions` | `listSessions` | `admin` / `session` | `200` | `internal/api/server.go:452` |
 | `POST` | `/api/v1/sessions/{session_id}/events` | `appendSessionEvent` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:60` |
 | `GET` | `/api/v1/sessions/{session_id}/events` | `getSessionEvents` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:81` |
 | `POST` | `/api/v1/sessions/{session_id}/fork` | `forkSession` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:92` |
@@ -103,7 +104,7 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/runs/{run_id}/cancel` | `cancelRun` | `admin` / `session` | `200` | `internal/api/v120_routes.go:41` |
 | `GET` | `/api/v1/runs/{run_id}/trace` | `getRunTrace` | `admin` / `session` | `200` | `internal/api/v120_routes.go:286` |
 | `POST` | `/api/v1/runs/{run_id}/snapshots` | `recordStepSnapshot` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:428` |
-| `POST` | `/api/v1/runs/{run_id}/rewind` | `rewindRunToStep` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:445` |
+| `POST` | `/api/v1/runs/{run_id}/rewind` | `rewindRunToStep` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:444` |
 | `POST` | `/api/v1/tools/hash-edit` | `applyHashEdit` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:470` |
 | `POST` | `/api/v1/tools/hash-read` | `readHashRange` | `admin` / `session` | `200` | `internal/api/v120_routes.go:322` |
 | `POST` | `/api/v1/tools/search` | `searchWorkspaceConfined` | `admin` / `session` | `200` | `internal/api/v120_routes.go:350` |
@@ -134,7 +135,7 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/merge-queue/complete` | `completeMerge` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:226` |
 | `POST` | `/api/v1/memory/write` | `writeGovernedMemory` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:243` |
 | `POST` | `/api/v1/skills/quarantine` | `quarantineSkill` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:270` |
-| `POST` | `/api/v1/mcp` | `mcpStreamableHTTP` | `admin` / `session` | `200` | `internal/api/server.go:115` |
+| `POST` | `/api/v1/mcp` | `mcpStreamableHTTP` | `admin` / `session` | `200` | `internal/api/server.go:116` |
 
 ### 3.1 Health, Authentication, Configuration & 6-Tier Budget Ledger
 
@@ -144,7 +145,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Verify SQLite table counts and trigger SHA-256 definition digest
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleHealth` (`internal/api/server.go:195`)
+- **Go Handler**: `handleHealth` (`internal/api/server.go:196`)
 - **HTTP Status Codes**: `200` (Kernel healthy), `401`, `403`, `500` (Schema or trigger drift detected)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `status`, `product`, `version`, `schema_version`, `regular_tables`, `total_tables`, `triggers`, `trigger_digest_sha256`
 
@@ -152,7 +153,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Mint short-lived browser session_token using owner admin API token
 - **Auth**: Owner `admin_token` only (`403` on browser `session_token`)
-- **Go Handler**: `handleIssueSession` (`internal/api/server.go:174`)
+- **Go Handler**: `handleIssueSession` (`internal/api/server.go:175`)
 - **HTTP Status Codes**: `201` (Session token minted), `401`, `403` (Admin token required)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `session_token`, `principal_id`
 
@@ -165,7 +166,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Inspect runtime version, local LLM reachability, and recent egress audit
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleStatus` (`internal/api/server.go:219`)
+- **Go Handler**: `handleStatus` (`internal/api/server.go:220`)
 - **HTTP Status Codes**: `200` (Runtime status), `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `product`, `version`, `schema_version`, `project_id`, `state`, `egress_denied_recent`
 - **Additional / Conditional `2xx` JSON Keys**: `last_heartbeat_at`, `exec_location`, `continues_if_laptop_closed`, `local_decision_8081_ready`, `local_worker_8082_ready`, `openrouter_key_configured`, `tools_dropped`, `instruction_files`, `model_regression_suspected`, `stale_runs_count`
@@ -174,7 +175,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Return 22-leaf Self-Documented JSON configuration and Owner Ceiling
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetConfig` (`internal/api/server.go:260`)
+- **Go Handler**: `handleGetConfig` (`internal/api/server.go:261`)
 - **HTTP Status Codes**: `200` (Configuration payload), `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `leaf_count`, `owner_ceiling`, `config`
 
@@ -182,7 +183,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Project requested security posture onto Owner Ceiling lattice
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleResolveEffectiveConfig` (`internal/api/server.go:285`)
+- **Go Handler**: `handleResolveEffectiveConfig` (`internal/api/server.go:286`)
 - **HTTP Status Codes**: `200` (Projected posture), `400`, `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `ceiling`, `requested`, `effective`
 
@@ -201,7 +202,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Report settled + reserved micro-USD spend, quota windows, and prefix breakdown
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleUsage` (`internal/api/server.go:350`)
+- **Go Handler**: `handleUsage` (`internal/api/server.go:351`)
 - **HTTP Status Codes**: `200` (Usage report), `401`, `403`, `500`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `project_id`, `daily_cap_micro_usd`, `remaining_micro_usd`, `usage_report`
 - **Additional / Conditional `2xx` JSON Keys**: `plan_quota_windows`, `prompt_prefix_breakdown`, `prompt_approx_tokens`
@@ -210,7 +211,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Record subscription quota window utilization and evaluate 80%/95% evacuation
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleUpsertQuotaWindow` (`internal/api/server.go:316`)
+- **Go Handler**: `handleUpsertQuotaWindow` (`internal/api/server.go:317`)
 - **HTTP Status Codes**: `200` (Quota window updated), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `connector_id`, `window_kind`, `used_bps`, `action`
 
@@ -225,7 +226,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Pre-reserve micro-USD across all 6 budget tiers using server-authoritative ceilings
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleBudgetReserve` (`internal/api/server.go:386`)
+- **Go Handler**: `handleBudgetReserve` (`internal/api/server.go:387`)
 - **HTTP Status Codes**: `200` (Budget reserved), `400`, `401`, `402` (Budget ceiling exceeded), `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `reservation_id`, `status`
 
@@ -255,7 +256,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Settle or refund a 6-tier budget reservation
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleBudgetSettle` (`internal/api/server.go:419`)
+- **Go Handler**: `handleBudgetSettle` (`internal/api/server.go:420`)
 - **HTTP Status Codes**: `200` (Reservation settled), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `reservation_id`, `status`
 
@@ -354,7 +355,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Create a pending approval with server-authoritative taint/worktree risk floor
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreateApproval` (`internal/api/devices_approvals.go:103`)
+- **Go Handler**: `handleCreateApproval` (`internal/api/devices_approvals.go:108`)
 - **HTTP Status Codes**: `201` (Pending approval created), `400`, `401`, `403`, `404`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `approval_id`, `risk_score_bps`, `summary_sha256`, `status`
 
@@ -379,7 +380,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Issue a 1-time signing challenge bound to target_approval_id and summary_sha256
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleIssueChallenge` (`internal/api/devices_approvals.go:205`)
+- **Go Handler**: `handleIssueChallenge` (`internal/api/devices_approvals.go:210`)
 - **Path Parameters**: `approval_id`
 - **HTTP Status Codes**: `201` (Challenge issued), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `challenge`, `signing_message`
@@ -394,7 +395,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Approve or reject a pending approval with low-S key proof or WebAuthn UV=1 assertion
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleDecideApproval` (`internal/api/devices_approvals.go:273`)
+- **Go Handler**: `handleDecideApproval` (`internal/api/devices_approvals.go:278`)
 - **Path Parameters**: `approval_id`
 - **HTTP Status Codes**: `200` (Decision committed), `400`, `401`, `403`, `409` (Concurrent decision, expired idle window, or assurance violation)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `approval_id`, `status`
@@ -421,7 +422,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Evaluate persistent owner_playbooks or pre-approved merge_policies
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleDelegatedApproval` (`internal/api/devices_approvals.go:362`)
+- **Go Handler**: `handleDelegatedApproval` (`internal/api/devices_approvals.go:367`)
 - **HTTP Status Codes**: `200` (Playbook allowed), `201` (Delegated approval created), `400`, `401`, `403`, `409` (Blocked by external taint or scope)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `allowed`
 - **Additional / Conditional `2xx` JSON Keys**: `taint_class`, `requires_biometric`, `status`, `approval_id`
@@ -450,6 +451,14 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 - **Path Parameters**: `artifact_id`
 - **HTTP Status Codes**: `200` (Full result and SHA-256), `401`, `403` (Admin token required), `404` (Artifact unavailable)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `artifact_id`, `text`, `sha256`
+
+#### `GET /api/v1/sessions` (`listSessions`)
+
+- **Summary**: Index project conversations and runs including empty sessions
+- **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
+- **Go Handler**: `handleListSessions` (`internal/api/server.go:452`)
+- **HTTP Status Codes**: `200` (Project session and run index), `401`, `403`, `500` (Session index unavailable)
+- **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `project_id`, `sessions`
 
 #### `POST /api/v1/sessions/{session_id}/events` (`appendSessionEvent`)
 
@@ -702,7 +711,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Restore worktree to exact snapshot tree SHA using ls-tree -z and post-rewind tree verification
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleRewind` (`internal/api/sessions_runs.go:445`)
+- **Go Handler**: `handleRewind` (`internal/api/sessions_runs.go:444`)
 - **Path Parameters**: `run_id`
 - **HTTP Status Codes**: `200` (Worktree restored), `400`, `401`, `403`, `404`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `run_id`, `rewound_step_no`, `restored_tree_sha`
@@ -710,6 +719,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 | Request JSON Field | Go Type | Presence | Notes |
 | --- | --- | --- | --- |
 | `step_no` | `int` | accepted | Go field `StepNo` |
+| `expected_tree_sha` | `string` | optional (`omitempty`) | Go field `Expected` |
 
 #### `POST /api/v1/tools/hash-edit` (`applyHashEdit`)
 
@@ -1177,7 +1187,7 @@ Ephemeral worktree Seatbelt/bubblewrap execution, egress domain suggestions, Git
 
 - **Summary**: Governed MCP Streamable HTTP JSON-RPC 2.0 endpoint (Toolset A & Toolset B)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `Broker.StreamableHTTPHandler` (`internal/api/server.go:115`)
+- **Go Handler**: `Broker.StreamableHTTPHandler` (`internal/api/server.go:116`)
 - **HTTP Status Codes**: `200` (MCP JSON-RPC response), `401`, `403`
 - **Protocol**: MCP Streamable HTTP (`JSON-RPC 2.0`, `Accept: application/json, text/event-stream`). Exposes the exact 6 tools documented in Section 4.
 

@@ -142,7 +142,7 @@ python3 "$ROOT_DIR/scripts/verify_issue_close.py" --check-red-on-base
 echo "=== [Go Gates 3-5A] Pure-Go Unit, Seatbelt Sandbox, Lean API Boundary, Gate 4 ABBA & Gate 5A Red-Team ==="
 CGO_ENABLED=0 go test -v ./...
 
-echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 71-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
+echo "=== [Go Gate 5B] Out-of-Process Black-Box Binary, 72-Op OpenAPI v1 Matrix, Concurrency, MCP & WebCrypto PWA E2E ==="
 python3 "$ROOT_DIR/tests/e2e_blackbox_gate5.py" "$HOST_BIN"
 
 echo "=== ALL LEANREIN PHASE 1-3 GO GATES (GATES 0-5) PASSED ==="

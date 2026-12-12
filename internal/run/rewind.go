@@ -88,7 +88,7 @@ func CaptureStepSnapshot(ctx context.Context, st *store.Store, worktreeDir, runI
 // handling NUL-delimited UTF-8/Japanese/newline filenames via `ls-tree -z`,
 // preserving linked-worktree `.git` regular files, propagating filesystem errors,
 // and verifying the post-rewind tree SHA matches `treeSHA` (#11).
-func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID string, stepNo int) (string, error) {
+func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID string, stepNo int, expected ...string) (string, error) {
 	var treeSHA string
 	if err := st.DB().QueryRowContext(ctx,
 		"SELECT tree_sha FROM step_snapshots WHERE run_id = ? AND step_no = ?",
@@ -97,6 +97,9 @@ func RewindToStep(ctx context.Context, st *store.Store, worktreeDir, runID strin
 		return "", fmt.Errorf("snapshot (run=%s, step=%d) not found: %w", runID, stepNo, err)
 	}
 
+	if len(expected) > 0 && expected[0] != "" && expected[0] != treeSHA {
+		return "", fmt.Errorf("reviewed snapshot changed")
+	}
 	tmpIdx, err := os.CreateTemp("", "leanrein-rewind-idx-*")
 	if err != nil {
 		return "", err

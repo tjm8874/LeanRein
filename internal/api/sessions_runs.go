@@ -441,17 +441,17 @@ func (s *Server) handleRecordSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"run_id": runID, "step_no": body.StepNo, "tree_sha": treeSHA})
 }
-
 func (s *Server) handleRewind(w http.ResponseWriter, r *http.Request) {
 	runID := r.PathValue("run_id")
 	var body struct {
-		StepNo int `json:"step_no"`
+		StepNo   int    `json:"step_no"`
+		Expected string `json:"expected_tree_sha,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 		return
 	}
-	treeSHA, err := run.RewindToStep(r.Context(), s.Store, s.WorkspaceRoot, runID, body.StepNo)
+	treeSHA, err := run.RewindToStep(r.Context(), s.Store, s.WorkspaceRoot, runID, body.StepNo, body.Expected)
 	if err != nil {
 		code := http.StatusConflict
 		if errors.Is(err, sql.ErrNoRows) {

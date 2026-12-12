@@ -196,7 +196,7 @@ async function refreshAll() {
     th.scope = "row";
     th.textContent = a.approval_id;
     const tdSc = document.createElement("td");
-    tdSc.textContent = `${a.action_scope} → ${a.target_resource}`;
+    tdSc.textContent = `${a.action_scope} → ${a.target_resource} · ${a.run_id || "—"} · ${new Date(a.expires_at*1000).toISOString()}`;
     const tdRk = document.createElement("td");
     tdRk.textContent = String(a.risk_score_bps);
     const tdSt = document.createElement("td");
@@ -207,7 +207,13 @@ async function refreshAll() {
       btn.type = "button";
       btn.className = "primary";
       btn.textContent = "Sign Challenge";
-      btn.addEventListener("click", () => signAndApprove(a.approval_id, a.risk_score_bps).catch((e) => alert(e.message)));
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          if (a.risk_score_bps >= 7500 || a.action_scope === "trust_core_override") await verifyApproval(a);
+          else if (confirm(tdSc.textContent)) await signAndApprove(a.approval_id, a.risk_score_bps);
+        } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+      });
       tdBtn.appendChild(btn);
     } else {
       tdBtn.textContent = a.auth_assurance || "decided";
@@ -223,7 +229,94 @@ async function refreshAll() {
   );
 }
 
+const b64 = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+async function pairAuthenticator() {
+  const el = document.getElementById("inp-enroll");
+  if (!el.value.trim()) throw new Error("Enrollment code required");
+  const device = await navigator.credentials.create({publicKey: {
+    rp: {name: "LeanRein"}, challenge: crypto.getRandomValues(new Uint8Array(32)),
+    user: {id: crypto.getRandomValues(new Uint8Array(16)), name: "operator", displayName: "LeanRein operator"},
+    pubKeyCredParams: [{type: "public-key", alg: -7}], authenticatorSelection: {userVerification: "required"}
+  }});
+  const spki = device.response.getPublicKey();
+  if (!spki || device.response.getPublicKeyAlgorithm() !== -7) throw new Error("ES256 required");
+  const id = "uv-" + device.id;
+  await apiJSON("POST", "/api/v1/devices", {
+    enrollment_code: el.value.trim(), device_id: id, device_label: "WebAuthn ES256",
+    public_key_pem: "-----BEGIN PUBLIC KEY-----\n" + b64(spki) + "\n-----END PUBLIC KEY-----\n"
+  });
+  el.value = "";
+  document.getElementById("uv-id").value = id;
+  await refreshAll();
+}
+
+// Convert the authenticator's DER pair to canonical low-S via the same P-256 path as WebCrypto.
+function canonicalSignature(buffer) {
+  const bytes = new Uint8Array(buffer), pair = new Uint8Array(64);
+  let pos = 2;
+  if (bytes[0] !== 48 || bytes[1] !== bytes.length-2) throw new Error("Invalid ES256 sequence");
+  for (const end of [32,64]) {
+    if (bytes[pos++] !== 2) throw new Error("Invalid ES256 integer");
+    const size = bytes[pos++];
+    if (!size || size > 33 || (size === 33 && bytes[pos] !== 0)) throw new Error("Invalid ES256 length");
+    pair.set(bytes.slice(pos+Math.max(0,size-32),pos+size),end-Math.min(size,32));
+    pos += size;
+  }
+  if (pos !== bytes.length) throw new Error("Trailing signature data");
+  return toHex(p1363ToAsn1Der(pair));
+}
+
+async function verifyApproval(a) {
+  const id = document.getElementById("uv-id").value.trim();
+  const token = currentToken();
+  if (!navigator.onLine || !id.startsWith("uv-")) throw new Error("Connect an enrolled authenticator");
+  const reply = await apiJSON("POST", `/api/v1/approvals/${encodeURIComponent(a.approval_id)}/challenge`, {device_id:id});
+  const ch = reply.challenge;
+  if (a.status !== "pending" || ch.project_id !== a.project_id || ch.target_approval_id !== a.approval_id ||
+      ch.action_scope !== a.action_scope || ch.target_resource !== a.target_resource ||
+      ch.canonical_args_hash !== a.canonical_args_hash || ch.summary_sha256 !== a.summary_sha256)
+    throw new Error("Review changed. Refresh before signing.");
+  let hash = "";
+  if (a.action_scope === "trust_core_override") {
+    const file = document.getElementById("patch").files[0];
+    if (!file || file.size > 524288) throw new Error("Select a UTF-8 diff up to 512 KiB");
+    const bytes = await file.arrayBuffer();
+    const range = ch.canonical_args_hash.split(":")[0];
+    const prefix = /^[a-f0-9]{40}\.\.[a-f0-9]{40}$/.test(range) ? range+"\n" : "";
+    const bound = await new Blob([prefix,bytes]).arrayBuffer();
+    hash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256",bound)));
+    if (!ch.canonical_args_hash.endsWith(":"+hash)) throw new Error("Diff mismatch");
+    const preview = document.getElementById("patch-view");
+    preview.textContent = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    if (preview.dataset.hash !== hash + a.approval_id) {
+      preview.dataset.hash = hash + a.approval_id;
+      throw new Error("Review the displayed diff and select Sign again");
+    }
+  }
+  if (!confirm([a.project_id,a.run_id,a.approval_id,a.action_scope,a.target_resource,ch.canonical_args_hash,
+               new Date(ch.expires_at*1000).toISOString()].join("\n"))) return;
+  const credential = await navigator.credentials.get({publicKey: {
+    challenge: new TextEncoder().encode(reply.signing_message), userVerification:"required",
+    allowCredentials:[{type:"public-key", id:Uint8Array.from(atob(id.slice(3).replaceAll("-","+").replaceAll("_","/")), c=>c.charCodeAt(0))}]
+  }});
+  const sig = credential.response;
+  if (!navigator.onLine || token !== currentToken() || Date.now() >= ch.expires_at*1000) throw new Error("Refresh required");
+  await apiJSON("POST", `/api/v1/approvals/${encodeURIComponent(a.approval_id)}`, {
+    device_id:id, challenge_id:ch.challenge_id, webauthn_assertion: {
+      rp_id:location.hostname, authenticator_data_b64:b64(sig.authenticatorData),
+      client_data_json_b64:b64(sig.clientDataJSON), signature_hex:canonicalSignature(sig.signature), displayed_diff_sha256:hash
+    }
+  });
+  await refreshAll();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("inp-token").addEventListener("input", () => {
+    activeDevice = null;
+    for (const id of ["devices-tbody","approvals-tbody","status-list","audit-box","patch-view"]) clearNode(document.getElementById(id));
+    document.getElementById("patch-view").dataset.hash = "";
+  });
+  document.getElementById("btn-uv")?.addEventListener("click", () => pairAuthenticator().catch(e=>alert(e.message)));
   document.getElementById("btn-refresh").addEventListener("click", () => refreshAll().catch((e) => alert(e.message)));
   document.getElementById("btn-pair").addEventListener("click", () => pairBrowserDeviceExplicit().catch((e) => alert(e.message)));
   document.getElementById("btn-sim-approval").addEventListener("click", async () => {

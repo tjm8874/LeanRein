@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LeanRein · 作業デスク</title>
+  <link rel="stylesheet" href="/desk.css">
+  <script defer src="/desk.js"></script>
+</head>
+<body>
+<header>
+  <strong><span class="mark">L</span> LeanRein</strong>
+  <a id="project" target="_blank" rel="noopener">接続中</a>
+  <span id="budget"></span>
+  <span id="sync" role="status">同期中</span>
+  <button id="refresh">再接続</button>
+</header>
+<div id="notice" role="alert" hidden></div>
+<main>
+ <nav>
+  <h2>会話と実行</h2>
+  <form id="find"><input aria-label="履歴検索" id="query" placeholder="履歴を検索" required><button>検索</button></form>
+  <div id="hits"></div>
+  <select id="filter" aria-label="実行状態"><option value="">すべての状態</option><option value="active">実行中・待機中</option><option value="end">終了</option></select>
+  <div id="sessions"></div>
+  <h2>承認待ち <small id="count"></small></h2><div id="approvals"></div>
+  <a id="sign" target="_blank" rel="noopener">署名・端末管理を開く ↗</a>
+ </nav>
+ <section>
+  <div class="row"><h1 id="title">会話</h1><button id="parent" hidden>分岐元</button><button id="fork">ここから分岐</button></div>
+  <small id="session"></small>
+  <div id="feed" aria-live="polite"></div>
+  <form id="compose">
+   <div class="row"><select id="mode" aria-label="モード"><option value="ask">Ask · 質問</option><option value="plan">Plan · 計画</option><option value="act">Act · 実行登録</option></select>
+    <small id="model">local-qwen4 · 直近12件まで</small></div>
+   <textarea id="message" rows="4" aria-label="依頼" placeholder="出荷一覧に搬入予定日を追加するには？" required></textarea>
+   <div class="row"><button type="button" id="estimate">費用見積もり</button><button class="primary" id="send">質問する</button></div>
+  </form>
+  <output id="response" aria-live="polite"></output>
+ </section>
+ <aside>
+  <h2>実行状況</h2>
+  <div id="run"></div>
+  <div class="row"><button id="takeover">操作権を取得</button><button id="give">返却</button><button id="cancel" class="danger">中止</button></div>
+  <details open><summary>変更と復元</summary>
+    <label>対象ファイル（1行に1件）<textarea id="files" rows="2" placeholder="src/orders.py"></textarea></label>
+    <label>ステップ <input id="step" type="number" min="0" value="0"></label>
+    <div class="row"><button id="snapshot">復元点を保存</button><button id="diff">差分を確認</button></div>
+    <pre id="patch"></pre>
+    <p>差分は選択ファイルのみ。復元は Git スナップショット全体に及びます。通知、DB、課金は戻りません。</p>
+    <button class="danger" id="rewind" disabled>確認した復元点に戻す</button>
+  </details>
+  <details><summary>検証結果と監査記録</summary><pre id="trace"></pre></details>
+  <p>テストと配布はホストが管理します。未確認の結果は成功とみなしません。</p>
+ </aside>
+</main>
+</body>
+</html>

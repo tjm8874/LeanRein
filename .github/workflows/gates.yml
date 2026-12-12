@@ -71,3 +71,8 @@ jobs:
           npm ci --prefix "$scratch" --ignore-scripts --no-audit --no-fund
           export NODE_PATH="$scratch/node_modules" CHROME_BIN="$(command -v google-chrome)"
           python3 tests/embedding.py "$scratch/previous" ./leanrein --browser
+          mkdir "$scratch/v18"
+          git archive c6b4e80547f0d36cd521dcd3e5197f178a2f60c1 | tar -x -C "$scratch/v18"
+          (cd "$scratch/v18" && CGO_ENABLED=0 go build -o "$scratch/preview" ./cmd/leanrein)
+          python3 tests/embedding.py "$scratch/preview" ./leanrein
+          python3 tests/clients.py ./leanrein --browser

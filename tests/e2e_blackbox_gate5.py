@@ -5,8 +5,8 @@ Exercises the compiled pure-Go static binary (`dist/leanrein-<os>-<arch>`) acros
 while enforcing 100% zero-drift synchronization against the live Go AST:
   0. Live Go AST <-> OpenAPI v1 <-> PWA (`web/app.js`) <-> CLI subcommand parity (`gen_core_api_reference.py --dump-ast-json`)
   1. Out-of-process binary lifecycle (`init`, `serve`, CLI usage inventory, `0600` token, out-of-workspace SQLite DB, CSP, clean SIGTERM & `PRAGMA integrity_check`)
-  2. Bidirectional 1-to-1 route parity (`71/71` operations) + 71-operation Auth/DNS-Rebinding/CSRF security matrix scan
-  3. Complete 71-operation stateful lifecycle (100% positive HTTP operation execution + outbound request JSON field AST validation + inbound 2xx key validation)
+  2. Bidirectional 1-to-1 route parity (`72/72` operations) + 72-operation Auth/DNS-Rebinding/CSRF security matrix scan
+  3. Complete 72-operation stateful lifecycle (100% positive HTTP operation execution + outbound request JSON field AST validation + inbound 2xx key validation)
   4. Barrier-synchronized concurrency races (approve-vs-reject race, 8-way parallel 6-tier budget ceiling race, 6-way outbox single-winner lease race, >1MiB payload guard)
   5. Multi-surface MCP parity (`leanrein mcp-serve` over real stdio + `/api/v1/mcp` Streamable HTTP + 6/6 MCP tool AST schema & execution coverage + Fake LLM upstream)
   6. Live Web/Mobile PWA DOM + real W3C WebCrypto P-256 low-S execution (`tests/e2e_pwa_webcrypto.mjs`)
@@ -665,6 +665,10 @@ def main() -> None:
             )
             assert sc_unscrub == 409, "Tombstone restoration MUST be blocked by SQLite trigger!"
             exercised_positive_ops.add(("PATCH", "/api/v1/topics/share-items/{item_id}"))
+
+            sc, _, index = http_call(base_url, "GET", "/api/v1/sessions", session_token)
+            assert sc == 200 and any(s["session_id"]=="sess-e2e" for s in json.loads(index)["sessions"])
+            check_keys("GET", "/api/v1/sessions", json.loads(index))
 
             # 3.4 Run Lifecycle, Monotonic Taint, Takeover/Return, Step Loop, Snapshot -> LINE#HASH Edit -> Rewind
             sc, _, r_run = http_call(

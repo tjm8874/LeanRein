@@ -1094,6 +1094,7 @@ DOMAIN_GROUPS: list[tuple[str, str, list[str]]] = [
         "Append-only session events, Japanese/English FTS5 trigram search, point-in-time fork isolation, deterministic SSE replay, irreversible tombstones, terminating agent loop, worktree snapshots/rewind, and `LINE#HASH` atomic edits.",
         [
             "/api/v1/artifacts/{artifact_id}",
+            "/api/v1/sessions",
             "/api/v1/sessions/{session_id}/events",
             "/api/v1/sessions/{session_id}/fork",
             "/api/v1/sessions/{session_id}/stream",

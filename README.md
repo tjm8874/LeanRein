@@ -70,9 +70,9 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.18.0` / Spec SSOT: `v0.9.5`)
+## 5. Repository Layout & Latest Status (Release: `v1.19.0` / Spec SSOT: `v0.9.5`)
 
-### v1.18.0 · Embedded API v1 available for single-project hosts · CLI and GUI preview
+### v1.19.0 · Operator CLI and GUI for the single-project embedding API
 
 See the [CLI and GUI design contract](doc/AgentHarness2026.md) introduced in v1.17.1.
 
