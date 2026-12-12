@@ -231,7 +231,8 @@ print(
 )
 PY
 
-echo "=== [Gate 2G] Lean 4 Verification Coverage & Critical-Domain Ratchet (v0.9.0) ==="
+echo "=== [Gate 2G] Lean 4 Verification Coverage & Critical-Domain Ratchet (v0.11.0) ==="
+python3 ci/test_scope_drift.py
 python3 "$ROOT_DIR/ci/measure_lean_coverage.py" "$ROOT_DIR" \
   --config "$ROOT_DIR/ci/lean_coverage.toml" \
   --baseline "$ROOT_DIR/ci/lean_coverage_baseline.json" \

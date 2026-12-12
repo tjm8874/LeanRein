@@ -1,4 +1,4 @@
-# LeanRein Mandatory Lean 4 Verification Coverage Gate (Gate 2G, synced from lean-verified-factory v0.9.0)
+# LeanRein Mandatory Lean 4 Verification Coverage Gate (Gate 2G, synced from lean-verified-factory v0.11.0)
 # Protected under `ci/**` in `ci/trust_core.paths` and `CODEOWNERS`.
 
 [coverage]
@@ -18,6 +18,7 @@ exclude_globs = [
 critical_globs = [
   "internal/policy/**",
   "internal/store/**",
+  "internal/run/control.go",
   "db/schema.sql",
 ]
 generated_globs = [
@@ -26,7 +27,7 @@ generated_globs = [
 extracted_functions = []
 
 [thresholds]
-# Strict fail-closed floors on Critical Domain (`internal/policy/**`, `internal/store/**`, `db/schema.sql`).
+# Strict fail-closed floors on Critical Domain (`internal/policy/**`, `internal/store/**`, `internal/run/control.go`, `db/schema.sql`).
 # Combined with `--baseline ci/lean_coverage_baseline.json --ratchet` so coverage can only move upward.
 min_const_ssot_pct = 14.0
 min_const_verified_pct = 14.0
