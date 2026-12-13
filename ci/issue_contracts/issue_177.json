@@ -1,0 +1,18 @@
+{
+  "issue": 177,
+  "base_commit": "c87f974f6b283c9357cf1fbb13f0a4cd86ce9e87",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue177_test.go",
+  "repro_test": "TestIssue177_EnvCheckScansImportedModuleData",
+  "required_production_callsites": [
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "env\\.header\\.moduleData"
+    },
+    {
+      "file": "ci/check_lean_spec_faithfulness.py",
+      "pattern": "ENV_JUNK_MODULE:"
+    }
+  ],
+  "expected_failure": "ISSUE_177_ENV_CHECK_MISSED_IMPORTED_VACUOUS_THEOREM"
+}

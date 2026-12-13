@@ -152,11 +152,17 @@ partial def inspectTheoremExpr (declName : Name) (ty : Expr) : MetaM Unit := do
 open Lean in
 #eval show MetaM Unit from do
   let env ← getEnv
-  for (declName, info) in env.constants.map₂.toList do
-    if declName.isInternal then continue
-    match info with
-    | .thmInfo ti => inspectTheoremExpr declName ti.type
-    | _ => pure ()
+  -- Walk imported moduleData for every selected module (env.constants.map₂ only has stdin helpers, #177).
+  for mod in #[{module_names}] do
+    let some idx := env.getModuleIdx? mod | throwError "Missing module {{mod}}"
+    let decls := env.header.moduleData[idx.toNat]!.constants
+    let mut checked := 0
+    for info in decls do
+      if info.name.isInternal then continue
+      if let .thmInfo ti := info then
+        inspectTheoremExpr info.name ti.type
+        checked := checked + 1
+    IO.println s!"ENV_JUNK_MODULE:{{decls.size}}:{{checked}}:{{mod}}"
   IO.println "ENV_JUNK_SCAN_DONE"
 """
 
@@ -661,30 +667,96 @@ def parse_env_scan_output(stdout: str) -> dict:
     }
 
 
-def run_env_junk_scan(root: Path, modules: list[str]) -> dict:
-    """MetaM Expr AST scan via `lake env lean --stdin`."""
-    if not modules:
+_MOD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(\.[A-Za-z_][A-Za-z0-9_']*)*$")
+
+
+def _select_env_modules(root: Path, modules: list[str]) -> list[str]:
+    """Discover or validate target Lean modules, preserving executable entrypoint (`def main`) exclusion."""
+    raw = list(modules)
+    if not raw:
         for fp in sorted(root.rglob("*.lean")):
-            if ".lake" in fp.parts or fp.name == "lakefile.lean":
+            if ".lake" in fp.relative_to(root).parts or fp.name == "lakefile.lean":
                 continue
-            # (#146) Skip executable entrypoint files that define `def main` to avoid duplicate `main` clashes.
+            # (#146, #177) Skip executable entrypoint files that define `def main` to avoid duplicate `main` clashes.
             if re.search(r"(?m)^def\s+main\b", fp.read_text(encoding="utf-8", errors="replace")):
                 continue
-            modules.append(".".join(fp.relative_to(root).with_suffix("").parts))
-    if not modules:
-        return {"status": "FAIL", "detail": "No Lean modules found"}
-    script = ENV_JUNK_LEAN_TEMPLATE.format(imports="\n".join(f"import {m}" for m in modules))
+            raw.append(".".join(fp.relative_to(root).with_suffix("").parts))
+    selected: list[str] = []
+    seen: set[str] = set()
+    for mod in raw:
+        if not _MOD_NAME_RE.fullmatch(mod):
+            raise ValueError(f"Invalid Lean module name: {mod!r}")
+        if mod not in seen:
+            seen.add(mod)
+            selected.append(mod)
+    return selected
+
+
+def _scan_counts(stdout: str, names: list[str], root: Path) -> dict:
+    """Verify per-module declaration/theorem scan counts and terminal completion marker (#177)."""
+    records = [s for s in stdout.splitlines() if s.startswith("ENV_")]
+    if not records or records[-1] != "ENV_JUNK_SCAN_DONE" or records.count("ENV_JUNK_SCAN_DONE") != 1:
+        raise ValueError("Expected one terminal ENV_JUNK_SCAN_DONE marker")
+    counts: dict[str, dict[str, int]] = {}
+    for line in records[:-1]:
+        if re.fullmatch(r"ENV_(JUNK_CANDIDATE|VACUOUS|UNGUARDED):.+::.+", line):
+            continue
+        match = re.fullmatch(r"ENV_JUNK_MODULE:([0-9]{1,12}):([0-9]{1,12}):(.+)", line)
+        if not match:
+            raise ValueError(f"Malformed scan record: {line[:120]}")
+        decls, checked = map(int, match.group(1, 2))
+        module = match.group(3)
+        if module in counts or checked > decls:
+            raise ValueError(f"Duplicate or inconsistent counts for {module}")
+        source = root.joinpath(*module.split(".")).with_suffix(".lean")
+        if module in names and source.is_file():
+            lines = strip_lean_comments(source.read_text(encoding="utf-8", errors="replace"))
+            expected = sum(bool(DECL_START_RE.match(text)) for _, text in lines)
+            if checked < expected:
+                raise ValueError(f"{module}: checked {checked} theorems, expected at least {expected}")
+        counts[module] = {"declarations": decls, "theorems": checked}
+    if not any(c["declarations"] for c in counts.values()):
+        raise ValueError("No declarations found in the selected modules")
+    if list(counts) != names:
+        raise ValueError("Missing or unexpected module counts")
+    return counts
+
+
+def run_env_junk_scan(root: Path, modules: list[str]) -> dict:
+    """MetaM Expr AST scan over imported `env.header.moduleData` via `lake env lean --stdin` (#177)."""
     try:
-        proc = subprocess.run(["lake", "env", "lean", "--stdin"], input=script, cwd=str(root), capture_output=True, text=True, timeout=300)
-    except FileNotFoundError:
-        return {"status": "FAIL", "detail": "`lake` binary not found on PATH"}
+        names = _select_env_modules(root, modules)
+        if not names:
+            raise ValueError("No Lean modules found")
+        script = ENV_JUNK_LEAN_TEMPLATE.format(
+            imports="\n".join(f"import {m}" for m in names),
+            module_names=", ".join("`" + m for m in names),
+        )
+        proc = subprocess.run(
+            ["lake", "env", "lean", "--stdin"],
+            input=script,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=300,
+        )
+        if proc.returncode != 0:
+            raise ValueError(f"Lean scan failed ({proc.returncode}): {(proc.stderr or proc.stdout)[-400:]}")
+        counts = _scan_counts(proc.stdout, names, root)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {"status": "FAIL", "detail": str(exc)}
     parsed = parse_env_scan_output(proc.stdout)
     has_env_violations = bool(parsed["env_vacuous"] or parsed["env_unguarded"])
     return {
-        "status": "PASS" if (proc.returncode == 0 and not has_env_violations) else "FAIL",
-        "modules_checked": len(modules),
+        "status": "PASS" if not has_env_violations else "FAIL",
+        "modules_checked": len(counts),
+        "declarations_checked": sum(c["declarations"] for c in counts.values()),
+        "theorems_checked": sum(c["theorems"] for c in counts.values()),
+        "modules_without_theorems": [m for m, c in counts.items() if not c["theorems"]],
+        "module_counts": counts,
         **parsed,
-        "stderr": proc.stderr[-400:] if proc.returncode != 0 else "",
+        "stderr": proc.stderr[-400:],
     }
 
 
@@ -900,6 +972,9 @@ def main() -> int:
             print(f"SPEC FAITHFULNESS FAIL ({res['violations']} violations in {res['theorems_scanned']} theorems):")
             for f in res["findings"]:
                 print(f"  [{f['rule']}] {f['file']}:{f['line']} ({f['theorem']}) -> {f['detail']}")
+            if "env_check" in res and res["env_check"].get("status") != "PASS":
+                ec = res["env_check"]
+                print(f"  [env_check] detail={ec.get('detail', '')} vacuous={ec.get('env_vacuous', [])} unguarded={ec.get('env_unguarded', [])}")
     return 0 if res["status"] == "PASS" else 1
 
 
