@@ -42,9 +42,15 @@ var legacyTriggerSHA = map[string]string{
 	"23372f546784b2a73272acfbf5ff6b66a410d8a9d3cffac34e6c6bc48d0100dd": "paired_device_guard_upd",           // v1.19.0
 	"608901be5cf87a79fcba97ea642d1d9e703382569385ab70e187146252570ec0": "owner_playbook_guard_ins",          // v1.19.0
 	"442acc09a969068fd07d8ae5acabd5929615e0fef2262c908c1fb5d478498b62": "owner_playbook_guard_upd",          // v1.19.0
-	"bcf581695ad812436ad2b333f756aaff48fe389e88a50c61793d7244cd6c1819": "merge_policy_owner_only_ins",       // v1.19.0
-	"b5a63387884656ba907f9cad653433750d05b47c38a447db0be25e42220edb2b": "merge_policy_owner_only_upd",       // v1.19.0
-	"cbbc92b759c4fe0ea41b1f82897dbbb57463f72a585f0db1c13797be37eaa76c": "owner_change_revokes_merge_policies", // v1.19.0
+	"bcf581695ad812436ad2b333f756aaff48fe389e88a50c61793d7244cd6c1819": "merge_policy_owner_only_ins",                       // v1.19.0
+	"b5a63387884656ba907f9cad653433750d05b47c38a447db0be25e42220edb2b": "merge_policy_owner_only_upd",                       // v1.19.0
+	"cbbc92b759c4fe0ea41b1f82897dbbb57463f72a585f0db1c13797be37eaa76c": "owner_change_revokes_merge_policies",               // v1.19.0
+	"cafb7b32499afa8cc9dbc6b17cd0f1789f4cf7633ca3284d74d442d39835f84d": "space_member_guard_ins",                            // v1.19.0
+	"a20f76e306e588d8902252269c96214120627ff1a6c84949492ea3fcfd406fe0": "space_member_guard_upd",                            // v1.19.0
+	"9625f273acd8227bf318f51217974983af172b936632646b342af7f87d6e033e": "revoke_cascades_space_members",                     // v1.19.0
+	"bf7793bf1c8d710c22b6371ec7a9542547f030b5602cdd69e09afca8ccd29cba": "external_effects_consume_approval",                 // v1.19.0
+	"0abd22659caff7d6b2b333e57beec05dd33d88f4e050043e94f16f635fd18e41": "project_egress_downgrade_evicts_external",          // v1.19.0
+	"2cf9b73577f06543ab639a24b621765022d44aabf8968b60ea417cbbc2d880d4": "consent_revocation_cancels_prepared_peer_dispatch", // v1.19.0
 }
 
 type canonicalSchemaObjects struct {

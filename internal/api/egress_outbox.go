@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/config"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/store"
 )
 
@@ -137,6 +138,22 @@ func (s *Server) handleAddSpaceMember(w http.ResponseWriter, r *http.Request) {
 		body.ProjectID = s.ProjectID
 	}
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		var memberActive int
+		var tz, tr, infEgress, chanEgress string
+		if e := tx.QueryRowContext(r.Context(),
+			`SELECT
+			   EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND principal_id = ? AND role IN ('owner','admin','member','reviewer','viewer')),
+			   COALESCE((SELECT trust_zone FROM principals WHERE principal_id = ?), ''),
+			   COALESCE((SELECT pc.transport FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = ?), ''),
+			   COALESCE((SELECT inference_egress FROM projects WHERE id = ?), ''),
+			   COALESCE((SELECT channel_connector_egress FROM projects WHERE id = ?), '')`,
+			body.ProjectID, body.PrincipalID, body.PrincipalID, body.PrincipalID, body.ProjectID, body.ProjectID,
+		).Scan(&memberActive, &tz, &tr, &infEgress, &chanEgress); e != nil {
+			return e
+		}
+		if !policy.CanJoinSpaceMember(memberActive == 1, tz, tr, infEgress, chanEgress, body.EditorMode) {
+			return fmt.Errorf("space_member_guard: denied joining space %s as %s", sessID, body.PrincipalID)
+		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,

@@ -1,0 +1,18 @@
+{
+  "issue": 175,
+  "base_commit": "8c644d33fab23d43907f7a431345493b71c3561a",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue174_175_test.go",
+  "repro_test": "TestIssue175_LinearizabilityAndKeysetRelationalSpec",
+  "required_production_callsites": [
+    {
+      "file": "spec/LeanRein/RelationalSqlSpec.lean",
+      "pattern": "theorem keyset_pagination_complete_and_unique"
+    },
+    {
+      "file": "spec/LeanRein/OracleCli.lean",
+      "pattern": "rel-keyset-batch"
+    }
+  ],
+  "expected_failure": "ISSUE_175_LINEARIZABILITY_KEYSET_MISSING"
+}

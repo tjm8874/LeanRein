@@ -250,4 +250,234 @@ theorem multitable_confirmed_effect_no_refund_ledger
     u.state ≠ .refunded :=
   hJoint e he hLink hStatus
 
+/-! ## 6. Ordered Keyset Cursor Pagination Equivalence (SQLution Order Semantics, #170/#175) -/
+
+/-- Projection of a `sessions` / `runs` index row onto its strict total-order tie-break key
+    mirroring `ORDER BY updated_at DESC, id ASC`. -/
+structure KeysetRow where
+  updatedAt : Nat
+  id        : String
+  deriving DecidableEq, Repr
+
+/-- Strict total order matching `ORDER BY updated_at DESC, id ASC`. -/
+def keysetLt (a b : KeysetRow) : Bool :=
+  decide (b.updatedAt < a.updatedAt) || (a.updatedAt == b.updatedAt && decide (a.id < b.id))
+
+/-- Witness that a finite list of rows is strictly ascending in `keysetLt` order
+    (equivalently, strictly ordered under `ORDER BY updated_at DESC, id ASC` with unique PK `id`). -/
+def isStrictlySorted : List KeysetRow → Prop
+  | []           => True
+  | [_]          => True
+  | a :: b :: rs => keysetLt a b = true ∧ isStrictlySorted (b :: rs)
+
+/-- Keyset cursor filter mirroring `WHERE updated_at < cur.updated_at OR (updated_at = cur.updated_at AND id > cur.id)`. -/
+def keysetAfter (cur : KeysetRow) (rows : List KeysetRow) : List KeysetRow :=
+  rows.filter (fun r => keysetLt cur r)
+
+/-- Single bounded keyset page mirroring `LIMIT (limit + 1)` with `has_more` peek. -/
+def keysetPage (rows : List KeysetRow) (cur : Option KeysetRow) (limit : Nat) :
+    List KeysetRow × Option KeysetRow :=
+  let eligible := match cur with
+    | none   => rows
+    | some c => keysetAfter c rows
+  let page := eligible.take limit
+  let nextCur := if eligible.length > limit then page.getLast? else none
+  (page, nextCur)
+
+/-- Repeatedly traverse pages via `nextCur` until `nextCur = none` (bounded by fuel). -/
+def collectKeysetPages (rows : List KeysetRow) (limit : Nat) :
+    Nat → Option KeysetRow → List KeysetRow
+  | 0, _         => []
+  | fuel + 1, cur =>
+    let (page, nextCur) := keysetPage rows cur limit
+    match nextCur with
+    | none    => page
+    | some nc => page ++ collectKeysetPages rows limit fuel (some nc)
+
+theorem keysetLt_irrefl (a : KeysetRow) : keysetLt a a = false := by
+  unfold keysetLt
+  have h2 : decide (a.id < a.id) = false := decide_eq_false (fun h => Std.lt_irrefl h)
+  simp [h2]
+
+theorem keysetLt_trans {a b c : KeysetRow}
+    (hab : keysetLt a b = true) (hbc : keysetLt b c = true) :
+    keysetLt a c = true := by
+  unfold keysetLt at hab hbc ⊢
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hab hbc ⊢
+  rcases hab with h1 | ⟨heq1, hid1⟩
+  · rcases hbc with h2 | ⟨heq2, _⟩
+    · exact Or.inl (Nat.lt_trans h2 h1)
+    · exact Or.inl (heq2 ▸ h1)
+  · rcases hbc with h2 | ⟨heq2, hid2⟩
+    · exact Or.inl (heq1 ▸ h2)
+    · exact Or.inr ⟨heq1.trans heq2, Trans.trans hid1 hid2⟩
+
+private theorem strictlySorted_tail {x : KeysetRow} {xs : List KeysetRow}
+    (h : isStrictlySorted (x :: xs)) : isStrictlySorted xs := by
+  cases xs with
+  | nil => trivial
+  | cons y ys => exact h.2
+
+private theorem strictlySorted_head_lt_all {x : KeysetRow} {xs : List KeysetRow}
+    (h : isStrictlySorted (x :: xs)) : ∀ y ∈ xs, keysetLt x y = true := by
+  induction xs generalizing x with
+  | nil => intro y hy; simp at hy
+  | cons z zs ih =>
+    intro y hy
+    rcases List.mem_cons.mp hy with rfl | hmem
+    · exact h.1
+    · exact keysetLt_trans h.1 (ih h.2 y hmem)
+
+private theorem filter_all_true {α : Type} (p : α → Bool) (xs : List α)
+    (h : ∀ x ∈ xs, p x = true) : xs.filter p = xs := by
+  induction xs with
+  | nil => rfl
+  | cons a as ih =>
+    have ha : p a = true := h a (by simp)
+    have has : ∀ x ∈ as, p x = true := fun x hx => h x (by simp [hx])
+    simp [ha, ih has]
+
+private theorem filter_all_false {α : Type} (p : α → Bool) (xs : List α)
+    (h : ∀ x ∈ xs, p x = false) : xs.filter p = [] := by
+  induction xs with
+  | nil => rfl
+  | cons a as ih =>
+    have ha : p a = false := h a (by simp)
+    have has : ∀ x ∈ as, p x = false := fun x hx => h x (by simp [hx])
+    simp [ha, ih has]
+
+private theorem keysetLt_asymm {a b : KeysetRow} (h : keysetLt a b = true) :
+    keysetLt b a = false := by
+  cases hba : keysetLt b a
+  · rfl
+  · exfalso
+    have hcontra := keysetLt_trans h hba
+    rw [keysetLt_irrefl] at hcontra
+    contradiction
+
+private theorem strictlySorted_drop {xs : List KeysetRow} (h : isStrictlySorted xs) (n : Nat) :
+    isStrictlySorted (xs.drop n) := by
+  induction xs generalizing n with
+  | nil => simp [isStrictlySorted]
+  | cons x xs ih =>
+    cases n with
+    | zero => exact h
+    | succ k => exact ih (strictlySorted_tail h) k
+
+private theorem keysetAfter_last_of_take_eq_drop (rows : List KeysetRow) (limit : Nat)
+    (hSorted : isStrictlySorted rows) (hLim : 0 < limit) (hMore : rows.length > limit) :
+    ∃ c, (rows.take limit).getLast? = some c ∧ keysetAfter c rows = rows.drop limit := by
+  induction rows generalizing limit with
+  | nil => simp at hMore
+  | cons x xs ih =>
+    cases limit with
+    | zero => omega
+    | succ k =>
+      cases k with
+      | zero =>
+        refine ⟨x, by simp, ?_⟩
+        unfold keysetAfter
+        simp only [List.filter_cons, keysetLt_irrefl, Bool.false_eq_true, ↓reduceIte, List.drop_succ_cons, List.drop_zero]
+        exact filter_all_true _ xs (strictlySorted_head_lt_all hSorted)
+      | succ m =>
+        have hMore' : xs.length > m + 1 := by simp at hMore; omega
+        have hSorted' : isStrictlySorted xs := strictlySorted_tail hSorted
+        rcases ih (m + 1) hSorted' (by omega) hMore' with ⟨c, hLast, hAfter⟩
+        have hTakeNe : (xs.take (m + 1)) ≠ [] := by
+          intro hNil
+          rw [hNil] at hLast
+          simp at hLast
+        have hLastCons : ((x :: xs).take (m + 2)).getLast? = some c := by
+          simp only [List.take_succ_cons]
+          cases hT : xs.take (m + 1) with
+          | nil => exact absurd hT hTakeNe
+          | cons y ys =>
+            rw [hT] at hLast
+            simpa [List.getLast?_cons_cons] using hLast
+        have hcMem : c ∈ xs := by
+          have hcInTake : c ∈ xs.take (m + 1) := List.mem_of_getLast? hLast
+          exact List.mem_of_mem_take hcInTake
+        have hxc : keysetLt x c = true := strictlySorted_head_lt_all hSorted c hcMem
+        have hcx : keysetLt c x = false := keysetLt_asymm hxc
+        refine ⟨c, hLastCons, ?_⟩
+        unfold keysetAfter at hAfter ⊢
+        simp [hcx, hAfter]
+
+private theorem filter_comp_of_imp {α : Type} (p q : α → Bool) (xs : List α)
+    (hImp : ∀ x ∈ xs, p x = true → q x = true) :
+    xs.filter p = (xs.filter q).filter p := by
+  induction xs with
+  | nil => rfl
+  | cons a as ih =>
+    have hTail : ∀ x ∈ as, p x = true → q x = true := fun x hx hp => hImp x (by simp [hx]) hp
+    cases hpa : p a
+    · cases hqa : q a <;> simp [hpa, hqa, ih hTail]
+    · have hqa : q a = true := hImp a (by simp) hpa
+      simp [hpa, hqa, ih hTail]
+
+private theorem collectKeysetPages_suffix (rows : List KeysetRow) (limit : Nat)
+    (hLim : 0 < limit) :
+    ∀ (fuel : Nat) (suffix : List KeysetRow) (cur : Option KeysetRow),
+      (match cur with | none => rows | some c => keysetAfter c rows) = suffix →
+      isStrictlySorted suffix →
+      suffix.length < fuel →
+      collectKeysetPages rows limit fuel cur = suffix := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro suffix cur _ _ hFuel
+    omega
+  | succ f ih =>
+    intro suffix cur hEq hSufSorted hFuel
+    unfold collectKeysetPages keysetPage
+    rw [hEq]
+    by_cases hMore : suffix.length > limit
+    · rcases keysetAfter_last_of_take_eq_drop suffix limit hSufSorted hLim hMore with ⟨c, hLast, hDrop⟩
+      have hNextEq : keysetAfter c rows = suffix.drop limit := by
+        cases cur with
+        | none =>
+          subst hEq
+          exact hDrop
+        | some prev =>
+          dsimp only at hEq
+          have hAllPrev : ∀ r ∈ rows, keysetLt c r = true → keysetLt prev r = true := by
+            intro r _ hcr
+            have hcInSuf : c ∈ suffix := List.mem_of_mem_take (List.mem_of_getLast? hLast)
+            rw [← hEq] at hcInSuf
+            have hpc : keysetLt prev c = true := (List.mem_filter.mp hcInSuf).2
+            exact keysetLt_trans hpc hcr
+          have hFilterComp := filter_comp_of_imp (fun r => keysetLt c r) (fun r => keysetLt prev r) rows hAllPrev
+          unfold keysetAfter at hEq hDrop ⊢
+          rw [hFilterComp, hEq]
+          exact hDrop
+      simp only [hMore, ↓reduceIte, hLast]
+      have hDropLen : (suffix.drop limit).length < f := by
+        simp only [List.length_drop]
+        omega
+      have hRec := ih (suffix.drop limit) (some c) hNextEq (strictlySorted_drop hSufSorted limit) hDropLen
+      rw [hRec]
+      exact List.take_append_drop limit suffix
+    · simp only [hMore, ↓reduceIte]
+      have hLe : suffix.length ≤ limit := Nat.le_of_not_lt hMore
+      exact List.take_of_length_le hLe
+
+/-- Main Keyset Pagination Equivalence Theorem (#170, #175):
+    For any strictly sorted table `rows` (under `ORDER BY updated_at DESC, id ASC`, including
+    shared `updated_at` timestamps and empty tables) and any positive page `limit`, concatenating
+    all keyset-paginated slices equals `rows` identically (zero duplicates, zero omissions). -/
+theorem keyset_pagination_complete_and_unique (rows : List KeysetRow) (limit : Nat)
+    (hSorted : isStrictlySorted rows) (hLim : 0 < limit) :
+    collectKeysetPages rows limit (rows.length + 1) none = rows :=
+  collectKeysetPages_suffix rows limit hLim (rows.length + 1) rows none rfl hSorted (Nat.lt_succ_self _)
+
+/-- Red-Team Mutant Proof (#175): dropping the `id` tie-break (`updated_at < cur.updated_at` only)
+    loses rows sharing `updated_at` across a page boundary. -/
+theorem keyset_missing_id_tiebreak_drops_rows :
+    let r1 : KeysetRow := { updatedAt := 100, id := "s1" }
+    let r2 : KeysetRow := { updatedAt := 100, id := "s2" }
+    let rows : List KeysetRow := [r1, r2]
+    let brokenAfter := rows.filter (fun r => decide (r.updatedAt < r1.updatedAt))
+    brokenAfter = [] ∧ keysetAfter r1 rows = [r2] := by
+  decide
+
 end LeanRein.RelationalSqlSpec

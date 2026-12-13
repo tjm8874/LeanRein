@@ -512,6 +512,67 @@ def main() -> int:
     assert appr_row == (None, "run1"), f"Expected (None, 'run1') after run deletion, got {appr_row}"
     assertions += 7
 
+    # 8. Keyset Cursor Pagination Equivalence vs Lean Oracle (ties, NULLs, partial index, #175)
+    import subprocess
+    oracle_bin = ROOT / "spec/.lake/build/bin/leanrein-oracle"
+    if oracle_bin.is_file():
+        con_ks = sqlite3.connect(":memory:")
+        con_ks.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
+        with con_ks:
+            con_ks.execute("INSERT INTO principals VALUES ('human:owner','human','Owner',NULL,'loopback',1)")
+            con_ks.execute("INSERT INTO projects VALUES ('pk','pk','/tmp/pk','loopback_only','none',1000,3,5,'cfg',1)")
+            con_ks.execute("INSERT INTO agent_profiles VALUES ('default',1,'Default','sys','profile_project','{}','[]',1)")
+            # Insert tied timestamps + NULL optional columns (parent_session_id/title edge) + partial index rows
+            ks_rows = [
+                (500, "s01"), (500, "s02"), (500, "s03"), (500, "s04"),
+                (400, "s05"), (400, "s06"), (300, "s07"), (200, "s08"),
+                (200, "s09"), (200, "s10"), (100, "s11"),
+            ]
+            for ts, sid in ks_rows:
+                con_ks.execute(
+                    "INSERT INTO sessions(id,project_id,space_kind,owner_principal_id,profile_id,profile_version,parent_session_id,title,created_at,updated_at) "
+                    "VALUES (?,'pk','personal_dm','human:owner','default',1,NULL,?,1,?)",
+                    (sid, sid, ts),
+                )
+        oracle_in_lines = []
+        sqlite_results = []
+        row_spec = ",".join(f"{ts}:{sid}" for ts, sid in ks_rows)
+        for lim in (1, 2, 3, 5, 11, 20):
+            oracle_in_lines.append(f"{lim}|{row_spec}")
+            collected = []
+            cursor = None
+            while True:
+                if cursor is None:
+                    page = con_ks.execute(
+                        "SELECT updated_at, id FROM sessions WHERE project_id='pk' ORDER BY updated_at DESC, id ASC LIMIT ?",
+                        (lim + 1,),
+                    ).fetchall()
+                else:
+                    page = con_ks.execute(
+                        "SELECT updated_at, id FROM sessions WHERE project_id='pk' AND (updated_at < ? OR (updated_at = ? AND id > ?)) ORDER BY updated_at DESC, id ASC LIMIT ?",
+                        (cursor[0], cursor[0], cursor[1], lim + 1),
+                    ).fetchall()
+                has_more = len(page) > lim
+                if has_more:
+                    page = page[:lim]
+                collected.extend(page)
+                if not has_more or not page:
+                    break
+                cursor = page[-1]
+            sqlite_results.append(",".join(f"{ts}:{sid}" for ts, sid in collected))
+        # Also verify NOT INDEXED equivalence (partial/covering index parity)
+        full_idx = con_ks.execute("SELECT updated_at, id FROM sessions WHERE project_id='pk' ORDER BY updated_at DESC, id ASC").fetchall()
+        full_scan = con_ks.execute("SELECT updated_at, id FROM sessions NOT INDEXED WHERE project_id='pk' ORDER BY updated_at DESC, id ASC").fetchall()
+        assert full_idx == full_scan, f"Keyset index vs NOT INDEXED mismatch: {full_idx} vs {full_scan}"
+        con_ks.close()
+        out_ks = subprocess.check_output(
+            [str(oracle_bin), "rel-keyset-batch"],
+            input="\n".join(oracle_in_lines) + "\n",
+            text=True,
+        ).strip().splitlines()
+        assert out_ks == sqlite_results, f"Keyset SQLite vs Lean rel-keyset-batch mismatch: {sqlite_results} vs {out_ks}"
+        assertions += len(sqlite_results) + 1
+
     print(
         f"[Gate 3] OK: db/schema.sql verified ({reg_tables} regular tables, {tot_tables} sqlite_master tables, {triggers} triggers, {assertions} adversarial & lineage assertions passed)."
     )

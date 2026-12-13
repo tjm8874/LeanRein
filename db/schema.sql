@@ -173,62 +173,7 @@ CREATE TABLE space_members (
 CREATE UNIQUE INDEX idx_one_lead_editor_per_space
 ON space_members(session_id) WHERE collab_role = 'lead_editor';
 
-CREATE TRIGGER space_member_guard_ins
-BEFORE INSERT ON space_members
-BEGIN
-  SELECT CASE
-    WHEN NOT EXISTS (
-      SELECT 1 FROM project_members
-       WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id
-         AND role IN ('owner','admin','member','reviewer','viewer')
-    )
-    THEN RAISE(ABORT, 'space_member must be an active non-revoked project_member')
-    WHEN (SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id) = 'external_cloud'
-      AND (
-        (SELECT inference_egress FROM projects WHERE id = NEW.project_id) IS NOT 'cloud_allowed'
-        OR (SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id) IS 'none'
-      )
-    THEN RAISE(ABORT, 'external_cloud principal violates project 2-axis egress policy')
-    WHEN (SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id) = 'external_cloud'
-      AND NEW.editor_mode = 'workspace_worktree'
-    THEN RAISE(ABORT, 'external_cloud ai_peer cannot hold direct workspace_worktree write access')
-    WHEN (SELECT pc.transport FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.principal_id) = 'official_harness_acp'
-      AND NEW.editor_mode = 'workspace_worktree'
-    THEN RAISE(ABORT, 'official_harness_acp peer is restricted to artifact_only or reviewer')
-  END;
-END;
-
-CREATE TRIGGER space_member_guard_upd
-BEFORE UPDATE ON space_members
-BEGIN
-  SELECT CASE
-    WHEN NOT EXISTS (
-      SELECT 1 FROM project_members
-       WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id
-         AND role IN ('owner','admin','member','reviewer','viewer')
-    )
-    THEN RAISE(ABORT, 'space_member must be an active non-revoked project_member')
-    WHEN (SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id) = 'external_cloud'
-      AND (
-        (SELECT inference_egress FROM projects WHERE id = NEW.project_id) IS NOT 'cloud_allowed'
-        OR (SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id) IS 'none'
-      )
-    THEN RAISE(ABORT, 'external_cloud principal violates project 2-axis egress policy')
-    WHEN (SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id) = 'external_cloud'
-      AND NEW.editor_mode = 'workspace_worktree'
-    THEN RAISE(ABORT, 'external_cloud ai_peer cannot hold direct workspace_worktree write access')
-    WHEN (SELECT pc.transport FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.principal_id) = 'official_harness_acp'
-      AND NEW.editor_mode = 'workspace_worktree'
-    THEN RAISE(ABORT, 'official_harness_acp peer is restricted to artifact_only or reviewer')
-  END;
-END;
-
-CREATE TRIGGER revoke_cascades_space_members
-AFTER UPDATE OF role ON project_members
-WHEN NEW.role = 'revoked'
-BEGIN
-  DELETE FROM space_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id;
-END;
+-- space_member_guard_ins / _upd & revoke_cascades_space_members emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#174)
 
 -- 4. 協業チェーン（H6: lead_editor 一致＆交代時 epoch+1 強制、Astra P1: 未精算 reserved_micro_usd 合算上限）＆ ラウンド名簿固定
 CREATE TABLE collab_chains (
@@ -718,58 +663,7 @@ CREATE INDEX idx_external_effects_receipt_joint_guard
   ON external_effects(external_receipt_id)
   WHERE status IN ('confirmed', 'reconcile_required');
 
--- (#39, #59, #78) 1:1 Approval <-> External Effect consumption binding + tainted external send guard in SQLite kernel
-CREATE TRIGGER external_effects_consume_approval
-AFTER INSERT ON external_effects
-WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')
-  OR (NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit)
-  OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send')
-      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id IN (NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))
-BEGIN
-  SELECT CASE
-    WHEN NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit
-    THEN RAISE(ABORT, 'external_effects.run_id must match run_id_audit')
-    WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''
-    THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')
-    WHEN NOT EXISTS (
-      SELECT 1 FROM approvals a
-       WHERE a.approval_id = NEW.approval_id
-         AND a.project_id = NEW.project_id
-         AND a.status = 'approved'
-         AND a.consumed_by_effect_id IS NULL
-         AND a.hard_expires_at > unixepoch()
-         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)
-         AND a.canonical_args_hash != ''
-         AND a.canonical_args_hash = NEW.canonical_req_sha256
-    )
-    THEN RAISE(ABORT, 'external_effects.approval_id requires valid, unexpired, matching-hash/run unconsumed approval')
-  END;
-  UPDATE approvals
-     SET consumed_by_effect_id = NEW.effect_id
-   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
-END;
-
-CREATE TRIGGER project_egress_downgrade_evicts_external
-AFTER UPDATE OF inference_egress, channel_connector_egress ON projects
-WHEN NEW.inference_egress IS NOT 'cloud_allowed' OR NEW.channel_connector_egress IS 'none'
-BEGIN
-  DELETE FROM space_members
-   WHERE project_id = NEW.id
-     AND principal_id IN (SELECT principal_id FROM principals WHERE trust_zone = 'external_cloud');
-  UPDATE external_effects
-     SET status = 'canceled_before_dispatch', durable_payload_json = NULL
-   WHERE project_id = NEW.id AND target_kind = 'peer_dispatch' AND status = 'prepared';
-END;
-
-CREATE TRIGGER consent_revocation_cancels_prepared_peer_dispatch
-AFTER UPDATE OF consent_external_ai ON space_members
-WHEN OLD.consent_external_ai = 1 AND NEW.consent_external_ai = 0
-BEGIN
-  UPDATE external_effects
-     SET status = 'canceled_before_dispatch', durable_payload_json = NULL
-   WHERE project_id = NEW.project_id AND session_id_audit = NEW.session_id
-     AND target_kind = 'peer_dispatch' AND status = 'prepared';
-END;
+-- external_effects_consume_approval, project_egress_downgrade_evicts_external & consent_revocation_cancels_prepared_peer_dispatch emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#174)
 
 CREATE TABLE effect_artifact_holds (
   effect_id           TEXT NOT NULL REFERENCES external_effects(effect_id) ON DELETE CASCADE,
@@ -1595,5 +1489,78 @@ WHEN OLD.role = 'owner' AND NEW.role IS NOT 'owner'
 BEGIN
   UPDATE merge_policies SET revoked = 1
    WHERE project_id = NEW.project_id AND approved_by_principal = NEW.principal_id;
+END;
+
+CREATE TRIGGER space_member_guard_ins
+BEFORE INSERT ON space_members
+WHEN NOT (EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id AND role IN ('owner','admin','member','reviewer','viewer')) AND ((NOT (COALESCE((SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id), '') = 'external_cloud') OR (COALESCE((SELECT inference_egress FROM projects WHERE id = NEW.project_id), '') = 'cloud_allowed' AND NOT (COALESCE((SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id), '') = 'none'))) AND (NOT ((COALESCE((SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id), '') = 'external_cloud' AND COALESCE(NEW.editor_mode, '') = 'workspace_worktree')) AND NOT ((COALESCE((SELECT pc.transport FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.principal_id), '') = 'official_harness_acp' AND COALESCE(NEW.editor_mode, '') = 'workspace_worktree')))))
+BEGIN
+  SELECT RAISE(ABORT, 'space_member violates active membership, 2-axis egress policy, or workspace_worktree isolation');
+END;
+
+CREATE TRIGGER space_member_guard_upd
+BEFORE UPDATE ON space_members
+WHEN NOT (EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id AND role IN ('owner','admin','member','reviewer','viewer')) AND ((NOT (COALESCE((SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id), '') = 'external_cloud') OR (COALESCE((SELECT inference_egress FROM projects WHERE id = NEW.project_id), '') = 'cloud_allowed' AND NOT (COALESCE((SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id), '') = 'none'))) AND (NOT ((COALESCE((SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id), '') = 'external_cloud' AND COALESCE(NEW.editor_mode, '') = 'workspace_worktree')) AND NOT ((COALESCE((SELECT pc.transport FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.principal_id), '') = 'official_harness_acp' AND COALESCE(NEW.editor_mode, '') = 'workspace_worktree')))))
+BEGIN
+  SELECT RAISE(ABORT, 'space_member violates active membership, 2-axis egress policy, or workspace_worktree isolation');
+END;
+
+CREATE TRIGGER revoke_cascades_space_members
+AFTER UPDATE OF role ON project_members
+WHEN NEW.role = 'revoked'
+BEGIN
+  DELETE FROM space_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id;
+END;
+
+CREATE TRIGGER external_effects_consume_approval
+AFTER INSERT ON external_effects
+WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')
+  OR (NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit)
+  OR (NEW.target_kind IN ('channel_reply','channel_forward','voice_send','scm_issue','scm_push','scm_pr','peer_dispatch','connector_write','webhook_send')
+      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id IN (NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))
+BEGIN
+  SELECT CASE
+    WHEN NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit
+    THEN RAISE(ABORT, 'external_effects.run_id must match run_id_audit')
+    WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''
+    THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')
+    WHEN NOT EXISTS (
+      SELECT 1 FROM approvals a
+       WHERE a.approval_id = NEW.approval_id
+         AND a.project_id = NEW.project_id
+         AND a.status = 'approved'
+         AND a.consumed_by_effect_id IS NULL
+         AND a.hard_expires_at > unixepoch()
+         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)
+         AND a.canonical_args_hash != ''
+         AND a.canonical_args_hash = NEW.canonical_req_sha256
+    )
+    THEN RAISE(ABORT, 'external_effects.approval_id requires valid, unexpired, matching-hash/run unconsumed approval')
+  END;
+  UPDATE approvals
+     SET consumed_by_effect_id = NEW.effect_id
+   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
+END;
+
+CREATE TRIGGER project_egress_downgrade_evicts_external
+AFTER UPDATE OF inference_egress, channel_connector_egress ON projects
+WHEN NOT (COALESCE(NEW.inference_egress, '') = 'cloud_allowed' AND NOT (COALESCE(NEW.channel_connector_egress, '') = 'none'))
+BEGIN
+  DELETE FROM space_members
+   WHERE project_id = NEW.id
+     AND principal_id IN (SELECT principal_id FROM principals WHERE trust_zone = 'external_cloud');
+  UPDATE external_effects
+     SET status = 'canceled_before_dispatch', durable_payload_json = NULL
+   WHERE project_id = NEW.id AND target_kind = 'peer_dispatch' AND status = 'prepared';
+END;
+
+CREATE TRIGGER consent_revocation_cancels_prepared_peer_dispatch
+AFTER UPDATE OF consent_external_ai ON space_members
+WHEN OLD.consent_external_ai = 1 AND NEW.consent_external_ai = 0
+BEGIN
+  UPDATE external_effects
+     SET status = 'canceled_before_dispatch', durable_payload_json = NULL
+   WHERE project_id = NEW.project_id AND session_id_audit = NEW.session_id
+     AND target_kind = 'peer_dispatch' AND status = 'prepared';
 END;
 -- END LEAN-GENERATED SSOT TRIGGERS

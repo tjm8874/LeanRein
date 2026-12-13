@@ -96,7 +96,7 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       timing := "AFTER INSERT"
       mustContainSQL :=
         [ "NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit"
-        , "'webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send'"
+        , String.intercalate "," ((LeanRein.SSOTIr.targetKindDomain.filter (·.isExternalApproval)).map (fun k => "'" ++ k.wire ++ "'"))
         , "r.run_id IN (NEW.run_id, NEW.run_id_audit)"
         , "a.canonical_args_hash != ''"
         , "a.canonical_args_hash = NEW.canonical_req_sha256"
@@ -186,6 +186,26 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "project_members"
       timing := "AFTER UPDATE"
       mustContainSQL := ["OLD.role = 'owner'", "UPDATE merge_policies SET revoked = 1"] }
+  , { triggerName := "space_member_guard_ins"
+      tableName := "space_members"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["project_members", "external_cloud", "cloud_allowed", "workspace_worktree", "official_harness_acp", "RAISE(ABORT"] }
+  , { triggerName := "space_member_guard_upd"
+      tableName := "space_members"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["project_members", "external_cloud", "cloud_allowed", "workspace_worktree", "official_harness_acp", "RAISE(ABORT"] }
+  , { triggerName := "revoke_cascades_space_members"
+      tableName := "project_members"
+      timing := "AFTER UPDATE"
+      mustContainSQL := ["NEW.role = 'revoked'", "DELETE FROM space_members"] }
+  , { triggerName := "project_egress_downgrade_evicts_external"
+      tableName := "projects"
+      timing := "AFTER UPDATE"
+      mustContainSQL := ["cloud_allowed", "DELETE FROM space_members", "canceled_before_dispatch"] }
+  , { triggerName := "consent_revocation_cancels_prepared_peer_dispatch"
+      tableName := "space_members"
+      timing := "AFTER UPDATE"
+      mustContainSQL := ["OLD.consent_external_ai = 1 AND NEW.consent_external_ai = 0", "canceled_before_dispatch"] }
   , { triggerName := "paired_devices_status_fsm_guard"
       tableName := "paired_devices"
       timing := "BEFORE UPDATE"
@@ -206,7 +226,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 24 ∧
+    criticalTriggerContracts.length = 29 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

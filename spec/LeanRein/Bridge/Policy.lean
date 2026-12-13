@@ -333,4 +333,23 @@ theorem canPairDevice_refines (pk dk : GoString) (vis : Bool) :
       Bool.and_eq_true, decide_eq_true_eq] at *
     exact h
 
+theorem space_external_egress_guard : LeanRein.Policy.CanAllowExternalSpaceEgress.spec :=
+  LeanRein.Policy.CanAllowExternalSpaceEgress.correct
+
+theorem space_join_member_guard : LeanRein.Policy.CanJoinSpaceMember.spec :=
+  LeanRein.Policy.CanJoinSpaceMember.correct
+
+theorem canJoinSpaceMember_refines (active : Bool) (tz tr inf ch ed : GoString) :
+    LeanRein.Policy.CanJoinSpaceMember active tz tr inf ch ed =
+      pure (canJoinSpaceMemberSpec (peerBool peerWire) active tz tr inf ch ed) := by
+  unfold LeanRein.Policy.CanJoinSpaceMember
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [canJoinSpaceMemberSpec, canAllowExternalSpaceEgressSpec, peerCloud, peerBool,
+      Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [canJoinSpaceMemberSpec, canAllowExternalSpaceEgressSpec, peerCloud, peerBool,
+      Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+
 end LeanRein.Bridge

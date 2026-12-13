@@ -340,6 +340,42 @@ def main (args : List String) : IO UInt32 := do
         | _, _, _ => return 2
       | _ => return 2
     return 0
+  | ["space-batch"] =>
+    let stdin ← IO.getStdin
+    let o := LeanRein.SSOTIr.peerBool (id : String → String)
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      match line.splitOn "|" with
+      | ["egress", inf, ch] =>
+        IO.println (LeanRein.SSOTIr.canAllowExternalSpaceEgressSpec o inf ch)
+      | ["join", active, tz, tr, inf, ch, ed] =>
+        IO.println (LeanRein.SSOTIr.canJoinSpaceMemberSpec o (active == "true") tz tr inf ch ed)
+      | _ => return 2
+    return 0
+  | ["rel-keyset-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      let t := line.trimAscii.toString
+      if t.isEmpty then continue
+      -- Input: `<limit>|<ts1>:<id1>,<ts2>:<id2>,...` (already sorted DESC ts, ASC id)
+      match t.splitOn "|" with
+      | [limStr, rowsStr] =>
+        match limStr.toNat? with
+        | some lim =>
+          let rawPairs := if rowsStr.isEmpty then [] else rowsStr.splitOn ","
+          let mut parsed : List LeanRein.RelationalSqlSpec.KeysetRow := []
+          for p in rawPairs do
+            match p.splitOn ":" with
+            | [tsS, idS] =>
+              match tsS.toNat? with
+              | some ts => parsed := parsed ++ [{ updatedAt := ts, id := idS }]
+              | none => return 2
+            | _ => return 2
+          let collected := LeanRein.RelationalSqlSpec.collectKeysetPages parsed lim (parsed.length + 1) none
+          IO.println (String.intercalate "," (collected.map (fun r => s!"{r.updatedAt}:{r.id}")))
+        | none => return 2
+      | _ => return 2
+    return 0
   | ["trace-batch"] =>
     let stdin ← IO.getStdin
     let raw ← stdin.readToEnd

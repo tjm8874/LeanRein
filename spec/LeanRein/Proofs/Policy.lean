@@ -379,4 +379,25 @@ theorem merge_policy_forbids_trust_core_and_over_ttl (pk role : String) (diffPos
     canConfigureMergePolicySpec (peerBool id) pk role false diffPos false = false := by
   simp [canConfigureMergePolicySpec, peerBool]
 
+theorem CanAllowExternalSpaceEgress.correct : CanAllowExternalSpaceEgress.spec := by
+  intro inferenceEgress channelEgress
+  go_verify [CanAllowExternalSpaceEgress]
+go_spec CanAllowExternalSpaceEgress.correct
+
+theorem CanJoinSpaceMember.correct : CanJoinSpaceMember.spec := by
+  intro memberActive trustZone transport inferenceEgress channelEgress editorMode
+  go_verify [CanJoinSpaceMember]
+go_spec CanJoinSpaceMember.correct
+
+theorem space_external_requires_both_egress_axes (inf ch : String)
+    (h : canAllowExternalSpaceEgressSpec (peerBool id) inf ch = true) :
+    inf = "cloud_allowed" ∧ ch ≠ "none" := by
+  simp [canAllowExternalSpaceEgressSpec, peerBool] at h
+  exact h
+
+theorem space_cloud_and_acp_forbid_worktree (active : Bool) (tr inf ch tz : String) :
+    canJoinSpaceMemberSpec (peerBool id) active "external_cloud" tr inf ch "workspace_worktree" = false ∧
+    canJoinSpaceMemberSpec (peerBool id) active tz "official_harness_acp" inf ch "workspace_worktree" = false := by
+  simp [canJoinSpaceMemberSpec, canAllowExternalSpaceEgressSpec, peerCloud, peerBool]
+
 end LeanRein.Policy

@@ -593,6 +593,113 @@ def renderOwnerChangeRevokesMergePoliciesTrigger : String :=
   "   WHERE project_id = NEW.project_id AND approved_by_principal = NEW.principal_id;\n" ++
   "END;"
 
+/-! ## 2D. Space Membership, 2-Axis Egress, Consent Revocation & External Effect Approval Consumption SSOT (#174) -/
+
+def activeSpaceMemberRoles : List String := ["owner", "admin", "member", "reviewer", "viewer"]
+
+def canAllowExternalSpaceEgressSpec {α β} (o : PeerOps α β) (inferenceEgress channelEgress : β) : α :=
+  o.both (o.eq inferenceEgress "cloud_allowed") (o.neg (o.eq channelEgress "none"))
+
+def canJoinSpaceMemberSpec {α β} (o : PeerOps α β)
+    (memberActive : α) (trustZone transport inferenceEgress channelEgress editorMode : β) : α :=
+  let isCloud := o.eq trustZone peerCloud
+  let egressOk := o.either (o.neg isCloud) (canAllowExternalSpaceEgressSpec o inferenceEgress channelEgress)
+  let isWorktree := o.eq editorMode "workspace_worktree"
+  let worktreeOk := o.both
+    (o.neg (o.both isCloud isWorktree))
+    (o.neg (o.both (o.eq transport "official_harness_acp") isWorktree))
+  o.both memberActive (o.both egressOk worktreeOk)
+
+def renderSpaceGo : String :=
+  let o := peerSyntax false
+  let extExpr := canAllowExternalSpaceEgressSpec o "inferenceEgress" "channelEgress"
+  let joinExpr := canJoinSpaceMemberSpec o "memberActive" "trustZone" "transport" "inferenceEgress" "channelEgress" "editorMode"
+  peerGo "CanAllowExternalSpaceEgress" "inferenceEgress, channelEgress string" extExpr ++ "\n" ++
+  peerGo "CanJoinSpaceMember" "memberActive bool, trustZone, transport, inferenceEgress, channelEgress, editorMode string" joinExpr
+
+def renderSpaceMemberGuardTrigger (update : Bool) : String :=
+  let o := peerSyntax true
+  let rolesList := String.intercalate "," (activeSpaceMemberRoles.map (fun r => "'" ++ r ++ "'"))
+  let memberActiveSQL := "EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id AND role IN (" ++ rolesList ++ "))"
+  let tzSQL := "COALESCE((SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id), '')"
+  let trSQL := "COALESCE((SELECT pc.transport FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.principal_id), '')"
+  let infSQL := "COALESCE((SELECT inference_egress FROM projects WHERE id = NEW.project_id), '')"
+  let chSQL := "COALESCE((SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id), '')"
+  let edSQL := "COALESCE(NEW.editor_mode, '')"
+  let ok := canJoinSpaceMemberSpec o memberActiveSQL tzSQL trSQL infSQL chSQL edSQL
+  "CREATE TRIGGER space_member_guard_" ++ (if update then "upd" else "ins") ++ "\n" ++
+  "BEFORE " ++ (if update then "UPDATE" else "INSERT") ++ " ON space_members\n" ++
+  "WHEN NOT " ++ ok ++ "\n" ++
+  "BEGIN\n" ++
+  "  SELECT RAISE(ABORT, 'space_member violates active membership, 2-axis egress policy, or workspace_worktree isolation');\n" ++
+  "END;"
+
+def renderRevokeCascadesSpaceMembersTrigger : String :=
+  "CREATE TRIGGER revoke_cascades_space_members\n" ++
+  "AFTER UPDATE OF role ON project_members\n" ++
+  "WHEN NEW.role = 'revoked'\n" ++
+  "BEGIN\n" ++
+  "  DELETE FROM space_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id;\n" ++
+  "END;"
+
+def renderExternalEffectsConsumeApprovalTrigger : String :=
+  let extKindsSQL := String.intercalate "," (externalApprovalTargetKinds.map (fun k => "'" ++ k ++ "'"))
+  "CREATE TRIGGER external_effects_consume_approval\n" ++
+  "AFTER INSERT ON external_effects\n" ++
+  "WHEN (NEW.approval_id IS NOT NULL AND NEW.approval_id != '')\n" ++
+  "  OR (NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit)\n" ++
+  "  OR (NEW.target_kind IN (" ++ extKindsSQL ++ ")\n" ++
+  "      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id IN (NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))\n" ++
+  "BEGIN\n" ++
+  "  SELECT CASE\n" ++
+  "    WHEN NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit\n" ++
+  "    THEN RAISE(ABORT, 'external_effects.run_id must match run_id_audit')\n" ++
+  "    WHEN NEW.approval_id IS NULL OR NEW.approval_id = ''\n" ++
+  "    THEN RAISE(ABORT, 'external_effects from external-tainted run requires explicit approval_id')\n" ++
+  "    WHEN NOT EXISTS (\n" ++
+  "      SELECT 1 FROM approvals a\n" ++
+  "       WHERE a.approval_id = NEW.approval_id\n" ++
+  "         AND a.project_id = NEW.project_id\n" ++
+  "         AND a.status = 'approved'\n" ++
+  "         AND a.consumed_by_effect_id IS NULL\n" ++
+  "         AND a.hard_expires_at > unixepoch()\n" ++
+  "         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)\n" ++
+  "         AND a.canonical_args_hash != ''\n" ++
+  "         AND a.canonical_args_hash = NEW.canonical_req_sha256\n" ++
+  "    )\n" ++
+  "    THEN RAISE(ABORT, 'external_effects.approval_id requires valid, unexpired, matching-hash/run unconsumed approval')\n" ++
+  "  END;\n" ++
+  "  UPDATE approvals\n" ++
+  "     SET consumed_by_effect_id = NEW.effect_id\n" ++
+  "   WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;\n" ++
+  "END;"
+
+def renderProjectEgressDowngradeEvictsExternalTrigger : String :=
+  let o := peerSyntax true
+  let ok := canAllowExternalSpaceEgressSpec o "COALESCE(NEW.inference_egress, '')" "COALESCE(NEW.channel_connector_egress, '')"
+  "CREATE TRIGGER project_egress_downgrade_evicts_external\n" ++
+  "AFTER UPDATE OF inference_egress, channel_connector_egress ON projects\n" ++
+  "WHEN NOT " ++ ok ++ "\n" ++
+  "BEGIN\n" ++
+  "  DELETE FROM space_members\n" ++
+  "   WHERE project_id = NEW.id\n" ++
+  "     AND principal_id IN (SELECT principal_id FROM principals WHERE trust_zone = '" ++ peerCloud ++ "');\n" ++
+  "  UPDATE external_effects\n" ++
+  "     SET status = 'canceled_before_dispatch', durable_payload_json = NULL\n" ++
+  "   WHERE project_id = NEW.id AND target_kind = 'peer_dispatch' AND status = 'prepared';\n" ++
+  "END;"
+
+def renderConsentRevocationCancelsPreparedPeerDispatchTrigger : String :=
+  "CREATE TRIGGER consent_revocation_cancels_prepared_peer_dispatch\n" ++
+  "AFTER UPDATE OF consent_external_ai ON space_members\n" ++
+  "WHEN OLD.consent_external_ai = 1 AND NEW.consent_external_ai = 0\n" ++
+  "BEGIN\n" ++
+  "  UPDATE external_effects\n" ++
+  "     SET status = 'canceled_before_dispatch', durable_payload_json = NULL\n" ++
+  "   WHERE project_id = NEW.project_id AND session_id_audit = NEW.session_id\n" ++
+  "     AND target_kind = 'peer_dispatch' AND status = 'prepared';\n" ++
+  "END;"
+
 /-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
 
 /-- Complete registry of all 49 string `CHECK (col IN (...))` columns in `db/schema.sql`,
@@ -709,6 +816,12 @@ def renderAllSQLTriggersBlock : String :=
     , renderMergePolicyOwnerTrigger false
     , renderMergePolicyOwnerTrigger true
     , renderOwnerChangeRevokesMergePoliciesTrigger
+    , renderSpaceMemberGuardTrigger false
+    , renderSpaceMemberGuardTrigger true
+    , renderRevokeCascadesSpaceMembersTrigger
+    , renderExternalEffectsConsumeApprovalTrigger
+    , renderProjectEgressDowngradeEvictsExternalTrigger
+    , renderConsentRevocationCancelsPreparedPeerDispatchTrigger
     ]) ++ "\n" ++
   "-- END LEAN-GENERATED SSOT TRIGGERS\n"
 
@@ -892,7 +1005,7 @@ def renderGoMachines : String :=
   "\t\treturn \"approved_completed\"\n" ++
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
-  "}\n\n" ++ renderGovernanceGo
+  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1167,6 +1280,12 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/api/devices.go", method := "validateMergePolicyConfig"
       requiredCall := "policy.CanConfigureMergePolicy"
       reason := "#171 Merge policy configuration check must enforce Lean SSOT guard via policy.CanConfigureMergePolicy" }
+  , { file := "internal/store/store.go", method := "BootstrapProject"
+      requiredCall := "policy.CanAllowExternalSpaceEgress"
+      reason := "#174 BootstrapProject external reviewer seeding must enforce Lean SSOT 2-axis egress guard" }
+  , { file := "internal/api/egress_outbox.go", method := "handleAddSpaceMember"
+      requiredCall := "policy.CanJoinSpaceMember"
+      reason := "#174 handleAddSpaceMember must enforce Lean SSOT active membership, 2-axis egress, and workspace_worktree isolation" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
@@ -1218,7 +1337,9 @@ theorem ast_wiring_covers_all_fsms :
     reqs.contains "policy.ClassifyReplayDecision" = true ∧
     reqs.contains "policy.CanPairDevice" = true ∧
     reqs.contains "policy.CanConfigureOwnerPlaybook" = true ∧
-    reqs.contains "policy.CanConfigureMergePolicy" = true := by
+    reqs.contains "policy.CanConfigureMergePolicy" = true ∧
+    reqs.contains "policy.CanAllowExternalSpaceEgress" = true ∧
+    reqs.contains "policy.CanJoinSpaceMember" = true := by
   decide
 
 end LeanRein.SSOTIr

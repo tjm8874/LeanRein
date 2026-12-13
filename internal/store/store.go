@@ -470,7 +470,7 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 		); err != nil {
 			return err
 		}
-		if p.InferenceEgress == "cloud_allowed" && p.ChannelEgress != "none" {
+		if policy.CanAllowExternalSpaceEgress(p.InferenceEgress, p.ChannelEgress) {
 			// Seed default project reviewers (LeanRein.LoopGuards.bounded_scan_terminates).
 		for _, rev := range []string{"agent:or-grok", "agent:or-gpt", "agent:or-claude", "agent:or-gemini"} {
 				if _, err := tx.ExecContext(ctx,

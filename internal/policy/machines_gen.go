@@ -504,3 +504,19 @@ func CanConfigureMergePolicy(actorKind, memberRole string, touchesTrustCore bool
 	}
 	return false
 }
+
+//lean:ensures result == (inferenceEgress == "cloud_allowed" && !(channelEgress == "none"))
+func CanAllowExternalSpaceEgress(inferenceEgress, channelEgress string) bool {
+	if (inferenceEgress == "cloud_allowed" && !(channelEgress == "none")) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (memberActive && ((!(trustZone == "external_cloud") || (inferenceEgress == "cloud_allowed" && !(channelEgress == "none"))) && (!((trustZone == "external_cloud" && editorMode == "workspace_worktree")) && !((transport == "official_harness_acp" && editorMode == "workspace_worktree")))))
+func CanJoinSpaceMember(memberActive bool, trustZone, transport, inferenceEgress, channelEgress, editorMode string) bool {
+	if (memberActive && ((!(trustZone == "external_cloud") || (inferenceEgress == "cloud_allowed" && !(channelEgress == "none"))) && (!((trustZone == "external_cloud" && editorMode == "workspace_worktree")) && !((transport == "official_harness_acp" && editorMode == "workspace_worktree"))))) {
+		return true
+	}
+	return false
+}

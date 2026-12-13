@@ -83,7 +83,7 @@
   ],
   "critical_triggers": [
     {"trigger": "runs_taint_monotonic", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["CASE NEW.taint_class", "CASE OLD.taint_class", "RAISE(ABORT"]},
-    {"trigger": "external_effects_consume_approval", "table": "external_effects", "timing": "AFTER INSERT", "must_contain_sql": ["NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit", "'webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send'", "r.run_id IN (NEW.run_id, NEW.run_id_audit)", "a.canonical_args_hash != ''", "a.canonical_args_hash = NEW.canonical_req_sha256", "RAISE(ABORT"]},
+    {"trigger": "external_effects_consume_approval", "table": "external_effects", "timing": "AFTER INSERT", "must_contain_sql": ["NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit", "'channel_reply','channel_forward','voice_send','scm_issue','scm_push','scm_pr','peer_dispatch','connector_write','webhook_send'", "r.run_id IN (NEW.run_id, NEW.run_id_audit)", "a.canonical_args_hash != ''", "a.canonical_args_hash = NEW.canonical_req_sha256", "RAISE(ABORT"]},
     {"trigger": "approvals_human_role_guard_ins", "table": "approvals", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "delegated_policy", "consumed_by_approval_id IS NULL", "RAISE(ABORT"]},
     {"trigger": "approvals_human_role_guard_upd", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "delegated_policy", "consumed_by_approval_id IS NULL", "RAISE(ABORT"]},
     {"trigger": "release_ledger_guard_ins", "table": "release_ledgers", "timing": "BEFORE INSERT", "must_contain_sql": ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT"]},
@@ -105,6 +105,11 @@
     {"trigger": "merge_policy_owner_only_ins", "table": "merge_policies", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "project_members", "2592000", "RAISE(ABORT"]},
     {"trigger": "merge_policy_owner_only_upd", "table": "merge_policies", "timing": "BEFORE UPDATE", "must_contain_sql": ["NEW.revoked = 0", "principal_kind", "2592000", "RAISE(ABORT"]},
     {"trigger": "owner_change_revokes_merge_policies", "table": "project_members", "timing": "AFTER UPDATE", "must_contain_sql": ["OLD.role = 'owner'", "UPDATE merge_policies SET revoked = 1"]},
+    {"trigger": "space_member_guard_ins", "table": "space_members", "timing": "BEFORE INSERT", "must_contain_sql": ["project_members", "external_cloud", "cloud_allowed", "workspace_worktree", "official_harness_acp", "RAISE(ABORT"]},
+    {"trigger": "space_member_guard_upd", "table": "space_members", "timing": "BEFORE UPDATE", "must_contain_sql": ["project_members", "external_cloud", "cloud_allowed", "workspace_worktree", "official_harness_acp", "RAISE(ABORT"]},
+    {"trigger": "revoke_cascades_space_members", "table": "project_members", "timing": "AFTER UPDATE", "must_contain_sql": ["NEW.role = 'revoked'", "DELETE FROM space_members"]},
+    {"trigger": "project_egress_downgrade_evicts_external", "table": "projects", "timing": "AFTER UPDATE", "must_contain_sql": ["cloud_allowed", "DELETE FROM space_members", "canceled_before_dispatch"]},
+    {"trigger": "consent_revocation_cancels_prepared_peer_dispatch", "table": "space_members", "timing": "AFTER UPDATE", "must_contain_sql": ["OLD.consent_external_ai = 1 AND NEW.consent_external_ai = 0", "canceled_before_dispatch"]},
     {"trigger": "paired_devices_status_fsm_guard", "table": "paired_devices", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "active", "revoked", "RAISE(ABORT"]}
   ]
 }

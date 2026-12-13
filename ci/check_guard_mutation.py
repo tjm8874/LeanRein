@@ -68,7 +68,7 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
         ),
         (
             "M02_tainted_webhook_requires_approval",
-            "OR (NEW.target_kind IN ('webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send')\n"
+            "OR (NEW.target_kind IN ('channel_reply','channel_forward','voice_send','scm_issue','scm_push','scm_pr','peer_dispatch','connector_write','webhook_send')\n"
             "      AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id IN (NEW.run_id, NEW.run_id_audit) AND r.taint_class = 'external'))",
             "OR (0 = 1)",
             lambda con: _probe_tainted_webhook_blocked(con),
@@ -116,6 +116,18 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
             "CREATE TRIGGER merge_policy_owner_only_ins\nBEFORE INSERT ON merge_policies\nWHEN NOT (",
             "CREATE TRIGGER merge_policy_owner_only_ins\nBEFORE INSERT ON merge_policies\nWHEN 0 = 1 AND NOT (",
             _probe_merge_policy_non_owner_blocked,
+        ),
+        (
+            "M12_space_member_worktree_isolation",
+            "NOT ((COALESCE((SELECT trust_zone FROM principals WHERE principal_id = NEW.principal_id), '') = 'external_cloud' AND COALESCE(NEW.editor_mode, '') = 'workspace_worktree'))",
+            "1 = 1",
+            _probe_space_member_cloud_worktree_blocked,
+        ),
+        (
+            "M13_space_member_two_axis_egress",
+            "(COALESCE((SELECT inference_egress FROM projects WHERE id = NEW.project_id), '') = 'cloud_allowed' AND NOT (COALESCE((SELECT channel_connector_egress FROM projects WHERE id = NEW.project_id), '') = 'none'))",
+            "(COALESCE((SELECT inference_egress FROM projects WHERE id = NEW.project_id), '') = 'cloud_allowed')",
+            _probe_space_member_egress_channel_none_blocked,
         ),
     ]
     killed = 0
@@ -241,6 +253,32 @@ def _probe_merge_policy_non_owner_blocked(con: sqlite3.Connection) -> bool:
         con.execute(
             "INSERT INTO merge_policies VALUES ('mp-m11','p1','[\"*\"]',0,300,'merge_only','1.0',2,'human:admin',0,1,1000)"
         )
+        return False
+    except sqlite3.IntegrityError:
+        return True
+
+
+def _probe_space_member_cloud_worktree_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    con.execute("UPDATE projects SET inference_egress='cloud_allowed', channel_connector_egress='standard' WHERE id='p1'")
+    con.execute("INSERT INTO peer_connectors(connector_id,vendor,transport,auth_kind,credential_ref,model_family,trust_zone,tos_review_ref,enabled,created_at) VALUES ('pc-m12','t','vendor_api','api_key','r','g','external_cloud','tos',1,1)")
+    con.execute("INSERT INTO principals VALUES ('agent:m12','ai_peer','M12','pc-m12','external_cloud',1)")
+    con.execute("INSERT INTO project_members(project_id,principal_id,role,joined_at) VALUES ('p1','agent:m12','member',1)")
+    try:
+        con.execute("INSERT INTO space_members VALUES ('s1','p1','agent:m12','lead_editor','workspace_worktree',1,1)")
+        return False
+    except sqlite3.IntegrityError:
+        return True
+
+
+def _probe_space_member_egress_channel_none_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    con.execute("UPDATE projects SET inference_egress='cloud_allowed', channel_connector_egress='none' WHERE id='p1'")
+    con.execute("INSERT INTO peer_connectors(connector_id,vendor,transport,auth_kind,credential_ref,model_family,trust_zone,tos_review_ref,enabled,created_at) VALUES ('pc-m13','t','vendor_api','api_key','r','g','external_cloud','tos',1,1)")
+    con.execute("INSERT INTO principals VALUES ('agent:m13','ai_peer','M13','pc-m13','external_cloud',1)")
+    con.execute("INSERT INTO project_members(project_id,principal_id,role,joined_at) VALUES ('p1','agent:m13','member',1)")
+    try:
+        con.execute("INSERT INTO space_members VALUES ('s1','p1','agent:m13','reviewer','none',1,1)")
         return False
     except sqlite3.IntegrityError:
         return True
@@ -851,6 +889,15 @@ def check_go_behavioral_guard_mutations() -> None:
             "./internal/store",
             "TestIssue171_GuardBoundaries",
             "G16_MERGE_POLICY_GUARD_BROKEN",
+        ),
+        (
+            "G17_space_member_guard",
+            "internal/policy/machines_gen.go",
+            'func CanJoinSpaceMember(memberActive bool, trustZone, transport, inferenceEgress, channelEgress, editorMode string) bool {\n\tif (memberActive &&',
+            'func CanJoinSpaceMember(memberActive bool, trustZone, transport, inferenceEgress, channelEgress, editorMode string) bool {\n\treturn true\n\tif (memberActive &&',
+            "./internal/store",
+            "TestIssue174_GuardBoundaries",
+            "G17_SPACE_MEMBER_GUARD_BROKEN",
         ),
     ]
 

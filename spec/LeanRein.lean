@@ -512,6 +512,27 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.canPairDevice_refines"
       summary := "CanPairDevice agrees identically with LeanRein.SSOTIr.canPairDeviceSpec on arbitrary Go strings (#171)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.space_external_requires_both_egress_axes"
+      summary := "External space egress requires inference_egress=cloud_allowed and channel_connector_egress!=none (#174)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.space_cloud_and_acp_forbid_worktree"
+      summary := "external_cloud principals and official_harness_acp peers can never join a space with workspace_worktree (#174)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.space_external_egress_guard"
+      summary := "Machine-extracted go2lean CanAllowExternalSpaceEgress enforces 2-axis external space egress (#174)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.space_join_member_guard"
+      summary := "Machine-extracted go2lean CanJoinSpaceMember enforces active membership, 2-axis egress, and worktree isolation (#174)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.canJoinSpaceMember_refines"
+      summary := "CanJoinSpaceMember agrees identically with LeanRein.SSOTIr.canJoinSpaceMemberSpec on arbitrary Go strings (#174)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique"
+      summary := "Keyset cursor pagination on ORDER BY updated_at DESC, id ASC reproduces the full sorted table with zero drops or duplicates (#175)" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows"
+      summary := "Counterexample proof that omitting the id tie-breaker on equal updated_at timestamps drops rows (#175)" }
   ]
 
 end LeanRein

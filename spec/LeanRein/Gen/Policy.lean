@@ -590,6 +590,28 @@ abbrev CanConfigureMergePolicy.spec : Prop :=
   ∀ (actorKind : GoString) (memberRole : GoString) (touchesTrustCore : Bool) (maxDiffLines : Int64) (createdAt : Int64) (expiresAt : Int64),
     ⦃ True ⦄ CanConfigureMergePolicy actorKind memberRole touchesTrustCore maxDiffLines createdAt expiresAt ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∧ ((¬ (touchesTrustCore = true)) ∧ ((maxDiffLines.toInt > 0) ∧ (((createdAt.toInt ≥ 0) ∧ (expiresAt.toInt > createdAt.toInt)) ∧ ((expiresAt.toInt - createdAt.toInt) ≤ 2592000)))))) ⦄
 
+/-- `func CanAllowExternalSpaceEgress(inferenceEgress string, channelEgress string) bool` (machines_gen.go:509) -/
+def CanAllowExternalSpaceEgress (inferenceEgress : GoString) (channelEgress : GoString) : GoM Bool := do
+  if (inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))) then
+    return true
+  return false
+
+/-- The contract of `CanAllowExternalSpaceEgress`. -/
+abbrev CanAllowExternalSpaceEgress.spec : Prop :=
+  ∀ (inferenceEgress : GoString) (channelEgress : GoString),
+    ⦃ True ⦄ CanAllowExternalSpaceEgress inferenceEgress channelEgress ⦃ fun result => (result = true) ↔ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101])))) ⦄
+
+/-- `func CanJoinSpaceMember(memberActive bool, trustZone string, transport string, inferenceEgress string, channelEgress string, editorMode string) bool` (machines_gen.go:517) -/
+def CanJoinSpaceMember (memberActive : Bool) (trustZone : GoString) (transport : GoString) (inferenceEgress : GoString) (channelEgress : GoString) (editorMode : GoString) : GoM Bool := do
+  if memberActive && (decide (((¬ (trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))))) ∧ ((¬ ((trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101])))) ∧ (¬ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101]))))))) then
+    return true
+  return false
+
+/-- The contract of `CanJoinSpaceMember`. -/
+abbrev CanJoinSpaceMember.spec : Prop :=
+  ∀ (memberActive : Bool) (trustZone : GoString) (transport : GoString) (inferenceEgress : GoString) (channelEgress : GoString) (editorMode : GoString),
+    ⦃ True ⦄ CanJoinSpaceMember memberActive trustZone transport inferenceEgress channelEgress editorMode ⦃ fun result => (result = true) ↔ ((memberActive = true) ∧ (((¬ (trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))))) ∧ ((¬ ((trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101])))) ∧ (¬ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101]))))))) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

@@ -70,6 +70,8 @@
     { "go_func": "ClassifyReplayDecision", "bridge_theorem": "LeanRein.Bridge.replay_classify_decision_closed", "obligation": "LeanRein.Policy.ClassifyReplayDecision.spec" },
     { "go_func": "CanPairDevice", "bridge_theorem": "LeanRein.Bridge.pair_device_guard", "obligation": "LeanRein.Policy.CanPairDevice.spec" },
     { "go_func": "CanConfigureOwnerPlaybook", "bridge_theorem": "LeanRein.Bridge.owner_playbook_guard", "obligation": "LeanRein.Policy.CanConfigureOwnerPlaybook.spec" },
-    { "go_func": "CanConfigureMergePolicy", "bridge_theorem": "LeanRein.Bridge.merge_policy_guard", "obligation": "LeanRein.Policy.CanConfigureMergePolicy.spec" }
+    { "go_func": "CanConfigureMergePolicy", "bridge_theorem": "LeanRein.Bridge.merge_policy_guard", "obligation": "LeanRein.Policy.CanConfigureMergePolicy.spec" },
+    { "go_func": "CanAllowExternalSpaceEgress", "bridge_theorem": "LeanRein.Bridge.space_external_egress_guard", "obligation": "LeanRein.Policy.CanAllowExternalSpaceEgress.spec" },
+    { "go_func": "CanJoinSpaceMember", "bridge_theorem": "LeanRein.Bridge.space_join_member_guard", "obligation": "LeanRein.Policy.CanJoinSpaceMember.spec" }
   ]
 }

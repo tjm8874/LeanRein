@@ -1,0 +1,18 @@
+{
+  "issue": 174,
+  "base_commit": "8c644d33fab23d43907f7a431345493b71c3561a",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue174_175_test.go",
+  "repro_test": "TestIssue174_SpaceTriggersAndPredicatesSSOT",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/store.go",
+      "pattern": "policy\\.CanAllowExternalSpaceEgress\\("
+    },
+    {
+      "file": "internal/api/egress_outbox.go",
+      "pattern": "policy\\.CanJoinSpaceMember\\("
+    }
+  ],
+  "expected_failure": "ISSUE_174_SPACE_SSOT_MISSING"
+}
