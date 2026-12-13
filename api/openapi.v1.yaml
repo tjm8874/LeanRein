@@ -173,10 +173,11 @@ paths:
   /api/v1/sessions:
     get:
       operationId: listSessions
-      summary: Index project conversations and runs including empty sessions
-      x-required-keys: [project_id, sessions]
+      summary: Index project conversations and runs including empty sessions (keyset-paginated via optional cursor and limit)
+      x-required-keys: [project_id, sessions, has_more, next_cursor]
       responses:
-        "200": { description: Project session and run index }
+        "200": { description: Project session and run index page with has_more and next_cursor }
+        "400": { description: Invalid cursor or limit query parameter }
         "500": { description: Session index unavailable }
   /api/v1/sessions/{session_id}/events:
     post:

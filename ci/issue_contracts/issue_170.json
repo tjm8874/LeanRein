@@ -1,0 +1,26 @@
+{
+  "issue": 170,
+  "base_commit": "8aeb0214366919c35316c56360e1371b1e602084",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue170_test.go",
+  "repro_test": "TestIssue170_SessionIndexBoundary",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/session_index.go",
+      "pattern": "func \\(s \\*Store\\) SessionIndex\\("
+    },
+    {
+      "file": "internal/store/session_index.go",
+      "pattern": "policy\\.CanContinueBoundedScan\\("
+    },
+    {
+      "file": "internal/api/server.go",
+      "pattern": "func \\(s \\*Server\\) handleListSessions\\("
+    },
+    {
+      "file": "internal/api/server.go",
+      "pattern": "s\\.Store\\.SessionIndex\\("
+    }
+  ],
+  "expected_failure": "SESSION_LIST_INCOMPLETE"
+}
