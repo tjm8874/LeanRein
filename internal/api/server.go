@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -450,10 +452,46 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.SessionIndex(r.Context(), s.ProjectID)
+	q := r.URL.Query()
+	limit := policy.MaxScanRows
+	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+		v, err := strconv.Atoi(rawLimit)
+		if err != nil || v <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid limit"})
+			return
+		}
+		limit = v
+	}
+	var after *store.SessionIndexCursor
+	if rawCur := strings.TrimSpace(q.Get("cursor")); rawCur != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(rawCur)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid cursor"})
+			return
+		}
+		var cur store.SessionIndexCursor
+		if err := json.Unmarshal(raw, &cur); err != nil || cur.SessionID == "" ||
+			(cur.HasRun != 0 && cur.HasRun != 1) || (cur.HasRun == 0 && cur.RunID != "") || (cur.HasRun == 1 && cur.RunID == "") {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid cursor"})
+			return
+		}
+		after = &cur
+	}
+	page, err := s.Store.SessionIndex(r.Context(), s.ProjectID, after, limit)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "session index unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"project_id": s.ProjectID, "sessions": list})
+	nextCursor := ""
+	if page.HasMore && page.Next != nil {
+		if raw, err := json.Marshal(page.Next); err == nil {
+			nextCursor = base64.RawURLEncoding.EncodeToString(raw)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"project_id":  s.ProjectID,
+		"sessions":    page.Sessions,
+		"has_more":    page.HasMore,
+		"next_cursor": nextCursor,
+	})
 }
