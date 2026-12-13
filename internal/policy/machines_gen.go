@@ -400,3 +400,27 @@ func CanUpdatePeerDispatchEgress(prev, next string, unchanged, eligible bool) bo
 	}
 	return false
 }
+
+//lean:ensures result == (principalKind == "human" && (((requiredRole == "owner" || ((actionScope == "scm_merge" || actionScope == "scm_release") || actionScope == "trust_core_override")) && memberRole == "owner") || (!((requiredRole == "owner" || ((actionScope == "scm_merge" || actionScope == "scm_release") || actionScope == "trust_core_override"))) && ((requiredRole == "admin" && (memberRole == "owner" || memberRole == "admin")) || (requiredRole == "member" && ((memberRole == "owner" || memberRole == "admin") || memberRole == "member"))))))
+func CanDecideApprovalRole(principalKind, memberRole, requiredRole, actionScope string) bool {
+	if (principalKind == "human" && (((requiredRole == "owner" || ((actionScope == "scm_merge" || actionScope == "scm_release") || actionScope == "trust_core_override")) && memberRole == "owner") || (!((requiredRole == "owner" || ((actionScope == "scm_merge" || actionScope == "scm_release") || actionScope == "trust_core_override"))) && ((requiredRole == "admin" && (memberRole == "owner" || memberRole == "admin")) || (requiredRole == "member" && ((memberRole == "owner" || memberRole == "admin") || memberRole == "member")))))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (deviceOwned && ((!((status == "approved" && (decisionMode == "interactive" && ((riskBps >= 7500) || ((actionScope == "scm_merge" || actionScope == "scm_release") || actionScope == "trust_core_override"))))) || ((authAssurance == "hardware_biometric" || authAssurance == "hardware_biometric_visual_diff") && (bioCap && ((proofLen >= 16) && challengeValid)))) && (!((status == "approved" && actionScope == "trust_core_override")) || (authAssurance == "hardware_biometric_visual_diff" && visCap))))
+func CanAuthorizeApprovalInteractive(status, decisionMode, actionScope, authAssurance string, riskBps int, deviceOwned, bioCap, visCap bool, proofLen int, challengeValid bool) bool {
+	if (deviceOwned && ((!((status == "approved" && (decisionMode == "interactive" && ((riskBps >= HighRiskBiometricBps) || ((actionScope == "scm_merge" || actionScope == "scm_release") || actionScope == "trust_core_override"))))) || ((authAssurance == "hardware_biometric" || authAssurance == "hardware_biometric_visual_diff") && (bioCap && ((proofLen >= MinAssuranceProofLen) && challengeValid)))) && (!((status == "approved" && actionScope == "trust_core_override")) || (authAssurance == "hardware_biometric_visual_diff" && visCap)))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (!(decisionMode == "delegated_policy") || (authAssurance == "delegated_policy" && ((((actionScope == "scm_issue" || actionScope == "scm_pr") || actionScope == "scm_merge") || actionScope == "scm_release") && (policyActive && (!(actionScope == "scm_release") || (allowedActions == "merge_and_release" && (hasRun && !(runTaint == "external"))))))))
+func CanAuthorizeApprovalDelegated(decisionMode, actionScope, authAssurance, allowedActions, runTaint string, policyActive, hasRun bool) bool {
+	if (!(decisionMode == "delegated_policy") || (authAssurance == "delegated_policy" && ((((actionScope == "scm_issue" || actionScope == "scm_pr") || actionScope == "scm_merge") || actionScope == "scm_release") && (policyActive && (!(actionScope == "scm_release") || (allowedActions == "merge_and_release" && (hasRun && !(runTaint == "external")))))))) {
+		return true
+	}
+	return false
+}

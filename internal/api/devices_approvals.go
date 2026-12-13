@@ -421,10 +421,12 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 	var mpRevoked int
 	var mpExpires int64
 	var mpActions string
-	if err := s.Store.DB().QueryRowContext(r.Context(),
+	mpErr := s.Store.DB().QueryRowContext(r.Context(),
 		`SELECT revoked, COALESCE(expires_at, 0), COALESCE(allowed_actions, '') FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
 		body.MergePolicyID, body.ProjectID,
-	).Scan(&mpRevoked, &mpExpires, &mpActions); err != nil || mpRevoked != 0 || (mpExpires > 0 && time.Now().Unix() > mpExpires) ||
+	).Scan(&mpRevoked, &mpExpires, &mpActions)
+	policyActive := mpErr == nil && mpRevoked == 0 && (mpExpires == 0 || time.Now().Unix() <= mpExpires)
+	if !policy.CanAuthorizeApprovalDelegated("delegated_policy", string(body.ActionScope), "delegated_policy", mpActions, "", policyActive, body.RunID != "") ||
 		(mpActions != "merge_only" && mpActions != "merge_and_release") {
 		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, revoked, expired, or disallows merge"})
 		return

@@ -251,6 +251,22 @@ def main (args : List String) : IO UInt32 := do
         IO.println (LeanRein.SSOTIr.canUpdatePeerDispatchEgress o prev next (same == "true") (allow == "true"))
       | _ => return 2
     return 0
+  | ["approval-batch"] =>
+    let stdin ← IO.getStdin
+    let o := LeanRein.SSOTIr.peerBool (id : String → String)
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      match line.splitOn "|" with
+      | ["role", pk, mr, rr, sc] =>
+        IO.println (LeanRein.SSOTIr.canDecideApprovalRoleSpec o pk mr rr sc)
+      | ["interactive", st, dm, sc, aa, hr, dev, bio, vis, plen, ch] =>
+        IO.println (LeanRein.SSOTIr.canAuthorizeApprovalInteractiveSpec o st dm sc aa
+          (hr == "true") (dev == "true") (bio == "true") (vis == "true") (plen == "true") (ch == "true"))
+      | ["delegated", dm, sc, aa, act, taint, pa, hasRun] =>
+        IO.println (LeanRein.SSOTIr.canAuthorizeApprovalDelegatedSpec o dm sc aa act taint
+          (pa == "true") (hasRun == "true"))
+      | _ => return 2
+    return 0
   | ["trace-batch"] =>
     let stdin ← IO.getStdin
     let raw ← stdin.readToEnd

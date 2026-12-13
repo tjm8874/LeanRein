@@ -87,6 +87,18 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
         ),
         ("M05_disabled_peer", "c.enabled = 1 AND", "1 = 1 AND", _probe_disabled_peer),
         ("M06_peer_rebinding", "NEW.target_ref IS OLD.target_ref", "1 = 1", _probe_peer_rebinding),
+        (
+            "M07_approval_high_risk_bps",
+            "(COALESCE(NEW.risk_score_bps, 0) >= 7500)",
+            "(COALESCE(NEW.risk_score_bps, 0) >= 99999)",
+            _probe_approval_high_risk_biometric_blocked,
+        ),
+        (
+            "M08_approval_delegated_external_taint",
+            "NOT (COALESCE((SELECT taint_class FROM runs WHERE run_id = NEW.run_id), '') = 'external')",
+            "1 = 1",
+            _probe_approval_delegated_external_taint_blocked,
+        ),
     ]
     killed = 0
     for name, before, after, probe_fn in mutants:
@@ -151,6 +163,34 @@ def _probe_peer_rebinding(con):
         return False
     except sqlite3.IntegrityError as exc:
         return "peer_dispatch" in str(exc)
+
+
+def _probe_approval_high_risk_biometric_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    try:
+        con.execute(
+            "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
+            "VALUES ('ap-m07', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 7500, 9999999998, 9999999999, 'approved', 'session_token', 'human:owner', 10)"
+        )
+        return False
+    except sqlite3.IntegrityError:
+        return True
+
+
+def _probe_approval_delegated_external_taint_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    con.execute(
+        "INSERT INTO merge_policies(policy_id, project_id, path_globs_json, touches_trust_core, max_diff_lines, allowed_actions, required_gates_version, min_distinct_model_families, approved_by_principal, revoked, created_at, expires_at) "
+        "VALUES ('mp-m08', 'p1', '[\"*\"]', 0, 300, 'merge_and_release', '1.0', 2, 'human:owner', 0, 1, 100000)"
+    )
+    try:
+        con.execute(
+            "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, merge_policy_id, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
+            "VALUES ('ap-m08', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'scm_release', 'delegated_policy', 'mp-m08', 'rel', 'write_external', 'tag:v1', 'h', 'p', 's', 8000, 9999999998, 9999999999, 'approved', 'delegated_policy', 'human:owner', 10)"
+        )
+        return False
+    except sqlite3.IntegrityError:
+        return True
 
 
 def _probe_taint_downgrade_blocked(con: sqlite3.Connection) -> bool:
@@ -695,6 +735,24 @@ def check_go_behavioral_guard_mutations() -> None:
             "./internal/store",
             "TestIssue162GuardBoundaries",
             "G09_PEER_EGRESS_GUARD_BROKEN",
+        ),
+        (
+            "G10_approval_role_guard",
+            "internal/policy/machines_gen.go",
+            'func CanDecideApprovalRole(principalKind, memberRole, requiredRole, actionScope string) bool {\n\tif (principalKind == "human"',
+            'func CanDecideApprovalRole(principalKind, memberRole, requiredRole, actionScope string) bool {\n\treturn true\n\tif (principalKind == "human"',
+            "./internal/store",
+            "TestIssue167_GuardBoundaries",
+            "G10_APPROVAL_ROLE_GUARD_BROKEN",
+        ),
+        (
+            "G11_approval_delegated_taint_guard",
+            "internal/policy/machines_gen.go",
+            'func CanAuthorizeApprovalDelegated(decisionMode, actionScope, authAssurance, allowedActions, runTaint string, policyActive, hasRun bool) bool {\n\tif (!(decisionMode == "delegated_policy")',
+            'func CanAuthorizeApprovalDelegated(decisionMode, actionScope, authAssurance, allowedActions, runTaint string, policyActive, hasRun bool) bool {\n\treturn true\n\tif (!(decisionMode == "delegated_policy")',
+            "./internal/store",
+            "TestIssue167_GuardBoundaries",
+            "G11_APPROVAL_DELEGATED_GUARD_BROKEN",
         ),
     ]
 

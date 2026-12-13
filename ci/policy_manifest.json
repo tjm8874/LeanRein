@@ -60,6 +60,8 @@
     { "go_func": "CanTransitionPairedDeviceStatus", "bridge_theorem": "LeanRein.Bridge.fsm_paired_device_transitions", "obligation": "LeanRein.Policy.CanTransitionPairedDeviceStatus.spec" },
     { "go_func": "CanApproveWithSessionToken", "bridge_theorem": "LeanRein.Bridge.approval_session_token_guard", "obligation": "LeanRein.Policy.CanApproveWithSessionToken.spec" },
     { "go_func": "CanApproveWithDeviceKey", "bridge_theorem": "LeanRein.Bridge.approval_device_key_guard", "obligation": "LeanRein.Policy.CanApproveWithDeviceKey.spec" },
-    { "go_func": "IsHardwareBiometricDeviceKind", "bridge_theorem": "LeanRein.Bridge.approval_hardware_device_kind_guard", "obligation": "LeanRein.Policy.IsHardwareBiometricDeviceKind.spec" }
+    { "go_func": "IsHardwareBiometricDeviceKind", "bridge_theorem": "LeanRein.Bridge.approval_hardware_device_kind_guard", "obligation": "LeanRein.Policy.IsHardwareBiometricDeviceKind.spec" },
+    { "go_func": "CanAuthorizeApprovalInteractive", "bridge_theorem": "LeanRein.Bridge.approval_interactive_guard", "obligation": "LeanRein.Policy.CanAuthorizeApprovalInteractive.spec" },
+    { "go_func": "CanAuthorizeApprovalDelegated", "bridge_theorem": "LeanRein.Bridge.approval_delegated_guard", "obligation": "LeanRein.Policy.CanAuthorizeApprovalDelegated.spec" }
   ]
 }

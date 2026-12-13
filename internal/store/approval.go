@@ -437,6 +437,12 @@ func (s *Store) ApproveWithDeviceProof(ctx context.Context, approvalID, decidedB
 
 		proofSum := sha256.Sum256(proofInput)
 		proofHex := hex.EncodeToString(proofSum[:])
+		if len(proofHex) < policy.MinAssuranceProofLen || !policy.CanAuthorizeApprovalInteractive(
+			"approved", "interactive", apprScope, derivedAssurance, riskBps,
+			true, bioCap == 1, visCap == 1, len(proofHex), true,
+		) {
+			return ErrWebAuthnUVRequired
+		}
 
 		cRes, err := tx.ExecContext(ctx,
 			"UPDATE approval_challenges SET consumed_by_approval_id = ? WHERE challenge_id = ? AND consumed_by_approval_id IS NULL",

@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **125 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **134 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (125 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (134 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1456,3 +1456,12 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 123 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_acp_requires_owner` | ACP requires an identified run and its owner |
 | 124 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_update_preserves_binding` | Settlement cannot rebind an effect |
 | 125 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_settlement_after_revocation` | Revocation blocks new sends but allows existing settlement |
+| 126 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canDecideApprovalRole_refines` | Approval human-role matrix agrees with the extracted Go policy (#167) |
+| 127 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_interactive_guard` | Machine-extracted go2lean CanAuthorizeApprovalInteractive enforces biometric/visual-diff/proof-length guards (#167) |
+| 128 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_delegated_guard` | Machine-extracted go2lean CanAuthorizeApprovalDelegated enforces delegated merge_policy & non-external taint guards (#167) |
+| 129 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canAuthorizeApprovalDelegated_refines` | Delegated approval policy matrix agrees with the extracted Go policy (#167) |
+| 130 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_non_human_denied` | Non-human principals can never decide approvals (#167) |
+| 131 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_protected_scope_requires_owner` | Protected scopes scm_merge, scm_release, trust_core_override always require a human owner (#167) |
+| 132 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_high_risk_interactive_requires_biometric` | High-risk interactive approval requires hardware biometric assurance, biometric device, proof length, and valid challenge (#167) |
+| 133 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_trust_core_requires_visual_diff` | trust_core_override approval always requires hardware_biometric_visual_diff and visual_diff_capable device (#167) |
+| 134 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_delegated_release_forbids_external_taint` | Delegated scm_release approval strictly forbids external-tainted runs (#167) |

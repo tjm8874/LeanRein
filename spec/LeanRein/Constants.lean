@@ -12,7 +12,8 @@ namespace LeanRein.Constants
 /-! ## Risk Score Cliffs (basis points, 0..10000) -/
 def writeLocalWorktreeBps : Nat := 1500
 def autoAllowMaxBps       : Nat := 2500
-def highRiskBiometricBps  : Nat := 7500
+def highRiskBiometricBps  : Nat := LeanRein.SSOTIr.approvalHighRiskBiometricBps
+def minAssuranceProofLen  : Nat := LeanRein.SSOTIr.approvalMinProofLen
 def trustCoreOverrideBps  : Nat := 9500
 def maxRiskBps            : Nat := 10000
 
@@ -63,6 +64,7 @@ theorem loop_and_ttl_cliffs_sound :
     maxChallengeTTLSec ≤ defaultIdleTTLSec ∧
     defaultIdleTTLSec ≤ defaultHardTTLSec ∧
     defaultHardTTLSec ≤ approvalHardTTLMaxSec ∧
+    0 < minAssuranceProofLen ∧
     0 < maxCompactionPending := by
   decide
 

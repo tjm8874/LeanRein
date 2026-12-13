@@ -441,6 +441,15 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.approval_session_token_guard", policy.CanApproveWithSessionToken(5000, "tool_call") && !policy.CanApproveWithSessionToken(7500, "tool_call") && !policy.CanApproveWithSessionToken(1000, "scm_merge")},
 		{"LeanRein.Bridge.approval_device_key_guard", policy.CanApproveWithDeviceKey(5000, "tool_call") && !policy.CanApproveWithDeviceKey(7500, "tool_call") && !policy.CanApproveWithDeviceKey(1000, "scm_release")},
 		{"LeanRein.Bridge.approval_hardware_device_kind_guard", policy.IsHardwareBiometricDeviceKind("smartphone_pwa", true, true) && !policy.IsHardwareBiometricDeviceKind("desktop_cli", true, true) && !policy.IsHardwareBiometricDeviceKind("smartphone_pwa", false, true)},
+		{"LeanRein.Bridge.canDecideApprovalRole_refines", policy.CanDecideApprovalRole("human", "owner", "owner", "scm_merge") && !policy.CanDecideApprovalRole("ai_peer", "owner", "member", "tool_call")},
+		{"LeanRein.Bridge.approval_interactive_guard", policy.CanAuthorizeApprovalInteractive("approved", "interactive", "scm_merge", "hardware_biometric", 7500, true, true, false, 64, true) && !policy.CanAuthorizeApprovalInteractive("approved", "interactive", "trust_core_override", "hardware_biometric", 9500, true, true, false, 64, true)},
+		{"LeanRein.Bridge.approval_delegated_guard", policy.CanAuthorizeApprovalDelegated("delegated_policy", "scm_release", "delegated_policy", "merge_and_release", "none", true, true) && !policy.CanAuthorizeApprovalDelegated("delegated_policy", "scm_release", "delegated_policy", "merge_and_release", "external", true, true)},
+		{"LeanRein.Bridge.canAuthorizeApprovalDelegated_refines", policy.CanAuthorizeApprovalDelegated("delegated_policy", "scm_merge", "delegated_policy", "merge_only", "none", true, false) && !policy.CanAuthorizeApprovalDelegated("delegated_policy", "tool_call", "delegated_policy", "merge_only", "none", true, false)},
+		{"LeanRein.Policy.approval_non_human_denied", !policy.CanDecideApprovalRole("ai_peer", "owner", "member", "tool_call")},
+		{"LeanRein.Policy.approval_protected_scope_requires_owner", !policy.CanDecideApprovalRole("human", "admin", "admin", "scm_release") && policy.CanDecideApprovalRole("human", "owner", "admin", "scm_release")},
+		{"LeanRein.Policy.approval_high_risk_interactive_requires_biometric", !policy.CanAuthorizeApprovalInteractive("approved", "interactive", "tool_call", "session_token", 7500, true, false, false, 0, false)},
+		{"LeanRein.Policy.approval_trust_core_requires_visual_diff", !policy.CanAuthorizeApprovalInteractive("approved", "interactive", "trust_core_override", "hardware_biometric", 9500, true, true, true, 64, true) && policy.CanAuthorizeApprovalInteractive("approved", "interactive", "trust_core_override", "hardware_biometric_visual_diff", 9500, true, true, true, 64, true)},
+		{"LeanRein.Policy.approval_delegated_release_forbids_external_taint", !policy.CanAuthorizeApprovalDelegated("delegated_policy", "scm_release", "delegated_policy", "merge_and_release", "external", true, true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !tc.ok {

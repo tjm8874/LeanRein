@@ -84,8 +84,8 @@
   "critical_triggers": [
     {"trigger": "runs_taint_monotonic", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["CASE NEW.taint_class", "CASE OLD.taint_class", "RAISE(ABORT"]},
     {"trigger": "external_effects_consume_approval", "table": "external_effects", "timing": "AFTER INSERT", "must_contain_sql": ["NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit", "'webhook_send','connector_write','channel_forward','peer_dispatch','scm_pr','scm_push','scm_issue','channel_reply','voice_send'", "r.run_id IN (NEW.run_id, NEW.run_id_audit)", "a.canonical_args_hash != ''", "a.canonical_args_hash = NEW.canonical_req_sha256", "RAISE(ABORT"]},
-    {"trigger": "approvals_human_role_guard_ins", "table": "approvals", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "RAISE(ABORT"]},
-    {"trigger": "approvals_human_role_guard_upd", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "RAISE(ABORT"]},
+    {"trigger": "approvals_human_role_guard_ins", "table": "approvals", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "delegated_policy", "consumed_by_approval_id IS NULL", "RAISE(ABORT"]},
+    {"trigger": "approvals_human_role_guard_upd", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "delegated_policy", "consumed_by_approval_id IS NULL", "RAISE(ABORT"]},
     {"trigger": "release_ledger_guard_ins", "table": "release_ledgers", "timing": "BEFORE INSERT", "must_contain_sql": ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT"]},
     {"trigger": "release_recheck_auto_yank", "table": "release_rechecks", "timing": "AFTER INSERT", "must_contain_sql": ["release_stage = 'yanked'", "post_release_smoke_status = 'yanked'"]},
     {"trigger": "runs_status_fsm_guard", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},

@@ -1059,176 +1059,7 @@ CREATE TABLE approvals (
   CHECK (decided_by_principal IS NULL OR decided_at IS NOT NULL)
 );
 
--- Astra ① & J2 & J4 完全修正：NULL安全な肯定形生体端末・1回限りチャレンジ消費・事前委任スコープ/外部Taint拘束
-CREATE TRIGGER approvals_human_role_guard_ins
-BEFORE INSERT ON approvals
-WHEN NEW.status = 'approved' OR NEW.decided_by_principal IS NOT NULL
-BEGIN
-  SELECT CASE
-    WHEN NEW.decided_by_principal IS NULL
-      OR (SELECT principal_kind FROM principals WHERE principal_id = NEW.decided_by_principal) IS NOT 'human'
-    THEN RAISE(ABORT, 'only a human principal can decide approvals')
-    WHEN (NEW.required_role = 'owner' OR NEW.action_scope IN ('scm_merge','scm_release','trust_core_override'))
-      AND NOT EXISTS (
-        SELECT 1 FROM project_members
-         WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal AND role = 'owner'
-      )
-    THEN RAISE(ABORT, 'active owner role in target project required for this approval')
-    WHEN NEW.required_role = 'admin'
-      AND NOT EXISTS (
-        SELECT 1 FROM project_members
-         WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal AND role IN ('owner','admin')
-      )
-    THEN RAISE(ABORT, 'active admin or owner role in target project required for this approval')
-    WHEN NEW.required_role = 'member'
-      AND NOT EXISTS (
-        SELECT 1 FROM project_members
-         WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal AND role IN ('owner','admin','member')
-      )
-    THEN RAISE(ABORT, 'active member/admin/owner role in target project required for this approval')
-    WHEN NEW.approved_via_device_id IS NOT NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM paired_devices pd
-         WHERE pd.device_id = NEW.approved_via_device_id
-           AND pd.principal_id = NEW.decided_by_principal
-           AND pd.status = 'active'
-      )
-    THEN RAISE(ABORT, 'approved_via_device_id must be an active device owned by decided_by_principal')
-    WHEN NEW.status = 'approved' AND NEW.decision_mode = 'interactive'
-      AND (NEW.risk_score_bps >= 7500 OR NEW.action_scope IN ('scm_merge','scm_release','trust_core_override'))
-      AND (
-        COALESCE(NEW.auth_assurance, '') NOT IN ('hardware_biometric','hardware_biometric_visual_diff')
-        OR NEW.approved_via_device_id IS NULL
-        OR NEW.challenge_id IS NULL
-        OR COALESCE(length(NEW.assurance_proof_sha256), 0) < 16
-        OR (SELECT biometric_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id) IS NOT 1
-        OR NOT EXISTS (
-             SELECT 1 FROM approval_challenges ac
-              WHERE ac.challenge_id = NEW.challenge_id
-                AND ac.target_approval_id = NEW.approval_id
-                AND ac.project_id = NEW.project_id
-                AND ac.device_id = NEW.approved_via_device_id
-                AND ac.action_scope = NEW.action_scope
-                AND ac.target_resource = NEW.target_resource
-                AND ac.canonical_args_hash = NEW.canonical_args_hash
-                AND ac.summary_sha256 = NEW.summary_sha256
-                AND ac.consumed_by_approval_id IS NULL
-                AND NEW.decided_at <= ac.expires_at
-           )
-      )
-    THEN RAISE(ABORT, 'high-risk interactive approval requires active biometric device, unconsumed matching challenge, and proof hash')
-    WHEN NEW.status = 'approved' AND NEW.action_scope = 'trust_core_override'
-      AND (
-        NEW.auth_assurance IS NOT 'hardware_biometric_visual_diff'
-        OR (SELECT visual_diff_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id) IS NOT 1
-      )
-    THEN RAISE(ABORT, 'trust_core_override requires hardware_biometric_visual_diff on a visual_diff_capable device')
-    WHEN NEW.decision_mode = 'delegated_policy'
-      AND (
-        NEW.auth_assurance IS NOT 'delegated_policy'
-        OR NEW.action_scope NOT IN ('scm_issue','scm_pr','scm_merge','scm_release')
-        OR NOT EXISTS (
-             SELECT 1 FROM merge_policies mp
-              WHERE mp.policy_id = NEW.merge_policy_id AND mp.project_id = NEW.project_id
-                AND mp.approved_by_principal = NEW.decided_by_principal
-                AND mp.revoked = 0 AND COALESCE(NEW.decided_at, 0) <= mp.expires_at
-           )
-        OR (NEW.action_scope = 'scm_release' AND (
-              (SELECT allowed_actions FROM merge_policies WHERE policy_id = NEW.merge_policy_id) IS NOT 'merge_and_release'
-              OR NEW.run_id IS NULL
-              OR (SELECT taint_class FROM runs WHERE run_id = NEW.run_id) = 'external'
-           ))
-      )
-    THEN RAISE(ABORT, 'delegated_policy approval violates scope, approver, expiry, merge_and_release, or external-taint restriction')
-  END;
-  UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id
-   WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id;
-END;
-
-CREATE TRIGGER approvals_human_role_guard_upd
-BEFORE UPDATE ON approvals
-WHEN NEW.status = 'approved' OR NEW.decided_by_principal IS NOT NULL
-BEGIN
-  SELECT CASE
-    WHEN NEW.decided_by_principal IS NULL
-      OR (SELECT principal_kind FROM principals WHERE principal_id = NEW.decided_by_principal) IS NOT 'human'
-    THEN RAISE(ABORT, 'only a human principal can decide approvals')
-    WHEN (NEW.required_role = 'owner' OR NEW.action_scope IN ('scm_merge','scm_release','trust_core_override'))
-      AND NOT EXISTS (
-        SELECT 1 FROM project_members
-         WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal AND role = 'owner'
-      )
-    THEN RAISE(ABORT, 'active owner role in target project required for this approval')
-    WHEN NEW.required_role = 'admin'
-      AND NOT EXISTS (
-        SELECT 1 FROM project_members
-         WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal AND role IN ('owner','admin')
-      )
-    THEN RAISE(ABORT, 'active admin or owner role in target project required for this approval')
-    WHEN NEW.required_role = 'member'
-      AND NOT EXISTS (
-        SELECT 1 FROM project_members
-         WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal AND role IN ('owner','admin','member')
-      )
-    THEN RAISE(ABORT, 'active member/admin/owner role in target project required for this approval')
-    WHEN NEW.approved_via_device_id IS NOT NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM paired_devices pd
-         WHERE pd.device_id = NEW.approved_via_device_id
-           AND pd.principal_id = NEW.decided_by_principal
-           AND pd.status = 'active'
-      )
-    THEN RAISE(ABORT, 'approved_via_device_id must be an active device owned by decided_by_principal')
-    WHEN NEW.status = 'approved' AND NEW.decision_mode = 'interactive'
-      AND (NEW.risk_score_bps >= 7500 OR NEW.action_scope IN ('scm_merge','scm_release','trust_core_override'))
-      AND (
-        COALESCE(NEW.auth_assurance, '') NOT IN ('hardware_biometric','hardware_biometric_visual_diff')
-        OR NEW.approved_via_device_id IS NULL
-        OR NEW.challenge_id IS NULL
-        OR COALESCE(length(NEW.assurance_proof_sha256), 0) < 16
-        OR (SELECT biometric_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id) IS NOT 1
-        OR NOT EXISTS (
-             SELECT 1 FROM approval_challenges ac
-              WHERE ac.challenge_id = NEW.challenge_id
-                AND ac.target_approval_id = NEW.approval_id
-                AND ac.project_id = NEW.project_id
-                AND ac.device_id = NEW.approved_via_device_id
-                AND ac.action_scope = NEW.action_scope
-                AND ac.target_resource = NEW.target_resource
-                AND ac.canonical_args_hash = NEW.canonical_args_hash
-                AND ac.summary_sha256 = NEW.summary_sha256
-                AND (ac.consumed_by_approval_id IS NULL OR ac.consumed_by_approval_id = NEW.approval_id)
-                AND NEW.decided_at <= ac.expires_at
-           )
-      )
-    THEN RAISE(ABORT, 'high-risk interactive approval requires active biometric device, unconsumed matching challenge, and proof hash')
-    WHEN NEW.status = 'approved' AND NEW.action_scope = 'trust_core_override'
-      AND (
-        NEW.auth_assurance IS NOT 'hardware_biometric_visual_diff'
-        OR (SELECT visual_diff_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id) IS NOT 1
-      )
-    THEN RAISE(ABORT, 'trust_core_override requires hardware_biometric_visual_diff on a visual_diff_capable device')
-    WHEN NEW.decision_mode = 'delegated_policy'
-      AND (
-        NEW.auth_assurance IS NOT 'delegated_policy'
-        OR NEW.action_scope NOT IN ('scm_issue','scm_pr','scm_merge','scm_release')
-        OR NOT EXISTS (
-             SELECT 1 FROM merge_policies mp
-              WHERE mp.policy_id = NEW.merge_policy_id AND mp.project_id = NEW.project_id
-                AND mp.approved_by_principal = NEW.decided_by_principal
-                AND mp.revoked = 0 AND COALESCE(NEW.decided_at, 0) <= mp.expires_at
-           )
-        OR (NEW.action_scope = 'scm_release' AND (
-              (SELECT allowed_actions FROM merge_policies WHERE policy_id = NEW.merge_policy_id) IS NOT 'merge_and_release'
-              OR NEW.run_id IS NULL
-              OR (SELECT taint_class FROM runs WHERE run_id = NEW.run_id) = 'external'
-           ))
-      )
-    THEN RAISE(ABORT, 'delegated_policy approval violates scope, approver, expiry, merge_and_release, or external-taint restriction')
-  END;
-  UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id
-   WHERE NEW.status = 'approved' AND challenge_id = NEW.challenge_id AND consumed_by_approval_id IS NULL;
-END;
+-- approvals_human_role_guard_ins / _upd emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#167)
 
 CREATE TRIGGER merge_queue_requires_approval_ins
 BEFORE INSERT ON merge_queue
@@ -1736,5 +1567,37 @@ WHEN (OLD.target_kind = 'peer_dispatch' OR NEW.target_kind = 'peer_dispatch')
   ))))
 BEGIN
   SELECT RAISE(ABORT, 'peer_dispatch connector, egress or binding rejected');
+END;
+
+CREATE TRIGGER approvals_human_role_guard_ins
+BEFORE INSERT ON approvals
+WHEN NEW.status = 'approved' OR NEW.decided_by_principal IS NOT NULL
+BEGIN
+  SELECT CASE
+    WHEN NEW.decided_by_principal IS NULL OR NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.decided_by_principal), '') = 'human' AND (((COALESCE(NEW.required_role, '') = 'owner' OR ((COALESCE(NEW.action_scope, '') = 'scm_merge' OR COALESCE(NEW.action_scope, '') = 'scm_release') OR COALESCE(NEW.action_scope, '') = 'trust_core_override')) AND COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'owner') OR (NOT ((COALESCE(NEW.required_role, '') = 'owner' OR ((COALESCE(NEW.action_scope, '') = 'scm_merge' OR COALESCE(NEW.action_scope, '') = 'scm_release') OR COALESCE(NEW.action_scope, '') = 'trust_core_override'))) AND ((COALESCE(NEW.required_role, '') = 'admin' AND (COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'owner' OR COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'admin')) OR (COALESCE(NEW.required_role, '') = 'member' AND ((COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'owner' OR COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'admin') OR COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'member'))))))
+    THEN RAISE(ABORT, 'only an authorized human principal with required project role can decide approvals')
+    WHEN NOT ((NEW.approved_via_device_id IS NULL OR EXISTS (SELECT 1 FROM paired_devices pd WHERE pd.device_id = NEW.approved_via_device_id AND pd.principal_id = NEW.decided_by_principal AND pd.status = 'active')) AND ((NOT ((COALESCE(NEW.status, '') = 'approved' AND (COALESCE(NEW.decision_mode, '') = 'interactive' AND ((COALESCE(NEW.risk_score_bps, 0) >= 7500) OR ((COALESCE(NEW.action_scope, '') = 'scm_merge' OR COALESCE(NEW.action_scope, '') = 'scm_release') OR COALESCE(NEW.action_scope, '') = 'trust_core_override'))))) OR ((COALESCE(NEW.auth_assurance, '') = 'hardware_biometric' OR COALESCE(NEW.auth_assurance, '') = 'hardware_biometric_visual_diff') AND ((NEW.approved_via_device_id IS NOT NULL AND COALESCE((SELECT biometric_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id), 0) = 1) AND ((COALESCE(length(NEW.assurance_proof_sha256), 0) >= 16) AND (NEW.challenge_id IS NOT NULL AND EXISTS (SELECT 1 FROM approval_challenges ac WHERE ac.challenge_id = NEW.challenge_id AND ac.target_approval_id = NEW.approval_id AND ac.project_id = NEW.project_id AND ac.device_id = NEW.approved_via_device_id AND ac.action_scope = NEW.action_scope AND ac.target_resource = NEW.target_resource AND ac.canonical_args_hash = NEW.canonical_args_hash AND ac.summary_sha256 = NEW.summary_sha256 AND ac.consumed_by_approval_id IS NULL AND NEW.decided_at IS NOT NULL AND NEW.decided_at <= ac.expires_at)))))) AND (NOT ((COALESCE(NEW.status, '') = 'approved' AND COALESCE(NEW.action_scope, '') = 'trust_core_override')) OR (COALESCE(NEW.auth_assurance, '') = 'hardware_biometric_visual_diff' AND (NEW.approved_via_device_id IS NOT NULL AND COALESCE((SELECT visual_diff_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id), 0) = 1)))))
+    THEN RAISE(ABORT, 'interactive approval violates active device ownership, high-risk biometric challenge, proof length, or visual_diff_capable requirement')
+    WHEN NOT (NOT (COALESCE(NEW.decision_mode, '') = 'delegated_policy') OR (COALESCE(NEW.auth_assurance, '') = 'delegated_policy' AND ((((COALESCE(NEW.action_scope, '') = 'scm_issue' OR COALESCE(NEW.action_scope, '') = 'scm_pr') OR COALESCE(NEW.action_scope, '') = 'scm_merge') OR COALESCE(NEW.action_scope, '') = 'scm_release') AND ((NEW.merge_policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM merge_policies mp WHERE mp.policy_id = NEW.merge_policy_id AND mp.project_id = NEW.project_id AND mp.approved_by_principal = NEW.decided_by_principal AND mp.revoked = 0 AND COALESCE(NEW.decided_at, 0) <= mp.expires_at)) AND (NOT (COALESCE(NEW.action_scope, '') = 'scm_release') OR (COALESCE((SELECT allowed_actions FROM merge_policies WHERE policy_id = NEW.merge_policy_id), '') = 'merge_and_release' AND ((NEW.run_id IS NOT NULL) AND NOT (COALESCE((SELECT taint_class FROM runs WHERE run_id = NEW.run_id), '') = 'external'))))))))
+    THEN RAISE(ABORT, 'delegated_policy approval violates scope, approver, expiry, merge_and_release, or external-taint restriction')
+  END;
+  UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id
+   WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id AND consumed_by_approval_id IS NULL;
+END;
+
+CREATE TRIGGER approvals_human_role_guard_upd
+BEFORE UPDATE ON approvals
+WHEN NEW.status = 'approved' OR NEW.decided_by_principal IS NOT NULL
+BEGIN
+  SELECT CASE
+    WHEN NEW.decided_by_principal IS NULL OR NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.decided_by_principal), '') = 'human' AND (((COALESCE(NEW.required_role, '') = 'owner' OR ((COALESCE(NEW.action_scope, '') = 'scm_merge' OR COALESCE(NEW.action_scope, '') = 'scm_release') OR COALESCE(NEW.action_scope, '') = 'trust_core_override')) AND COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'owner') OR (NOT ((COALESCE(NEW.required_role, '') = 'owner' OR ((COALESCE(NEW.action_scope, '') = 'scm_merge' OR COALESCE(NEW.action_scope, '') = 'scm_release') OR COALESCE(NEW.action_scope, '') = 'trust_core_override'))) AND ((COALESCE(NEW.required_role, '') = 'admin' AND (COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'owner' OR COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'admin')) OR (COALESCE(NEW.required_role, '') = 'member' AND ((COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'owner' OR COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'admin') OR COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '') = 'member'))))))
+    THEN RAISE(ABORT, 'only an authorized human principal with required project role can decide approvals')
+    WHEN NOT ((NEW.approved_via_device_id IS NULL OR EXISTS (SELECT 1 FROM paired_devices pd WHERE pd.device_id = NEW.approved_via_device_id AND pd.principal_id = NEW.decided_by_principal AND pd.status = 'active')) AND ((NOT ((COALESCE(NEW.status, '') = 'approved' AND (COALESCE(NEW.decision_mode, '') = 'interactive' AND ((COALESCE(NEW.risk_score_bps, 0) >= 7500) OR ((COALESCE(NEW.action_scope, '') = 'scm_merge' OR COALESCE(NEW.action_scope, '') = 'scm_release') OR COALESCE(NEW.action_scope, '') = 'trust_core_override'))))) OR ((COALESCE(NEW.auth_assurance, '') = 'hardware_biometric' OR COALESCE(NEW.auth_assurance, '') = 'hardware_biometric_visual_diff') AND ((NEW.approved_via_device_id IS NOT NULL AND COALESCE((SELECT biometric_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id), 0) = 1) AND ((COALESCE(length(NEW.assurance_proof_sha256), 0) >= 16) AND (NEW.challenge_id IS NOT NULL AND EXISTS (SELECT 1 FROM approval_challenges ac WHERE ac.challenge_id = NEW.challenge_id AND ac.target_approval_id = NEW.approval_id AND ac.project_id = NEW.project_id AND ac.device_id = NEW.approved_via_device_id AND ac.action_scope = NEW.action_scope AND ac.target_resource = NEW.target_resource AND ac.canonical_args_hash = NEW.canonical_args_hash AND ac.summary_sha256 = NEW.summary_sha256 AND (ac.consumed_by_approval_id IS NULL OR ac.consumed_by_approval_id = NEW.approval_id) AND NEW.decided_at IS NOT NULL AND NEW.decided_at <= ac.expires_at)))))) AND (NOT ((COALESCE(NEW.status, '') = 'approved' AND COALESCE(NEW.action_scope, '') = 'trust_core_override')) OR (COALESCE(NEW.auth_assurance, '') = 'hardware_biometric_visual_diff' AND (NEW.approved_via_device_id IS NOT NULL AND COALESCE((SELECT visual_diff_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id), 0) = 1)))))
+    THEN RAISE(ABORT, 'interactive approval violates active device ownership, high-risk biometric challenge, proof length, or visual_diff_capable requirement')
+    WHEN NOT (NOT (COALESCE(NEW.decision_mode, '') = 'delegated_policy') OR (COALESCE(NEW.auth_assurance, '') = 'delegated_policy' AND ((((COALESCE(NEW.action_scope, '') = 'scm_issue' OR COALESCE(NEW.action_scope, '') = 'scm_pr') OR COALESCE(NEW.action_scope, '') = 'scm_merge') OR COALESCE(NEW.action_scope, '') = 'scm_release') AND ((NEW.merge_policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM merge_policies mp WHERE mp.policy_id = NEW.merge_policy_id AND mp.project_id = NEW.project_id AND mp.approved_by_principal = NEW.decided_by_principal AND mp.revoked = 0 AND COALESCE(NEW.decided_at, 0) <= mp.expires_at)) AND (NOT (COALESCE(NEW.action_scope, '') = 'scm_release') OR (COALESCE((SELECT allowed_actions FROM merge_policies WHERE policy_id = NEW.merge_policy_id), '') = 'merge_and_release' AND ((NEW.run_id IS NOT NULL) AND NOT (COALESCE((SELECT taint_class FROM runs WHERE run_id = NEW.run_id), '') = 'external'))))))))
+    THEN RAISE(ABORT, 'delegated_policy approval violates scope, approver, expiry, merge_and_release, or external-taint restriction')
+  END;
+  UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id
+   WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id AND consumed_by_approval_id IS NULL;
 END;
 -- END LEAN-GENERATED SSOT TRIGGERS

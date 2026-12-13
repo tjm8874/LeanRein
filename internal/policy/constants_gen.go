@@ -5,6 +5,7 @@ const (
 	WriteLocalWorktreeBps  = 1500
 	AutoAllowMaxBps        = 2500
 	HighRiskBiometricBps   = 7500
+	MinAssuranceProofLen   = 16
 	TrustCoreOverrideBps   = 9500
 	MaxRiskBps             = 10000
 	StallWarnSteps         = 8

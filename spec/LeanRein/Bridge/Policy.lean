@@ -261,4 +261,39 @@ theorem canUpdatePeerDispatchEgress_refines (p n : GoString) (same allow : Bool)
     simp only [canUpdatePeerDispatchEgress, peerBool, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
     exact h
 
+theorem approval_interactive_guard : LeanRein.Policy.CanAuthorizeApprovalInteractive.spec :=
+  LeanRein.Policy.CanAuthorizeApprovalInteractive.correct
+
+theorem approval_delegated_guard : LeanRein.Policy.CanAuthorizeApprovalDelegated.spec :=
+  LeanRein.Policy.CanAuthorizeApprovalDelegated.correct
+
+theorem canDecideApprovalRole_refines (pk mr rr sc : GoString) :
+    LeanRein.Policy.CanDecideApprovalRole pk mr rr sc = pure (canDecideApprovalRoleSpec (peerBool peerWire) pk mr rr sc) := by
+  unfold LeanRein.Policy.CanDecideApprovalRole
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [canDecideApprovalRoleSpec, isApprovalProtectedScope, approvalProtectedScopes, peerBool,
+      List.tail_cons, List.head!, List.foldl_cons, List.foldl_nil,
+      Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [canDecideApprovalRoleSpec, isApprovalProtectedScope, approvalProtectedScopes, peerBool,
+      List.tail_cons, List.head!, List.foldl_cons, List.foldl_nil,
+      Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+
+theorem canAuthorizeApprovalDelegated_refines (dm sc aa act taint : GoString) (pa hasRun : Bool) :
+    LeanRein.Policy.CanAuthorizeApprovalDelegated dm sc aa act taint pa hasRun =
+      pure (canAuthorizeApprovalDelegatedSpec (peerBool peerWire) dm sc aa act taint pa hasRun) := by
+  unfold LeanRein.Policy.CanAuthorizeApprovalDelegated
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [canAuthorizeApprovalDelegatedSpec, approvalDelegatedScopes, peerBool,
+      List.tail_cons, List.head!, List.foldl_cons, List.foldl_nil,
+      Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [canAuthorizeApprovalDelegatedSpec, approvalDelegatedScopes, peerBool,
+      List.tail_cons, List.head!, List.foldl_cons, List.foldl_nil,
+      Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+
 end LeanRein.Bridge

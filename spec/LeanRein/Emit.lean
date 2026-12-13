@@ -138,6 +138,7 @@ def renderGoConstants : String :=
   "\tWriteLocalWorktreeBps  = " ++ toString LeanRein.Constants.writeLocalWorktreeBps ++ "\n" ++
   "\tAutoAllowMaxBps        = " ++ toString LeanRein.Constants.autoAllowMaxBps ++ "\n" ++
   "\tHighRiskBiometricBps   = " ++ toString LeanRein.Constants.highRiskBiometricBps ++ "\n" ++
+  "\tMinAssuranceProofLen   = " ++ toString LeanRein.Constants.minAssuranceProofLen ++ "\n" ++
   "\tTrustCoreOverrideBps   = " ++ toString LeanRein.Constants.trustCoreOverrideBps ++ "\n" ++
   "\tMaxRiskBps             = " ++ toString LeanRein.Constants.maxRiskBps ++ "\n" ++
   "\tStallWarnSteps         = " ++ toString LeanRein.Constants.stallWarnSteps ++ "\n" ++

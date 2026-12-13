@@ -363,6 +363,127 @@ def renderPeerTrigger (update : Bool) : String :=
     (if update then "WHEN (OLD.target_kind = 'peer_dispatch' OR NEW.target_kind = 'peer_dispatch')" else "WHEN NEW.target_kind = 'peer_dispatch'") ++
     "\n  AND NOT " ++ condition ++ "\nBEGIN\n  SELECT RAISE(ABORT, 'peer_dispatch connector, egress or binding rejected');\nEND;"
 
+/-! #167. One set of approval authorization rules (role hierarchy, interactive biometric/visual-diff,
+    and delegated policy), interpreted as Boolean decisions, Go, and SQLite triggers. -/
+
+def approvalHighRiskBiometricBps : Nat := 7500
+def approvalMinProofLen          : Nat := 16
+
+def approvalProtectedScopes     : List String := ["scm_merge", "scm_release", "trust_core_override"]
+def approvalBiometricAssurances : List String := ["hardware_biometric", "hardware_biometric_visual_diff"]
+def approvalDelegatedScopes     : List String := ["scm_issue", "scm_pr", "scm_merge", "scm_release"]
+
+def isApprovalProtectedScope {α β} (o : PeerOps α β) (actionScope : β) : α :=
+  approvalProtectedScopes.tail.foldl (fun acc s => o.either acc (o.eq actionScope s))
+    (o.eq actionScope approvalProtectedScopes.head!)
+
+def canDecideApprovalRoleSpec {α β} (o : PeerOps α β)
+    (principalKind memberRole requiredRole actionScope : β) : α :=
+  let isHuman := o.eq principalKind "human"
+  let needsOwner := o.either (o.eq requiredRole "owner") (isApprovalProtectedScope o actionScope)
+  let ownerOk := o.eq memberRole "owner"
+  let adminOk := o.either ownerOk (o.eq memberRole "admin")
+  let memberOk := o.either adminOk (o.eq memberRole "member")
+  let roleOk := o.either
+    (o.both needsOwner ownerOk)
+    (o.both (o.neg needsOwner)
+      (o.either (o.both (o.eq requiredRole "admin") adminOk)
+                (o.both (o.eq requiredRole "member") memberOk)))
+  o.both isHuman roleOk
+
+def canAuthorizeApprovalInteractiveSpec {α β} (o : PeerOps α β)
+    (status decisionMode actionScope authAssurance : β)
+    (highRisk deviceOwned bioCap visCap proofLenOk challengeValid : α) : α :=
+  let approved := o.eq status "approved"
+  let interactive := o.eq decisionMode "interactive"
+  let protectedScope := isApprovalProtectedScope o actionScope
+  let needsBio := o.both approved (o.both interactive (o.either highRisk protectedScope))
+  let bioAssurance := approvalBiometricAssurances.tail.foldl
+    (fun acc a => o.either acc (o.eq authAssurance a))
+    (o.eq authAssurance approvalBiometricAssurances.head!)
+  let bioSatisfied := o.both bioAssurance (o.both bioCap (o.both proofLenOk challengeValid))
+  let needsVisual := o.both approved (o.eq actionScope "trust_core_override")
+  let visualSatisfied := o.both (o.eq authAssurance "hardware_biometric_visual_diff") visCap
+  o.both deviceOwned
+    (o.both (o.either (o.neg needsBio) bioSatisfied)
+            (o.either (o.neg needsVisual) visualSatisfied))
+
+def canAuthorizeApprovalDelegatedSpec {α β} (o : PeerOps α β)
+    (decisionMode actionScope authAssurance allowedActions runTaint : β)
+    (policyActive hasRun : α) : α :=
+  let delegated := o.eq decisionMode "delegated_policy"
+  let validScope := approvalDelegatedScopes.tail.foldl
+    (fun acc s => o.either acc (o.eq actionScope s))
+    (o.eq actionScope approvalDelegatedScopes.head!)
+  let isRelease := o.eq actionScope "scm_release"
+  let releaseOk := o.both (o.eq allowedActions "merge_and_release")
+    (o.both hasRun (o.neg (o.eq runTaint "external")))
+  let delegatedOk := o.both (o.eq authAssurance "delegated_policy")
+    (o.both validScope (o.both policyActive (o.either (o.neg isRelease) releaseOk)))
+  o.either (o.neg delegated) delegatedOk
+
+def renderApprovalGo : String :=
+  let o := peerSyntax false
+  let roleExpr := canDecideApprovalRoleSpec o "principalKind" "memberRole" "requiredRole" "actionScope"
+  let interEnsures := canAuthorizeApprovalInteractiveSpec o "status" "decisionMode" "actionScope" "authAssurance"
+    ("(riskBps >= " ++ toString approvalHighRiskBiometricBps ++ ")")
+    "deviceOwned" "bioCap" "visCap"
+    ("(proofLen >= " ++ toString approvalMinProofLen ++ ")")
+    "challengeValid"
+  let interBody := canAuthorizeApprovalInteractiveSpec o "status" "decisionMode" "actionScope" "authAssurance"
+    "(riskBps >= HighRiskBiometricBps)"
+    "deviceOwned" "bioCap" "visCap"
+    "(proofLen >= MinAssuranceProofLen)"
+    "challengeValid"
+  let delExpr := canAuthorizeApprovalDelegatedSpec o "decisionMode" "actionScope" "authAssurance" "allowedActions" "runTaint"
+    "policyActive" "hasRun"
+  peerGo "CanDecideApprovalRole" "principalKind, memberRole, requiredRole, actionScope string" roleExpr ++ "\n" ++
+  "//lean:ensures result == " ++ interEnsures ++ "\n" ++
+  "func CanAuthorizeApprovalInteractive(status, decisionMode, actionScope, authAssurance string, riskBps int, deviceOwned, bioCap, visCap bool, proofLen int, challengeValid bool) bool {\n" ++
+  "\tif " ++ interBody ++ " {\n\t\treturn true\n\t}\n\treturn false\n}\n\n" ++
+  peerGo "CanAuthorizeApprovalDelegated" "decisionMode, actionScope, authAssurance, allowedActions, runTaint string, policyActive, hasRun bool" delExpr
+
+def renderApprovalRoleGuardTrigger (update : Bool) : String :=
+  let o := peerSyntax true
+  let principalKindSQL := "COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.decided_by_principal), '')"
+  let memberRoleSQL := "COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.decided_by_principal), '')"
+  let requiredRoleSQL := "COALESCE(NEW.required_role, '')"
+  let actionScopeSQL := "COALESCE(NEW.action_scope, '')"
+  let roleOk := canDecideApprovalRoleSpec o principalKindSQL memberRoleSQL requiredRoleSQL actionScopeSQL
+  let statusSQL := "COALESCE(NEW.status, '')"
+  let modeSQL := "COALESCE(NEW.decision_mode, '')"
+  let assuranceSQL := "COALESCE(NEW.auth_assurance, '')"
+  let highRiskSQL := "(COALESCE(NEW.risk_score_bps, 0) >= " ++ toString approvalHighRiskBiometricBps ++ ")"
+  let deviceOwnedSQL := "(NEW.approved_via_device_id IS NULL OR EXISTS (SELECT 1 FROM paired_devices pd WHERE pd.device_id = NEW.approved_via_device_id AND pd.principal_id = NEW.decided_by_principal AND pd.status = 'active'))"
+  let bioCapSQL := "(NEW.approved_via_device_id IS NOT NULL AND COALESCE((SELECT biometric_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id), 0) = 1)"
+  let visCapSQL := "(NEW.approved_via_device_id IS NOT NULL AND COALESCE((SELECT visual_diff_capable FROM paired_devices WHERE device_id = NEW.approved_via_device_id), 0) = 1)"
+  let proofLenOkSQL := "(COALESCE(length(NEW.assurance_proof_sha256), 0) >= " ++ toString approvalMinProofLen ++ ")"
+  let consumedCond := if update then "(ac.consumed_by_approval_id IS NULL OR ac.consumed_by_approval_id = NEW.approval_id)" else "ac.consumed_by_approval_id IS NULL"
+  let challengeValidSQL := "(NEW.challenge_id IS NOT NULL AND EXISTS (SELECT 1 FROM approval_challenges ac WHERE ac.challenge_id = NEW.challenge_id AND ac.target_approval_id = NEW.approval_id AND ac.project_id = NEW.project_id AND ac.device_id = NEW.approved_via_device_id AND ac.action_scope = NEW.action_scope AND ac.target_resource = NEW.target_resource AND ac.canonical_args_hash = NEW.canonical_args_hash AND ac.summary_sha256 = NEW.summary_sha256 AND " ++ consumedCond ++ " AND NEW.decided_at IS NOT NULL AND NEW.decided_at <= ac.expires_at))"
+  let interOk := canAuthorizeApprovalInteractiveSpec o statusSQL modeSQL actionScopeSQL assuranceSQL
+    highRiskSQL deviceOwnedSQL bioCapSQL visCapSQL proofLenOkSQL challengeValidSQL
+  let allowedActionsSQL := "COALESCE((SELECT allowed_actions FROM merge_policies WHERE policy_id = NEW.merge_policy_id), '')"
+  let runTaintSQL := "COALESCE((SELECT taint_class FROM runs WHERE run_id = NEW.run_id), '')"
+  let policyActiveSQL := "(NEW.merge_policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM merge_policies mp WHERE mp.policy_id = NEW.merge_policy_id AND mp.project_id = NEW.project_id AND mp.approved_by_principal = NEW.decided_by_principal AND mp.revoked = 0 AND COALESCE(NEW.decided_at, 0) <= mp.expires_at))"
+  let hasRunSQL := "(NEW.run_id IS NOT NULL)"
+  let delOk := canAuthorizeApprovalDelegatedSpec o modeSQL actionScopeSQL assuranceSQL allowedActionsSQL runTaintSQL
+    policyActiveSQL hasRunSQL
+  "CREATE TRIGGER approvals_human_role_guard_" ++ (if update then "upd" else "ins") ++ "\n" ++
+  "BEFORE " ++ (if update then "UPDATE" else "INSERT") ++ " ON approvals\n" ++
+  "WHEN NEW.status = 'approved' OR NEW.decided_by_principal IS NOT NULL\n" ++
+  "BEGIN\n" ++
+  "  SELECT CASE\n" ++
+  "    WHEN NEW.decided_by_principal IS NULL OR NOT " ++ roleOk ++ "\n" ++
+  "    THEN RAISE(ABORT, 'only an authorized human principal with required project role can decide approvals')\n" ++
+  "    WHEN NOT " ++ interOk ++ "\n" ++
+  "    THEN RAISE(ABORT, 'interactive approval violates active device ownership, high-risk biometric challenge, proof length, or visual_diff_capable requirement')\n" ++
+  "    WHEN NOT " ++ delOk ++ "\n" ++
+  "    THEN RAISE(ABORT, 'delegated_policy approval violates scope, approver, expiry, merge_and_release, or external-taint restriction')\n" ++
+  "  END;\n" ++
+  "  UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id\n" ++
+  "   WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id AND consumed_by_approval_id IS NULL;\n" ++
+  "END;"
+
 /-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
 
 /-- Complete registry of all 49 string `CHECK (col IN (...))` columns in `db/schema.sql`,
@@ -466,7 +587,7 @@ def renderUsageLedgerJointInvariantTrigger : String :=
 
 def renderAllSQLTriggersBlock : String :=
   "-- BEGIN LEAN-GENERATED SSOT TRIGGERS (DO NOT EDIT; generated by `lake exe leanrein-gen --emit-sql-triggers`)\n" ++
-  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++ [renderUsageLedgerJointInvariantTrigger, renderPeerTrigger false, renderPeerTrigger true]) ++ "\n" ++
+  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++ [renderUsageLedgerJointInvariantTrigger, renderPeerTrigger false, renderPeerTrigger true, renderApprovalRoleGuardTrigger false, renderApprovalRoleGuardTrigger true]) ++ "\n" ++
   "-- END LEAN-GENERATED SSOT TRIGGERS\n"
 
 private def renderGoTransitionFn (fnName : String) (ensuresDoc : String) (m : StateMachine) : String :=
@@ -598,7 +719,7 @@ def renderGoMachines : String :=
     pairedDevicesFSM ++ "\n" ++
   requireEvidence "CanResumeParkedRun" ["waiting", "agentControl", "supplied", "sameRequest", "approved"] ++ "\n" ++
   requireEvidence "CanRecordCanary" ["admin", "nonnegative", "withinScale"] ++ "\n" ++
-  requireEvidence "CanReturnToolArtifact" ["readOK", "sizeOK", "digestOK"] ++ "\n" ++ renderPeerGo
+  requireEvidence "CanReturnToolArtifact" ["readOK", "sizeOK", "digestOK"] ++ "\n" ++ renderPeerGo ++ "\n" ++ renderApprovalGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -840,6 +961,15 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
       requiredCall := "policy.IsHardwareBiometricDeviceKind"
       reason := "#151 ApproveWithDeviceProof must verify hardware biometric device kind via policy.IsHardwareBiometricDeviceKind" }
+  , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
+      requiredCall := "policy.CanDecideApprovalRole"
+      reason := "#167 ApproveWithDeviceProof must enforce Lean SSOT role matrix via policy.CanDecideApprovalRole" }
+  , { file := "internal/store/approval.go", method := "ApproveWithDeviceProof"
+      requiredCall := "policy.CanAuthorizeApprovalInteractive"
+      reason := "#167 ApproveWithDeviceProof must enforce Lean SSOT interactive assurance guard via policy.CanAuthorizeApprovalInteractive" }
+  , { file := "internal/api/devices_approvals.go", method := "handleDelegatedApproval"
+      requiredCall := "policy.CanAuthorizeApprovalDelegated"
+      reason := "#167 handleDelegatedApproval must enforce Lean SSOT delegated policy guard via policy.CanAuthorizeApprovalDelegated" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
@@ -881,7 +1011,10 @@ theorem ast_wiring_covers_all_fsms :
     reqs.contains "policy.IsPairedDeviceActive" = true ∧
     reqs.contains "policy.CanApproveWithSessionToken" = true ∧
     reqs.contains "policy.CanApproveWithDeviceKey" = true ∧
-    reqs.contains "policy.IsHardwareBiometricDeviceKind" = true := by
+    reqs.contains "policy.IsHardwareBiometricDeviceKind" = true ∧
+    reqs.contains "policy.CanDecideApprovalRole" = true ∧
+    reqs.contains "policy.CanAuthorizeApprovalInteractive" = true ∧
+    reqs.contains "policy.CanAuthorizeApprovalDelegated" = true := by
   decide
 
 end LeanRein.SSOTIr

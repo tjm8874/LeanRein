@@ -1,0 +1,22 @@
+{
+  "issue": 167,
+  "base_commit": "a2acdd40e7bee72412fe85c5d8f766e9b88030f2",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue167_test.go",
+  "repro_test": "TestIssue167_ApprovalSSOTGuardTriggersAndRoleMatrix",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/approval.go",
+      "pattern": "policy\\.CanDecideApprovalRole\\("
+    },
+    {
+      "file": "internal/store/approval.go",
+      "pattern": "policy\\.CanAuthorizeApprovalInteractive\\("
+    },
+    {
+      "file": "internal/api/devices_approvals.go",
+      "pattern": "policy\\.CanAuthorizeApprovalDelegated\\("
+    }
+  ],
+  "expected_failure": "ISSUE_167_APPROVAL_SSOT_MISSING"
+}

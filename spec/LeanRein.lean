@@ -405,6 +405,33 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Proofs/Policy.lean"
       declName := "LeanRein.Policy.peer_settlement_after_revocation"
       summary := "Revocation blocks new sends but allows existing settlement" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.canDecideApprovalRole_refines"
+      summary := "Approval human-role matrix agrees with the extracted Go policy (#167)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.approval_interactive_guard"
+      summary := "Machine-extracted go2lean CanAuthorizeApprovalInteractive enforces biometric/visual-diff/proof-length guards (#167)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.approval_delegated_guard"
+      summary := "Machine-extracted go2lean CanAuthorizeApprovalDelegated enforces delegated merge_policy & non-external taint guards (#167)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.canAuthorizeApprovalDelegated_refines"
+      summary := "Delegated approval policy matrix agrees with the extracted Go policy (#167)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.approval_non_human_denied"
+      summary := "Non-human principals can never decide approvals (#167)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.approval_protected_scope_requires_owner"
+      summary := "Protected scopes scm_merge, scm_release, trust_core_override always require a human owner (#167)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.approval_high_risk_interactive_requires_biometric"
+      summary := "High-risk interactive approval requires hardware biometric assurance, biometric device, proof length, and valid challenge (#167)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.approval_trust_core_requires_visual_diff"
+      summary := "trust_core_override approval always requires hardware_biometric_visual_diff and visual_diff_capable device (#167)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.approval_delegated_release_forbids_external_taint"
+      summary := "Delegated scm_release approval strictly forbids external-tainted runs (#167)" }
   ]
 
 end LeanRein

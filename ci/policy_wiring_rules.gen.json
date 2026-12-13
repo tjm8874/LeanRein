@@ -43,6 +43,9 @@
     {"file": "internal/store/approval.go", "method": "ApproveWithSessionToken", "required_call": "policy.CanApproveWithSessionToken", "reason": "#151 ApproveWithSessionToken must enforce high-risk/critical-scope session_token ban via policy.CanApproveWithSessionToken"},
     {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.IsPairedDeviceActive", "reason": "#151 ApproveWithDeviceProof must guard paired_devices.status via policy.IsPairedDeviceActive"},
     {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.CanApproveWithDeviceKey", "reason": "#151 ApproveWithDeviceProof must enforce high-risk/critical-scope device_key ban via policy.CanApproveWithDeviceKey"},
-    {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.IsHardwareBiometricDeviceKind", "reason": "#151 ApproveWithDeviceProof must verify hardware biometric device kind via policy.IsHardwareBiometricDeviceKind"}
+    {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.IsHardwareBiometricDeviceKind", "reason": "#151 ApproveWithDeviceProof must verify hardware biometric device kind via policy.IsHardwareBiometricDeviceKind"},
+    {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.CanDecideApprovalRole", "reason": "#167 ApproveWithDeviceProof must enforce Lean SSOT role matrix via policy.CanDecideApprovalRole"},
+    {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.CanAuthorizeApprovalInteractive", "reason": "#167 ApproveWithDeviceProof must enforce Lean SSOT interactive assurance guard via policy.CanAuthorizeApprovalInteractive"},
+    {"file": "internal/api/devices_approvals.go", "method": "handleDelegatedApproval", "required_call": "policy.CanAuthorizeApprovalDelegated", "reason": "#167 handleDelegatedApproval must enforce Lean SSOT delegated policy guard via policy.CanAuthorizeApprovalDelegated"}
   ]
 }

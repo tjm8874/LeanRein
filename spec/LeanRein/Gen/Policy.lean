@@ -70,24 +70,7 @@ abbrev StallAction.spec : Prop :=
   ∀ (stallCount : Int64),
     ⦃ stallCount.toInt ≥ 0 ⦄ StallAction stallCount ⦃ fun result => ((0 ≤ result.toInt) ∧ (result.toInt ≤ 2)) ∧ ((stallCount.toInt ≥ 9) → (result.toInt = 2)) ∧ (((stallCount.toInt ≥ 8) ∧ (stallCount.toInt < 9)) → (result.toInt = 1)) ∧ ((stallCount.toInt < 8) → (result.toInt = 0)) ⦄
 
-/-- `func CanDecideApprovalRole(principalKind string, memberRole string, requiredRole string, actionScope string) bool` (identity.go:8) -/
-def CanDecideApprovalRole (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString) : GoM Bool := do
-  if principalKind ≠ (GoString.ofList [104, 117, 109, 97, 110]) then
-    return false
-  if (((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])) then
-    return decide (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))
-  if requiredRole = (GoString.ofList [97, 100, 109, 105, 110]) then
-    return decide ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110])))
-  if requiredRole = (GoString.ofList [109, 101, 109, 98, 101, 114]) then
-    return decide (((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110]))) ∨ (memberRole = (GoString.ofList [109, 101, 109, 98, 101, 114])))
-  return false
-
-/-- The contract of `CanDecideApprovalRole`. -/
-abbrev CanDecideApprovalRole.spec : Prop :=
-  ∀ (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString),
-    ⦃ True ⦄ CanDecideApprovalRole principalKind memberRole requiredRole actionScope ⦃ fun result => ((principalKind ≠ (GoString.ofList [104, 117, 109, 97, 110])) → (¬ (result = true))) ∧ (((((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))) ∧ (memberRole ≠ (GoString.ofList [111, 119, 110, 101, 114]))) → (¬ (result = true))) ⦄
-
-/-- `func CanShareAcrossProjects(srcProjectID string, dstProjectID string) bool` (identity.go:27) -/
+/-- `func CanShareAcrossProjects(srcProjectID string, dstProjectID string) bool` (identity.go:6) -/
 def CanShareAcrossProjects (srcProjectID : GoString) (dstProjectID : GoString) : GoM Bool := do
   if srcProjectID = (default : GoString) then
     return false
@@ -98,7 +81,7 @@ abbrev CanShareAcrossProjects.spec : Prop :=
   ∀ (srcProjectID : GoString) (dstProjectID : GoString),
     ⦃ True ⦄ CanShareAcrossProjects srcProjectID dstProjectID ⦃ fun result => (result = true) ↔ ((srcProjectID ≠ (default : GoString)) ∧ (srcProjectID = dstProjectID)) ⦄
 
-/-- `func IsEventVisibleInFork(eventSeq int, maxVisibleSeq int) bool` (identity.go:38) -/
+/-- `func IsEventVisibleInFork(eventSeq int, maxVisibleSeq int) bool` (identity.go:17) -/
 def IsEventVisibleInFork (eventSeq : Int64) (maxVisibleSeq : Int64) : GoM Bool := do
   return decide (((eventSeq ≥ 0) ∧ (maxVisibleSeq ≥ 0)) ∧ (eventSeq ≤ maxVisibleSeq))
 
@@ -107,7 +90,7 @@ abbrev IsEventVisibleInFork.spec : Prop :=
   ∀ (eventSeq : Int64) (maxVisibleSeq : Int64),
     ⦃ True ⦄ IsEventVisibleInFork eventSeq maxVisibleSeq ⦃ fun result => (result = true) ↔ (((eventSeq.toInt ≥ 0) ∧ (maxVisibleSeq.toInt ≥ 0)) ∧ (eventSeq.toInt ≤ maxVisibleSeq.toInt)) ⦄
 
-/-- `func CanRestoreTombstone(currentlyTombstoned bool) bool` (identity.go:45) -/
+/-- `func CanRestoreTombstone(currentlyTombstoned bool) bool` (identity.go:24) -/
 def CanRestoreTombstone (currentlyTombstoned : Bool) : GoM Bool := do
   return !currentlyTombstoned
 
@@ -481,6 +464,39 @@ def CanUpdatePeerDispatchEgress (prev : GoString) (next : GoString) (unchanged :
 abbrev CanUpdatePeerDispatchEgress.spec : Prop :=
   ∀ (prev : GoString) (next : GoString) (unchanged : Bool) (eligible : Bool),
     ⦃ True ⦄ CanUpdatePeerDispatchEgress prev next unchanged eligible ⦃ fun result => (result = true) ↔ ((unchanged = true) ∧ (((next = (GoString.ofList [102, 97, 105, 108, 101, 100])) ∨ (next = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ ((((prev = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110])) ∨ (prev = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∧ (((next = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110])) ∨ (next = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∨ (next = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])))) ∨ (eligible = true)))) ⦄
+
+/-- `func CanDecideApprovalRole(principalKind string, memberRole string, requiredRole string, actionScope string) bool` (machines_gen.go:405) -/
+def CanDecideApprovalRole (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString) : GoM Bool := do
+  if (principalKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))) ∧ (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) ∨ ((¬ ((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))) ∧ (((requiredRole = (GoString.ofList [97, 100, 109, 105, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110])))) ∨ ((requiredRole = (GoString.ofList [109, 101, 109, 98, 101, 114])) ∧ (((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110]))) ∨ (memberRole = (GoString.ofList [109, 101, 109, 98, 101, 114]))))))) then
+    return true
+  return false
+
+/-- The contract of `CanDecideApprovalRole`. -/
+abbrev CanDecideApprovalRole.spec : Prop :=
+  ∀ (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString),
+    ⦃ True ⦄ CanDecideApprovalRole principalKind memberRole requiredRole actionScope ⦃ fun result => (result = true) ↔ ((principalKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))) ∧ (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) ∨ ((¬ ((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))) ∧ (((requiredRole = (GoString.ofList [97, 100, 109, 105, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110])))) ∨ ((requiredRole = (GoString.ofList [109, 101, 109, 98, 101, 114])) ∧ (((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110]))) ∨ (memberRole = (GoString.ofList [109, 101, 109, 98, 101, 114])))))))) ⦄
+
+/-- `func CanAuthorizeApprovalInteractive(status string, decisionMode string, actionScope string, authAssurance string, riskBps int, deviceOwned bool, bioCap bool, visCap bool, proofLen int, challengeValid bool) bool` (machines_gen.go:413) -/
+def CanAuthorizeApprovalInteractive (status : GoString) (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (riskBps : Int64) (deviceOwned : Bool) (bioCap : Bool) (visCap : Bool) (proofLen : Int64) (challengeValid : Bool) : GoM Bool := do
+  if deviceOwned && (((decide (¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ ((decisionMode = (GoString.ofList [105, 110, 116, 101, 114, 97, 99, 116, 105, 118, 101])) ∧ ((riskBps ≥ 7500) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))))))) || ((decide ((authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99])) ∨ (authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102])))) && (bioCap && ((decide (proofLen ≥ 16)) && challengeValid)))) && ((decide (¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))) || ((decide (authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102]))) && visCap))) then
+    return true
+  return false
+
+/-- The contract of `CanAuthorizeApprovalInteractive`. -/
+abbrev CanAuthorizeApprovalInteractive.spec : Prop :=
+  ∀ (status : GoString) (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (riskBps : Int64) (deviceOwned : Bool) (bioCap : Bool) (visCap : Bool) (proofLen : Int64) (challengeValid : Bool),
+    ⦃ True ⦄ CanAuthorizeApprovalInteractive status decisionMode actionScope authAssurance riskBps deviceOwned bioCap visCap proofLen challengeValid ⦃ fun result => (result = true) ↔ ((deviceOwned = true) ∧ (((¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ ((decisionMode = (GoString.ofList [105, 110, 116, 101, 114, 97, 99, 116, 105, 118, 101])) ∧ ((riskBps.toInt ≥ 7500) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))))) ∨ (((authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99])) ∨ (authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102]))) ∧ ((bioCap = true) ∧ ((proofLen.toInt ≥ 16) ∧ (challengeValid = true))))) ∧ ((¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))) ∨ ((authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102])) ∧ (visCap = true))))) ⦄
+
+/-- `func CanAuthorizeApprovalDelegated(decisionMode string, actionScope string, authAssurance string, allowedActions string, runTaint string, policyActive bool, hasRun bool) bool` (machines_gen.go:421) -/
+def CanAuthorizeApprovalDelegated (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (allowedActions : GoString) (runTaint : GoString) (policyActive : Bool) (hasRun : Bool) : GoM Bool := do
+  if (decide (¬ (decisionMode = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121])))) || ((decide (authAssurance = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121]))) && ((decide ((((actionScope = (GoString.ofList [115, 99, 109, 95, 105, 115, 115, 117, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 112, 114]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101])))) && (policyActive && ((decide (¬ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101])))) || ((decide (allowedActions = (GoString.ofList [109, 101, 114, 103, 101, 95, 97, 110, 100, 95, 114, 101, 108, 101, 97, 115, 101]))) && (hasRun && (decide (¬ (runTaint = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108])))))))))) then
+    return true
+  return false
+
+/-- The contract of `CanAuthorizeApprovalDelegated`. -/
+abbrev CanAuthorizeApprovalDelegated.spec : Prop :=
+  ∀ (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (allowedActions : GoString) (runTaint : GoString) (policyActive : Bool) (hasRun : Bool),
+    ⦃ True ⦄ CanAuthorizeApprovalDelegated decisionMode actionScope authAssurance allowedActions runTaint policyActive hasRun ⦃ fun result => (result = true) ↔ ((¬ (decisionMode = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121]))) ∨ ((authAssurance = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121])) ∧ (((((actionScope = (GoString.ofList [115, 99, 109, 95, 105, 115, 115, 117, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 112, 114]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∧ ((policyActive = true) ∧ ((¬ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ ((allowedActions = (GoString.ofList [109, 101, 114, 103, 101, 95, 97, 110, 100, 95, 114, 101, 108, 101, 97, 115, 101])) ∧ ((hasRun = true) ∧ (¬ (runTaint = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108])))))))))) ⦄
 
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do

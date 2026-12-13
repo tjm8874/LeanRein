@@ -36,6 +36,8 @@ var legacyTriggerSHA = map[string]string{
 	"a8f172876b2a5febe157d1256c3225738ab6cbb03c788f7c418afb7999e72784": "external_effects_consume_approval", // v1.3.2
 	"6d6cd8d39388a81d861df10c0fc611e9730f45d0ade655a0e1d1f080bd10f050": "external_effects_consume_approval", // v1.4.0
 	"bd2ec6701f0d59a4d654e825560a36366ac1feeebfb69d8cfd3450d2e16d168b": "peer_dispatch_egress_guard_upd",    // v1.19.0
+	"6d4577106e794b08ef06985dd425dbfa02d82d8686034786a2177d5de2d6c4f9": "approvals_human_role_guard_ins",    // v1.19.0
+	"f0e4f2d876213ffa03d3614f9cbac58cf5c25dff495c9a9b1fac7e813e4ce329": "approvals_human_role_guard_upd",    // v1.19.0
 }
 
 type canonicalSchemaObjects struct {

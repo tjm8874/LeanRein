@@ -283,4 +283,44 @@ theorem peer_settlement_after_revocation :
     canUpdatePeerDispatchEgress (peerBool id) "prepared" "dispatched_unknown" true false = false := by
   decide
 
+theorem CanAuthorizeApprovalInteractive.correct : CanAuthorizeApprovalInteractive.spec := by
+  intro status decisionMode actionScope authAssurance riskBps deviceOwned bioCap visCap proofLen challengeValid
+  go_verify [CanAuthorizeApprovalInteractive]
+go_spec CanAuthorizeApprovalInteractive.correct
+
+theorem CanAuthorizeApprovalDelegated.correct : CanAuthorizeApprovalDelegated.spec := by
+  intro decisionMode actionScope authAssurance allowedActions runTaint policyActive hasRun
+  go_verify [CanAuthorizeApprovalDelegated]
+go_spec CanAuthorizeApprovalDelegated.correct
+
+theorem approval_non_human_denied (pk mr rr sc : String) (h : pk ≠ "human") :
+    canDecideApprovalRoleSpec (peerBool id) pk mr rr sc = false := by
+  simp [canDecideApprovalRoleSpec, peerBool, h]
+
+theorem approval_protected_scope_requires_owner (pk mr rr sc : String)
+    (hScope : sc = "scm_merge" ∨ sc = "scm_release" ∨ sc = "trust_core_override")
+    (h : canDecideApprovalRoleSpec (peerBool id) pk mr rr sc = true) :
+    pk = "human" ∧ mr = "owner" := by
+  rcases hScope with rfl | rfl | rfl <;>
+    (simp [canDecideApprovalRoleSpec, isApprovalProtectedScope, approvalProtectedScopes, peerBool, List.head!] at h; exact ⟨h.1, h.2⟩)
+
+theorem approval_high_risk_interactive_requires_biometric (sc aa : String)
+    (dev bio vis plen ch : Bool)
+    (h : canAuthorizeApprovalInteractiveSpec (peerBool id) "approved" "interactive" sc aa true dev bio vis plen ch = true) :
+    (aa = "hardware_biometric" ∨ aa = "hardware_biometric_visual_diff") ∧ bio = true ∧ plen = true ∧ ch = true := by
+  simp [canAuthorizeApprovalInteractiveSpec, approvalBiometricAssurances, peerBool, List.head!] at h
+  rcases h with ⟨_, hBio, _⟩
+  exact ⟨hBio.1, hBio.2.1, hBio.2.2.1, hBio.2.2.2⟩
+
+theorem approval_trust_core_requires_visual_diff (dm aa : String)
+    (hr dev bio vis plen ch : Bool)
+    (h : canAuthorizeApprovalInteractiveSpec (peerBool id) "approved" dm "trust_core_override" aa hr dev bio vis plen ch = true) :
+    aa = "hardware_biometric_visual_diff" ∧ vis = true := by
+  simp [canAuthorizeApprovalInteractiveSpec, peerBool, List.head!] at h
+  exact h.2.2
+
+theorem approval_delegated_release_forbids_external_taint (aa act : String) (pa hasRun : Bool) :
+    canAuthorizeApprovalDelegatedSpec (peerBool id) "delegated_policy" "scm_release" aa act "external" pa hasRun = false := by
+  simp [canAuthorizeApprovalDelegatedSpec, approvalDelegatedScopes, peerBool, List.head!]
+
 end LeanRein.Policy
