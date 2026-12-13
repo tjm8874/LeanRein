@@ -1,6 +1,10 @@
 package store
 
-import "context"
+import (
+	"context"
+
+	"github.com/tjm8874/LeanRein/internal/policy"
+)
 
 // SessionIndex returns one ordered row per run, including conversations without a run.
 func (s *Store) SessionIndex(ctx context.Context, project string) ([]map[string]string, error) {
@@ -13,7 +17,7 @@ func (s *Store) SessionIndex(ctx context.Context, project string) ([]map[string]
 	}
 	defer rows.Close()
 	list := []map[string]string{}
-	for rows.Next() {
+	for policy.CanContinueBoundedScan(len(list), policy.MaxScanRows) && rows.Next() {
 		var id, title, parent, run, state string
 		if err := rows.Scan(&id, &title, &parent, &run, &state); err != nil {
 			return nil, err

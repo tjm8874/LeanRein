@@ -754,6 +754,24 @@ def check_go_behavioral_guard_mutations() -> None:
             "TestIssue167_GuardBoundaries",
             "G11_APPROVAL_DELEGATED_GUARD_BROKEN",
         ),
+        (
+            "G12_loop_bound_off_by_one",
+            "internal/policy/machines_gen.go",
+            "func CanContinueBoundedScan(visited, limit int) bool {\n\treturn visited >= 0 && limit >= 0 && visited < limit\n}",
+            "func CanContinueBoundedScan(visited, limit int) bool {\n\treturn visited >= 0 && limit >= 0 && visited <= limit\n}",
+            "./internal/store",
+            "TestIssue168_169_GuardBoundaries",
+            "G12_LOOP_BOUND_OFF_BY_ONE_BROKEN",
+        ),
+        (
+            "G13_replay_fingerprint_guard",
+            "internal/policy/machines_gen.go",
+            'func CanCompareReplayRuns(fpA, fpB string) bool {\n\treturn fpA != "" && fpA == fpB\n}',
+            'func CanCompareReplayRuns(fpA, fpB string) bool {\n\treturn true\n}',
+            "./internal/store",
+            "TestIssue168_169_GuardBoundaries",
+            "G13_REPLAY_FINGERPRINT_GUARD_BROKEN",
+        ),
     ]
 
     with tempfile.TemporaryDirectory(prefix="leanrein_gomut_") as td:

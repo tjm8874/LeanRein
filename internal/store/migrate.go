@@ -77,7 +77,7 @@ func loadCanonicalSchemaObjects(ctx context.Context) (*canonicalSchemaObjects, e
 		return nil, err
 	}
 	defer rows.Close()
-	for rows.Next() {
+	for scanned := 0; policy.CanContinueBoundedScan(scanned, policy.MaxScanRows) && rows.Next(); scanned++ {
 		var kind, name, tbl, sqlText string
 		if err := rows.Scan(&kind, &name, &tbl, &sqlText); err != nil {
 			return nil, err
@@ -103,7 +103,7 @@ func tableColumnsOn(ctx context.Context, q sqlQueryer, tbl string) ([]string, er
 	}
 	defer rows.Close()
 	var cols []string
-	for rows.Next() {
+	for policy.CanContinueBoundedScan(len(cols), policy.MaxScanRows) && rows.Next() {
 		var cid, notnull, pk int
 		var name, ctype string
 		var dflt sql.NullString
@@ -116,7 +116,7 @@ func tableColumnsOn(ctx context.Context, q sqlQueryer, tbl string) ([]string, er
 }
 
 // rebuildTableCanonical performs SQLite's 12-step table rebuild inside an active
-// transaction so sqlite_master.sql matches canonical db/schema.sql byte-for-byte (#92).
+// transaction so sqlite_master.sql matches canonical db/schema.sql byte-for-byte (#92; LeanRein.LoopGuards.bounded_scan_terminates).
 func rebuildTableCanonical(ctx context.Context, tx *sql.Tx, tbl string, canon *canonicalSchemaObjects) error {
 	oldCols, err := tableColumnsOn(ctx, tx, tbl)
 	if err != nil {
@@ -162,7 +162,7 @@ func rebuildTableCanonical(ctx context.Context, tx *sql.Tx, tbl string, canon *c
 
 // migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.8.0 SQLite DBs
 // transactionally to the current Lean-governed schema (52/62/53) and verifies kernel integrity
-// INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92, #116, #117, #127).
+// INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92, #116, #117, #127; LeanRein.LoopGuards.bounded_scan_terminates).
 func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
 	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers

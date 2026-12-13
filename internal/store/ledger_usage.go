@@ -60,7 +60,7 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 			return err
 		}
 		var pairs []stalePair
-		for rows.Next() {
+		for policy.CanContinueBoundedScan(len(pairs), policy.MaxScanRows) && rows.Next() {
 			var effID, receipt string
 			if err := rows.Scan(&effID, &receipt); err != nil {
 				rows.Close()
@@ -72,7 +72,8 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		for _, p := range pairs {
+		for idx := 0; policy.CanContinueBoundedScan(idx, len(pairs)); idx++ {
+			p := pairs[idx]
 			var reserved int64
 			var chainID sql.NullString
 			if err := tx.QueryRowContext(ctx,
@@ -178,7 +179,7 @@ func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff,
 			return err
 		}
 		var cands []ChainBalanceDiff
-		for rows.Next() {
+		for policy.CanContinueBoundedScan(len(cands), policy.MaxScanRows) && rows.Next() {
 			var d ChainBalanceDiff
 			if err := rows.Scan(
 				&d.ChainID, &d.BeforeReserved, &d.BeforeSpent,
@@ -196,7 +197,8 @@ func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff,
 		}
 		// Step 2 (#148, #149): For divergent chains only, accumulate finalized reservation
 		// evidence in exact overflow-checked int64 arithmetic (never floating point).
-		for _, d := range cands {
+		for idx := 0; policy.CanContinueBoundedScan(idx, len(cands)); idx++ {
+			d := cands[idx]
 			frows, fErr := tx.QueryContext(ctx,
 				`SELECT reserved_micro_usd
 				   FROM usage_ledger
@@ -210,7 +212,7 @@ func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff,
 			var finalizedCnt int
 			var finalizedRes int64
 			var overflowed bool
-			for frows.Next() {
+			for policy.CanContinueProgressScan(finalizedCnt, policy.MaxScanRows, overflowed) && frows.Next() {
 				var r int64
 				if err := frows.Scan(&r); err != nil {
 					frows.Close()
@@ -219,7 +221,7 @@ func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff,
 				finalizedCnt++
 				if r < 0 || r > math.MaxInt64-finalizedRes {
 					overflowed = true
-					break
+					continue
 				}
 				finalizedRes += r
 			}

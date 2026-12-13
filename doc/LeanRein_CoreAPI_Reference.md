@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **134 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **152 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (134 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (152 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1465,3 +1465,21 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 132 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_high_risk_interactive_requires_biometric` | High-risk interactive approval requires hardware biometric assurance, biometric device, proof length, and valid challenge (#167) |
 | 133 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_trust_core_requires_visual_diff` | trust_core_override approval always requires hardware_biometric_visual_diff and visual_diff_capable device (#167) |
 | 134 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_delegated_release_forbids_external_taint` | Delegated scm_release approval strictly forbids external-tainted runs (#167) |
+| 135 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.bounded_scan_measure_decreases` | Bounded scan termination measure strictly decreases on every allowed iteration (#169) |
+| 136 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.bounded_scan_terminates` | Bounded scan guard returns false once visited reaches limit (#169) |
+| 137 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.progress_scan_halts_on_overflow` | Progress-guarded scan halts immediately when int64 overflow is detected (#169) |
+| 138 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.progress_scan_terminates_at_limit` | Progress-guarded scan halts once visited reaches limit (#169) |
+| 139 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_measure_decreases` | Bounded retry termination measure strictly decreases on every retry step (#169) |
+| 140 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_loop_terminates_at_cap` | Bounded retry loop halts once attempt reaches maxAttempts (#169) |
+| 141 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_loop_halts_non_retryable` | Bounded retry loop halts immediately on non-retryable outcomes (#169) |
+| 142 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.stall_step_halts_after_warn_or_cliff` | Unified stall step classifier halts once stallHalt or post-warning stallWarn is reached (#128/#169) |
+| 143 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match` | Pairwise replay comparison requires non-empty identical configuration fingerprints (#168) |
+| 144 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_compare_symmetric` | Replay config-fingerprint comparison gate is symmetric (#168) |
+| 145 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_decision_class_exclusive` | All 8 replay terminal decision classes are pairwise distinct (#168) |
+| 146 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_decision_class_closed` | ClassifyReplayDecision is total and closed over the 8 canonical terminal classes (#168) |
+| 147 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_metrics_independent` | Constructive proof that decision reproducibility, trajectory match, and evidence faithfulness are mutually independent (#168) |
+| 148 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_bounded_scan_guard` | Machine-extracted go2lean CanContinueBoundedScan refines bounded loop guard (#169) |
+| 149 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_progress_scan_guard` | Machine-extracted go2lean CanContinueProgressScan refines overflow-checked progress loop guard (#169) |
+| 150 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_retry_step_guard` | Machine-extracted go2lean CanRetryStep refines bounded retry loop guard (#169) |
+| 151 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_compare_fingerprint_guard` | Machine-extracted go2lean CanCompareReplayRuns refines config-fingerprint comparison gate (#168) |
+| 152 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_classify_decision_closed` | Machine-extracted go2lean ClassifyReplayDecision maps every input into the 8 closed terminal classes (#168) |

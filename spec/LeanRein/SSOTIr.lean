@@ -9,6 +9,9 @@
      (`-- BEGIN LEAN-GENERATED SSOT TRIGGERS` in `db/schema.sql`) generators.
 -/
 
+import LeanRein.LoopGuards
+import LeanRein.ReplayAudit
+
 namespace LeanRein.SSOTIr
 
 /-! ## 1. Unified Enum Domains (#118) -/
@@ -719,7 +722,58 @@ def renderGoMachines : String :=
     pairedDevicesFSM ++ "\n" ++
   requireEvidence "CanResumeParkedRun" ["waiting", "agentControl", "supplied", "sameRequest", "approved"] ++ "\n" ++
   requireEvidence "CanRecordCanary" ["admin", "nonnegative", "withinScale"] ++ "\n" ++
-  requireEvidence "CanReturnToolArtifact" ["readOK", "sizeOK", "digestOK"] ++ "\n" ++ renderPeerGo ++ "\n" ++ renderApprovalGo
+  requireEvidence "CanReturnToolArtifact" ["readOK", "sizeOK", "digestOK"] ++ "\n" ++ renderPeerGo ++ "\n" ++ renderApprovalGo ++ "\n" ++
+  "// CanContinueBoundedScan enforces the Lean LoopGuards bounded scan guard (#169).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (visited >= 0 && limit >= 0 && visited < limit)\n" ++
+  "func CanContinueBoundedScan(visited, limit int) bool {\n" ++
+  "\treturn visited >= 0 && limit >= 0 && visited < limit\n" ++
+  "}\n\n" ++
+  "// CanContinueProgressScan enforces the Lean LoopGuards overflow-checked progress scan guard (#169).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (!overflowed && visited >= 0 && limit >= 0 && visited < limit)\n" ++
+  "func CanContinueProgressScan(visited, limit int, overflowed bool) bool {\n" ++
+  "\treturn !overflowed && visited >= 0 && limit >= 0 && visited < limit\n" ++
+  "}\n\n" ++
+  "// CanRetryStep enforces the Lean LoopGuards bounded retry cap (#169).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (retryable && attempt >= 0 && maxAttempts >= 0 && attempt < maxAttempts)\n" ++
+  "func CanRetryStep(attempt, maxAttempts int, retryable bool) bool {\n" ++
+  "\treturn retryable && attempt >= 0 && maxAttempts >= 0 && attempt < maxAttempts\n" ++
+  "}\n\n" ++
+  "// CanCompareReplayRuns enforces the Lean ReplayAudit config-fingerprint gate (#168).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (fpA != \"\" && fpA == fpB)\n" ++
+  "func CanCompareReplayRuns(fpA, fpB string) bool {\n" ++
+  "\treturn fpA != \"\" && fpA == fpB\n" ++
+  "}\n\n" ++
+  "// ClassifyReplayDecision enforces the Lean ReplayAudit mutually-exclusive terminal decision classifier (#168).\n" ++
+  "//\n" ++
+  "//lean:ensures result == \"approved_completed\" || result == \"denied_approval\" || result == \"denied_budget\" || result == \"denied_egress\" || result == \"denied_peer_dispatch\" || result == \"halted_loop\" || result == \"cancelled\" || result == \"failed_other\"\n" ++
+  "func ClassifyReplayDecision(status, stopReason, denyDomain string) string {\n" ++
+  "\tif status == \"cancelled\" {\n" ++
+  "\t\treturn \"cancelled\"\n" ++
+  "\t}\n" ++
+  "\tif stopReason == \"loop_detected\" || stopReason == \"max_turns\" || stopReason == \"max_tool_calls\" {\n" ++
+  "\t\treturn \"halted_loop\"\n" ++
+  "\t}\n" ++
+  "\tif denyDomain == \"approval\" || stopReason == \"waiting_approval\" {\n" ++
+  "\t\treturn \"denied_approval\"\n" ++
+  "\t}\n" ++
+  "\tif denyDomain == \"budget\" || stopReason == \"budget_exhausted\" {\n" ++
+  "\t\treturn \"denied_budget\"\n" ++
+  "\t}\n" ++
+  "\tif denyDomain == \"egress\" {\n" ++
+  "\t\treturn \"denied_egress\"\n" ++
+  "\t}\n" ++
+  "\tif denyDomain == \"peer_dispatch\" {\n" ++
+  "\t\treturn \"denied_peer_dispatch\"\n" ++
+  "\t}\n" ++
+  "\tif status == \"completed\" {\n" ++
+  "\t\treturn \"approved_completed\"\n" ++
+  "\t}\n" ++
+  "\treturn \"failed_other\"\n" ++
+  "}\n"
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -970,6 +1024,21 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/api/devices_approvals.go", method := "handleDelegatedApproval"
       requiredCall := "policy.CanAuthorizeApprovalDelegated"
       reason := "#167 handleDelegatedApproval must enforce Lean SSOT delegated policy guard via policy.CanAuthorizeApprovalDelegated" }
+  , { file := "internal/store/ledger_usage.go", method := "RecoverStaleRunsAndLeases"
+      requiredCall := "policy.CanContinueBoundedScan"
+      reason := "#169 RecoverStaleRunsAndLeases cursor/slice scans must enforce Lean SSOT bounded scan guard" }
+  , { file := "internal/store/ledger_usage.go", method := "ReconcileChainBalances"
+      requiredCall := "policy.CanContinueProgressScan"
+      reason := "#169 ReconcileChainBalances overflow-checked scan must enforce Lean SSOT progress scan guard" }
+  , { file := "internal/store/session_index.go", method := "SessionIndex"
+      requiredCall := "policy.CanContinueBoundedScan"
+      reason := "#169 SessionIndex cursor scan must enforce Lean SSOT bounded scan guard" }
+  , { file := "internal/run/loop.go", method := "CanCompareReplayFingerprints"
+      requiredCall := "policy.CanCompareReplayRuns"
+      reason := "#168 Replay comparison must enforce Lean SSOT config-fingerprint equality gate" }
+  , { file := "internal/run/loop.go", method := "ClassifyReplayOutcome"
+      requiredCall := "policy.ClassifyReplayDecision"
+      reason := "#168 Replay decision classification must delegate to Lean SSOT ClassifyReplayDecision" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
@@ -1014,7 +1083,11 @@ theorem ast_wiring_covers_all_fsms :
     reqs.contains "policy.IsHardwareBiometricDeviceKind" = true ∧
     reqs.contains "policy.CanDecideApprovalRole" = true ∧
     reqs.contains "policy.CanAuthorizeApprovalInteractive" = true ∧
-    reqs.contains "policy.CanAuthorizeApprovalDelegated" = true := by
+    reqs.contains "policy.CanAuthorizeApprovalDelegated" = true ∧
+    reqs.contains "policy.CanContinueBoundedScan" = true ∧
+    reqs.contains "policy.CanContinueProgressScan" = true ∧
+    reqs.contains "policy.CanCompareReplayRuns" = true ∧
+    reqs.contains "policy.ClassifyReplayDecision" = true := by
   decide
 
 end LeanRein.SSOTIr

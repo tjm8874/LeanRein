@@ -1,0 +1,22 @@
+{
+  "issue": 169,
+  "base_commit": "aad4ef8efa8fdefcbe10439f533e756b96ac30c1",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue169_test.go",
+  "repro_test": "TestIssue169_CriticalDomainLoopSSOTAndInventory",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "policy\\.CanContinueBoundedScan\\("
+    },
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "policy\\.CanContinueProgressScan\\("
+    },
+    {
+      "file": "internal/store/session_index.go",
+      "pattern": "policy\\.CanContinueBoundedScan\\("
+    }
+  ],
+  "expected_failure": "ISSUE_169_LOOP_SSOT_MISSING"
+}

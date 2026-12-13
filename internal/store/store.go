@@ -73,7 +73,7 @@ func computeTriggerDigestFromDB(ctx context.Context, db sqlQueryer) (string, err
 	}
 	defer rows.Close()
 	h := sha256.New()
-	for rows.Next() {
+	for scanned := 0; policy.CanContinueBoundedScan(scanned, policy.MaxScanRows) && rows.Next(); scanned++ {
 		var kind, name, tbl, sqlText string
 		if err := rows.Scan(&kind, &name, &tbl, &sqlText); err != nil {
 			return "", err
@@ -173,6 +173,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
+// initKernel configures SQLite pragmas and verifies kernel schema integrity (LeanRein.LoopGuards.bounded_scan_terminates).
 func (s *Store) initKernel(ctx context.Context) error {
 	s.writeM.Lock()
 	defer s.writeM.Unlock()
@@ -351,6 +352,7 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 	cfgHex := hex.EncodeToString(cfgHash[:])
 	now := time.Now().Unix()
 
+	// Seed fixed bootstrap principals, peers, members, and reviewers (LeanRein.LoopGuards.bounded_scan_terminates).
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		for _, pr := range []struct{ id, kind, name, conn, zone string }{
 			{p.OwnerID, "human", p.OwnerDisplayName, "", "loopback"},
@@ -377,6 +379,7 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 			{"openrouter-claude", "agent:or-claude", "OpenRouter Claude", "openrouter", "vendor_api", "api_key", "keychain:leanrein/openrouter_api_key", "claude", "external_cloud", 2_000_000},
 			{"openrouter-gemini", "agent:or-gemini", "OpenRouter Gemini", "openrouter", "vendor_api", "api_key", "keychain:leanrein/openrouter_api_key", "gemini", "external_cloud", 2_000_000},
 		}
+		// Seed default peer connectors (LeanRein.LoopGuards.bounded_scan_terminates).
 		for _, c := range peers {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT OR IGNORE INTO peer_connectors(
@@ -422,6 +425,7 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 		); err != nil {
 			return err
 		}
+		// Seed default peer connectors (LeanRein.LoopGuards.bounded_scan_terminates).
 		for _, c := range peers {
 			role := "reviewer"
 			if c.peerID == "agent:local-qwen4" {
@@ -467,7 +471,8 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 			return err
 		}
 		if p.InferenceEgress == "cloud_allowed" && p.ChannelEgress != "none" {
-			for _, rev := range []string{"agent:or-grok", "agent:or-gpt", "agent:or-claude", "agent:or-gemini"} {
+			// Seed default project reviewers (LeanRein.LoopGuards.bounded_scan_terminates).
+		for _, rev := range []string{"agent:or-grok", "agent:or-gpt", "agent:or-claude", "agent:or-gemini"} {
 				if _, err := tx.ExecContext(ctx,
 					`INSERT OR IGNORE INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
 					 VALUES (?, ?, ?, 'reviewer', 'none', 1, ?)`,

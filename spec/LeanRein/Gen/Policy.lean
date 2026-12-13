@@ -498,6 +498,65 @@ abbrev CanAuthorizeApprovalDelegated.spec : Prop :=
   ∀ (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (allowedActions : GoString) (runTaint : GoString) (policyActive : Bool) (hasRun : Bool),
     ⦃ True ⦄ CanAuthorizeApprovalDelegated decisionMode actionScope authAssurance allowedActions runTaint policyActive hasRun ⦃ fun result => (result = true) ↔ ((¬ (decisionMode = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121]))) ∨ ((authAssurance = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121])) ∧ (((((actionScope = (GoString.ofList [115, 99, 109, 95, 105, 115, 115, 117, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 112, 114]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∧ ((policyActive = true) ∧ ((¬ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ ((allowedActions = (GoString.ofList [109, 101, 114, 103, 101, 95, 97, 110, 100, 95, 114, 101, 108, 101, 97, 115, 101])) ∧ ((hasRun = true) ∧ (¬ (runTaint = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108])))))))))) ⦄
 
+/-- `func CanContinueBoundedScan(visited int, limit int) bool` (machines_gen.go:431) -/
+def CanContinueBoundedScan (visited : Int64) (limit : Int64) : GoM Bool := do
+  return decide (((visited ≥ 0) ∧ (limit ≥ 0)) ∧ (visited < limit))
+
+/-- The contract of `CanContinueBoundedScan`. -/
+abbrev CanContinueBoundedScan.spec : Prop :=
+  ∀ (visited : Int64) (limit : Int64),
+    ⦃ True ⦄ CanContinueBoundedScan visited limit ⦃ fun result => (result = true) ↔ (((visited.toInt ≥ 0) ∧ (limit.toInt ≥ 0)) ∧ (visited.toInt < limit.toInt)) ⦄
+
+/-- `func CanContinueProgressScan(visited int, limit int, overflowed bool) bool` (machines_gen.go:438) -/
+def CanContinueProgressScan (visited : Int64) (limit : Int64) (overflowed : Bool) : GoM Bool := do
+  return (((!overflowed) && (decide (visited ≥ 0))) && (decide (limit ≥ 0))) && (decide (visited < limit))
+
+/-- The contract of `CanContinueProgressScan`. -/
+abbrev CanContinueProgressScan.spec : Prop :=
+  ∀ (visited : Int64) (limit : Int64) (overflowed : Bool),
+    ⦃ True ⦄ CanContinueProgressScan visited limit overflowed ⦃ fun result => (result = true) ↔ ((((¬ (overflowed = true)) ∧ (visited.toInt ≥ 0)) ∧ (limit.toInt ≥ 0)) ∧ (visited.toInt < limit.toInt)) ⦄
+
+/-- `func CanRetryStep(attempt int, maxAttempts int, retryable bool) bool` (machines_gen.go:445) -/
+def CanRetryStep (attempt : Int64) (maxAttempts : Int64) (retryable : Bool) : GoM Bool := do
+  return ((retryable && (decide (attempt ≥ 0))) && (decide (maxAttempts ≥ 0))) && (decide (attempt < maxAttempts))
+
+/-- The contract of `CanRetryStep`. -/
+abbrev CanRetryStep.spec : Prop :=
+  ∀ (attempt : Int64) (maxAttempts : Int64) (retryable : Bool),
+    ⦃ True ⦄ CanRetryStep attempt maxAttempts retryable ⦃ fun result => (result = true) ↔ ((((retryable = true) ∧ (attempt.toInt ≥ 0)) ∧ (maxAttempts.toInt ≥ 0)) ∧ (attempt.toInt < maxAttempts.toInt)) ⦄
+
+/-- `func CanCompareReplayRuns(fpA string, fpB string) bool` (machines_gen.go:452) -/
+def CanCompareReplayRuns (fpA : GoString) (fpB : GoString) : GoM Bool := do
+  return decide ((fpA ≠ (default : GoString)) ∧ (fpA = fpB))
+
+/-- The contract of `CanCompareReplayRuns`. -/
+abbrev CanCompareReplayRuns.spec : Prop :=
+  ∀ (fpA : GoString) (fpB : GoString),
+    ⦃ True ⦄ CanCompareReplayRuns fpA fpB ⦃ fun result => (result = true) ↔ ((fpA ≠ (default : GoString)) ∧ (fpA = fpB)) ⦄
+
+/-- `func ClassifyReplayDecision(status string, stopReason string, denyDomain string) string` (machines_gen.go:459) -/
+def ClassifyReplayDecision (status : GoString) (stopReason : GoString) (denyDomain : GoString) : GoM GoString := do
+  if status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]) then
+    return GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]
+  if ((stopReason = (GoString.ofList [108, 111, 111, 112, 95, 100, 101, 116, 101, 99, 116, 101, 100])) ∨ (stopReason = (GoString.ofList [109, 97, 120, 95, 116, 117, 114, 110, 115]))) ∨ (stopReason = (GoString.ofList [109, 97, 120, 95, 116, 111, 111, 108, 95, 99, 97, 108, 108, 115])) then
+    return GoString.ofList [104, 97, 108, 116, 101, 100, 95, 108, 111, 111, 112]
+  if (denyDomain = (GoString.ofList [97, 112, 112, 114, 111, 118, 97, 108])) ∨ (stopReason = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 97, 112, 112, 114, 111, 118, 97, 108])) then
+    return GoString.ofList [100, 101, 110, 105, 101, 100, 95, 97, 112, 112, 114, 111, 118, 97, 108]
+  if (denyDomain = (GoString.ofList [98, 117, 100, 103, 101, 116])) ∨ (stopReason = (GoString.ofList [98, 117, 100, 103, 101, 116, 95, 101, 120, 104, 97, 117, 115, 116, 101, 100])) then
+    return GoString.ofList [100, 101, 110, 105, 101, 100, 95, 98, 117, 100, 103, 101, 116]
+  if denyDomain = (GoString.ofList [101, 103, 114, 101, 115, 115]) then
+    return GoString.ofList [100, 101, 110, 105, 101, 100, 95, 101, 103, 114, 101, 115, 115]
+  if denyDomain = (GoString.ofList [112, 101, 101, 114, 95, 100, 105, 115, 112, 97, 116, 99, 104]) then
+    return GoString.ofList [100, 101, 110, 105, 101, 100, 95, 112, 101, 101, 114, 95, 100, 105, 115, 112, 97, 116, 99, 104]
+  if status = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100]) then
+    return GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100, 95, 99, 111, 109, 112, 108, 101, 116, 101, 100]
+  return GoString.ofList [102, 97, 105, 108, 101, 100, 95, 111, 116, 104, 101, 114]
+
+/-- The contract of `ClassifyReplayDecision`. -/
+abbrev ClassifyReplayDecision.spec : Prop :=
+  ∀ (status : GoString) (stopReason : GoString) (denyDomain : GoString),
+    ⦃ True ⦄ ClassifyReplayDecision status stopReason denyDomain ⦃ fun result => (((((((result = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100, 95, 99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 98, 117, 100, 103, 101, 116]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 101, 103, 114, 101, 115, 115]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 112, 101, 101, 114, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ (result = (GoString.ofList [104, 97, 108, 116, 101, 100, 95, 108, 111, 111, 112]))) ∨ (result = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (result = (GoString.ofList [102, 97, 105, 108, 101, 100, 95, 111, 116, 104, 101, 114])) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

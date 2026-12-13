@@ -323,4 +323,29 @@ theorem approval_delegated_release_forbids_external_taint (aa act : String) (pa 
     canAuthorizeApprovalDelegatedSpec (peerBool id) "delegated_policy" "scm_release" aa act "external" pa hasRun = false := by
   simp [canAuthorizeApprovalDelegatedSpec, approvalDelegatedScopes, peerBool, List.head!]
 
+theorem CanContinueBoundedScan.correct : CanContinueBoundedScan.spec := by
+  intro visited limit
+  go_verify [CanContinueBoundedScan]
+go_spec CanContinueBoundedScan.correct
+
+theorem CanContinueProgressScan.correct : CanContinueProgressScan.spec := by
+  intro visited limit overflowed
+  go_verify [CanContinueProgressScan]
+go_spec CanContinueProgressScan.correct
+
+theorem CanRetryStep.correct : CanRetryStep.spec := by
+  intro attempt maxAttempts retryable
+  go_verify [CanRetryStep]
+go_spec CanRetryStep.correct
+
+theorem CanCompareReplayRuns.correct : CanCompareReplayRuns.spec := by
+  intro fpA fpB
+  go_verify [CanCompareReplayRuns]
+go_spec CanCompareReplayRuns.correct
+
+theorem ClassifyReplayDecision.correct : ClassifyReplayDecision.spec := by
+  intro status stopReason denyDomain
+  go_verify [ClassifyReplayDecision]
+go_spec ClassifyReplayDecision.correct
+
 end LeanRein.Policy

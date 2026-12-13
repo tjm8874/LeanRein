@@ -46,6 +46,11 @@
     {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.IsHardwareBiometricDeviceKind", "reason": "#151 ApproveWithDeviceProof must verify hardware biometric device kind via policy.IsHardwareBiometricDeviceKind"},
     {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.CanDecideApprovalRole", "reason": "#167 ApproveWithDeviceProof must enforce Lean SSOT role matrix via policy.CanDecideApprovalRole"},
     {"file": "internal/store/approval.go", "method": "ApproveWithDeviceProof", "required_call": "policy.CanAuthorizeApprovalInteractive", "reason": "#167 ApproveWithDeviceProof must enforce Lean SSOT interactive assurance guard via policy.CanAuthorizeApprovalInteractive"},
-    {"file": "internal/api/devices_approvals.go", "method": "handleDelegatedApproval", "required_call": "policy.CanAuthorizeApprovalDelegated", "reason": "#167 handleDelegatedApproval must enforce Lean SSOT delegated policy guard via policy.CanAuthorizeApprovalDelegated"}
+    {"file": "internal/api/devices_approvals.go", "method": "handleDelegatedApproval", "required_call": "policy.CanAuthorizeApprovalDelegated", "reason": "#167 handleDelegatedApproval must enforce Lean SSOT delegated policy guard via policy.CanAuthorizeApprovalDelegated"},
+    {"file": "internal/store/ledger_usage.go", "method": "RecoverStaleRunsAndLeases", "required_call": "policy.CanContinueBoundedScan", "reason": "#169 RecoverStaleRunsAndLeases cursor/slice scans must enforce Lean SSOT bounded scan guard"},
+    {"file": "internal/store/ledger_usage.go", "method": "ReconcileChainBalances", "required_call": "policy.CanContinueProgressScan", "reason": "#169 ReconcileChainBalances overflow-checked scan must enforce Lean SSOT progress scan guard"},
+    {"file": "internal/store/session_index.go", "method": "SessionIndex", "required_call": "policy.CanContinueBoundedScan", "reason": "#169 SessionIndex cursor scan must enforce Lean SSOT bounded scan guard"},
+    {"file": "internal/run/loop.go", "method": "CanCompareReplayFingerprints", "required_call": "policy.CanCompareReplayRuns", "reason": "#168 Replay comparison must enforce Lean SSOT config-fingerprint equality gate"},
+    {"file": "internal/run/loop.go", "method": "ClassifyReplayOutcome", "required_call": "policy.ClassifyReplayDecision", "reason": "#168 Replay decision classification must delegate to Lean SSOT ClassifyReplayDecision"}
   ]
 }

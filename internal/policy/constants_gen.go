@@ -10,6 +10,8 @@ const (
 	MaxRiskBps             = 10000
 	StallWarnSteps         = 8
 	StallHaltSteps         = 9
+	MaxScanRows            = 100000
+	MaxRetryAttempts       = 5
 	QuotaEvacuatePct       = 95
 	MaxCompactionPending   = 20
 	MaxInlineOverflowBytes = 4096

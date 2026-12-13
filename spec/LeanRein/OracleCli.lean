@@ -4,6 +4,8 @@ import LeanRein.AgentLoop
 import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.SQLTriggerSpec
+import LeanRein.LoopGuards
+import LeanRein.ReplayAudit
 import LeanRein.SSOTIr
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
@@ -265,6 +267,54 @@ def main (args : List String) : IO UInt32 := do
       | ["delegated", dm, sc, aa, act, taint, pa, hasRun] =>
         IO.println (LeanRein.SSOTIr.canAuthorizeApprovalDelegatedSpec o dm sc aa act taint
           (pa == "true") (hasRun == "true"))
+      | _ => return 2
+    return 0
+  | ["loop-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      match line.splitOn "|" with
+      | ["scan", vStr, lStr] =>
+        match vStr.toNat?, lStr.toNat? with
+        | some v, some l => IO.println (LeanRein.LoopGuards.canContinueBoundedScan v l)
+        | _, _ => return 2
+      | ["progress", vStr, lStr, ovStr] =>
+        match vStr.toNat?, lStr.toNat? with
+        | some v, some l => IO.println (LeanRein.LoopGuards.canContinueProgressScan v l (ovStr == "true"))
+        | _, _ => return 2
+      | ["retry", aStr, mStr, rStr] =>
+        match aStr.toNat?, mStr.toNat? with
+        | some a, some m => IO.println (LeanRein.LoopGuards.canRetryStep a m (rStr == "true"))
+        | _, _ => return 2
+      | ["run-scan", lStr, availStr] =>
+        match lStr.toNat?, availStr.toNat? with
+        | some l, some av => IO.println (LeanRein.LoopGuards.runBoundedScan l av)
+        | _, _ => return 2
+      | ["run-progress", lStr, ovsStr] =>
+        match lStr.toNat? with
+        | some l =>
+          let ovs := if ovsStr.isEmpty then [] else (ovsStr.splitOn ",").map (fun s => s == "1")
+          let (steps, ov) := LeanRein.LoopGuards.runProgressScan l ovs
+          IO.println s!"{steps},{ov}"
+        | none => return 2
+      | ["run-retry", mStr, rStr] =>
+        match mStr.toNat? with
+        | some m =>
+          let rs := if rStr.isEmpty then [] else (rStr.splitOn ",").map (fun s => s == "1")
+          let (attempts, stop) := LeanRein.LoopGuards.runRetryTrace m rs
+          IO.println s!"{attempts},{stop}"
+        | none => return 2
+      | _ => return 2
+    return 0
+  | ["replay-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      match line.splitOn "|" with
+      | ["compare", fpA, fpB] =>
+        IO.println (LeanRein.ReplayAudit.canCompareReplayRuns fpA fpB)
+      | ["classify", st, stopReason, denyDomain] =>
+        IO.println (LeanRein.ReplayAudit.classifyReplayDecision st stopReason denyDomain)
       | _ => return 2
     return 0
   | ["trace-batch"] =>

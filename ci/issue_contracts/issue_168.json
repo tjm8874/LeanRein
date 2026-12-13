@@ -1,0 +1,18 @@
+{
+  "issue": 168,
+  "base_commit": "aad4ef8efa8fdefcbe10439f533e756b96ac30c1",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue168_test.go",
+  "repro_test": "TestIssue168_ReplayAuditThreeMetricsAndFingerprintGate",
+  "required_production_callsites": [
+    {
+      "file": "internal/run/loop.go",
+      "pattern": "policy\\.CanCompareReplayRuns\\("
+    },
+    {
+      "file": "internal/run/loop.go",
+      "pattern": "policy\\.ClassifyReplayDecision\\("
+    }
+  ],
+  "expected_failure": "ISSUE_168_REPLAY_AUDIT_MISSING"
+}

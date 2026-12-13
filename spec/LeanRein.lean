@@ -1,6 +1,8 @@
 import Lean
 import Lean.Util.CollectAxioms
 import LeanRein.ConfigSchema
+import LeanRein.LoopGuards
+import LeanRein.ReplayAudit
 import LeanRein.Constants
 import LeanRein.SSOTIr
 import LeanRein.SQLSchemaSSOT
@@ -432,6 +434,60 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Proofs/Policy.lean"
       declName := "LeanRein.Policy.approval_delegated_release_forbids_external_taint"
       summary := "Delegated scm_release approval strictly forbids external-tainted runs (#167)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.bounded_scan_measure_decreases"
+      summary := "Bounded scan termination measure strictly decreases on every allowed iteration (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.bounded_scan_terminates"
+      summary := "Bounded scan guard returns false once visited reaches limit (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.progress_scan_halts_on_overflow"
+      summary := "Progress-guarded scan halts immediately when int64 overflow is detected (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.progress_scan_terminates_at_limit"
+      summary := "Progress-guarded scan halts once visited reaches limit (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.retry_measure_decreases"
+      summary := "Bounded retry termination measure strictly decreases on every retry step (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.retry_loop_terminates_at_cap"
+      summary := "Bounded retry loop halts once attempt reaches maxAttempts (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.retry_loop_halts_non_retryable"
+      summary := "Bounded retry loop halts immediately on non-retryable outcomes (#169)" }
+  , { file := "spec/LeanRein/LoopGuards.lean"
+      declName := "LeanRein.LoopGuards.stall_step_halts_after_warn_or_cliff"
+      summary := "Unified stall step classifier halts once stallHalt or post-warning stallWarn is reached (#128/#169)" }
+  , { file := "spec/LeanRein/ReplayAudit.lean"
+      declName := "LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match"
+      summary := "Pairwise replay comparison requires non-empty identical configuration fingerprints (#168)" }
+  , { file := "spec/LeanRein/ReplayAudit.lean"
+      declName := "LeanRein.ReplayAudit.replay_compare_symmetric"
+      summary := "Replay config-fingerprint comparison gate is symmetric (#168)" }
+  , { file := "spec/LeanRein/ReplayAudit.lean"
+      declName := "LeanRein.ReplayAudit.replay_decision_class_exclusive"
+      summary := "All 8 replay terminal decision classes are pairwise distinct (#168)" }
+  , { file := "spec/LeanRein/ReplayAudit.lean"
+      declName := "LeanRein.ReplayAudit.replay_decision_class_closed"
+      summary := "ClassifyReplayDecision is total and closed over the 8 canonical terminal classes (#168)" }
+  , { file := "spec/LeanRein/ReplayAudit.lean"
+      declName := "LeanRein.ReplayAudit.replay_metrics_independent"
+      summary := "Constructive proof that decision reproducibility, trajectory match, and evidence faithfulness are mutually independent (#168)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.loop_bounded_scan_guard"
+      summary := "Machine-extracted go2lean CanContinueBoundedScan refines bounded loop guard (#169)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.loop_progress_scan_guard"
+      summary := "Machine-extracted go2lean CanContinueProgressScan refines overflow-checked progress loop guard (#169)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.loop_retry_step_guard"
+      summary := "Machine-extracted go2lean CanRetryStep refines bounded retry loop guard (#169)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.replay_compare_fingerprint_guard"
+      summary := "Machine-extracted go2lean CanCompareReplayRuns refines config-fingerprint comparison gate (#168)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.replay_classify_decision_closed"
+      summary := "Machine-extracted go2lean ClassifyReplayDecision maps every input into the 8 closed terminal classes (#168)" }
   ]
 
 end LeanRein

@@ -4,6 +4,8 @@
   replayed end-to-end by `lake env leanchecker LeanRein.VerifyRoot`.
 -/
 import LeanRein.ConfigSchema
+import LeanRein.LoopGuards
+import LeanRein.ReplayAudit
 import LeanRein.Constants
 import LeanRein.SSOTIr
 import LeanRein.SQLSchemaSSOT

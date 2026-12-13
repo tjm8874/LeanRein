@@ -62,6 +62,11 @@
     { "go_func": "CanApproveWithDeviceKey", "bridge_theorem": "LeanRein.Bridge.approval_device_key_guard", "obligation": "LeanRein.Policy.CanApproveWithDeviceKey.spec" },
     { "go_func": "IsHardwareBiometricDeviceKind", "bridge_theorem": "LeanRein.Bridge.approval_hardware_device_kind_guard", "obligation": "LeanRein.Policy.IsHardwareBiometricDeviceKind.spec" },
     { "go_func": "CanAuthorizeApprovalInteractive", "bridge_theorem": "LeanRein.Bridge.approval_interactive_guard", "obligation": "LeanRein.Policy.CanAuthorizeApprovalInteractive.spec" },
-    { "go_func": "CanAuthorizeApprovalDelegated", "bridge_theorem": "LeanRein.Bridge.approval_delegated_guard", "obligation": "LeanRein.Policy.CanAuthorizeApprovalDelegated.spec" }
+    { "go_func": "CanAuthorizeApprovalDelegated", "bridge_theorem": "LeanRein.Bridge.approval_delegated_guard", "obligation": "LeanRein.Policy.CanAuthorizeApprovalDelegated.spec" },
+    { "go_func": "CanContinueBoundedScan", "bridge_theorem": "LeanRein.Bridge.loop_bounded_scan_guard", "obligation": "LeanRein.Policy.CanContinueBoundedScan.spec" },
+    { "go_func": "CanContinueProgressScan", "bridge_theorem": "LeanRein.Bridge.loop_progress_scan_guard", "obligation": "LeanRein.Policy.CanContinueProgressScan.spec" },
+    { "go_func": "CanRetryStep", "bridge_theorem": "LeanRein.Bridge.loop_retry_step_guard", "obligation": "LeanRein.Policy.CanRetryStep.spec" },
+    { "go_func": "CanCompareReplayRuns", "bridge_theorem": "LeanRein.Bridge.replay_compare_fingerprint_guard", "obligation": "LeanRein.Policy.CanCompareReplayRuns.spec" },
+    { "go_func": "ClassifyReplayDecision", "bridge_theorem": "LeanRein.Bridge.replay_classify_decision_closed", "obligation": "LeanRein.Policy.ClassifyReplayDecision.spec" }
   ]
 }

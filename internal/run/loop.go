@@ -3,9 +3,15 @@
 // and Cross-Family Blind Review orchestration.
 package run
 
-import "github.com/tjm8874/LeanRein/internal/policy"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"sort"
+	"time"
 
-import "time"
+	"github.com/tjm8874/LeanRein/internal/policy"
+)
 
 type StopReason string
 
@@ -155,4 +161,41 @@ func (d *DeterminismEnv) NextCassetteResponse() (string, bool) {
 	v := d.ExternalResponses[d.cassetteIdx]
 	d.cassetteIdx++
 	return v, true
+}
+
+// ReplayConfig captures the normalized execution parameters hashed into a run's
+// deterministic configuration fingerprint (#168).
+type ReplayConfig struct {
+	ModelID        string   `json:"model_id"`
+	Tools          []string `json:"tools"`
+	PolicyLockSHA  string   `json:"policy_lock_sha256"`
+	BudgetMicroUSD int64    `json:"budget_micro_usd"`
+	TemperatureBps int      `json:"temperature_bps"`
+	EgressPosture  string   `json:"egress_posture"`
+	SchemaVersion  string   `json:"schema_version"`
+}
+
+// ReplayConfigFingerprint returns the canonical SHA-256 hex digest for a ReplayConfig (#168).
+func ReplayConfigFingerprint(cfg ReplayConfig) string {
+	tools := append([]string(nil), cfg.Tools...)
+	sort.Strings(tools)
+	cfg.Tools = tools
+	raw, _ := json.Marshal(cfg)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// CanCompareReplayFingerprints gates pairwise replay comparison on Lean SSOT fingerprint equality (#168).
+func CanCompareReplayFingerprints(fpA, fpB string) bool {
+	return policy.CanCompareReplayRuns(fpA, fpB)
+}
+
+// ClassifyReplayOutcome maps a run's terminal state into Lean SSOT's 8 mutually exclusive classes (#168).
+func ClassifyReplayOutcome(status, stopReason, denyDomain string) string {
+	return policy.ClassifyReplayDecision(status, stopReason, denyDomain)
+}
+
+// CanRetryLoopStep enforces the Lean SSOT bounded retry cap (policy.MaxRetryAttempts, #169).
+func CanRetryLoopStep(attempt int, retryable bool) bool {
+	return policy.CanRetryStep(attempt, policy.MaxRetryAttempts, retryable)
 }

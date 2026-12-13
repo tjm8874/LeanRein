@@ -296,4 +296,19 @@ theorem canAuthorizeApprovalDelegated_refines (dm sc aa act taint : GoString) (p
       Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
     exact h
 
+theorem loop_bounded_scan_guard : LeanRein.Policy.CanContinueBoundedScan.spec :=
+  LeanRein.Policy.CanContinueBoundedScan.correct
+
+theorem loop_progress_scan_guard : LeanRein.Policy.CanContinueProgressScan.spec :=
+  LeanRein.Policy.CanContinueProgressScan.correct
+
+theorem loop_retry_step_guard : LeanRein.Policy.CanRetryStep.spec :=
+  LeanRein.Policy.CanRetryStep.correct
+
+theorem replay_compare_fingerprint_guard : LeanRein.Policy.CanCompareReplayRuns.spec :=
+  LeanRein.Policy.CanCompareReplayRuns.correct
+
+theorem replay_classify_decision_closed : LeanRein.Policy.ClassifyReplayDecision.spec :=
+  LeanRein.Policy.ClassifyReplayDecision.correct
+
 end LeanRein.Bridge

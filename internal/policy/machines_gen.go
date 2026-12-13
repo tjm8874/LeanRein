@@ -424,3 +424,59 @@ func CanAuthorizeApprovalDelegated(decisionMode, actionScope, authAssurance, all
 	}
 	return false
 }
+
+// CanContinueBoundedScan enforces the Lean LoopGuards bounded scan guard (#169).
+//
+//lean:ensures result == (visited >= 0 && limit >= 0 && visited < limit)
+func CanContinueBoundedScan(visited, limit int) bool {
+	return visited >= 0 && limit >= 0 && visited < limit
+}
+
+// CanContinueProgressScan enforces the Lean LoopGuards overflow-checked progress scan guard (#169).
+//
+//lean:ensures result == (!overflowed && visited >= 0 && limit >= 0 && visited < limit)
+func CanContinueProgressScan(visited, limit int, overflowed bool) bool {
+	return !overflowed && visited >= 0 && limit >= 0 && visited < limit
+}
+
+// CanRetryStep enforces the Lean LoopGuards bounded retry cap (#169).
+//
+//lean:ensures result == (retryable && attempt >= 0 && maxAttempts >= 0 && attempt < maxAttempts)
+func CanRetryStep(attempt, maxAttempts int, retryable bool) bool {
+	return retryable && attempt >= 0 && maxAttempts >= 0 && attempt < maxAttempts
+}
+
+// CanCompareReplayRuns enforces the Lean ReplayAudit config-fingerprint gate (#168).
+//
+//lean:ensures result == (fpA != "" && fpA == fpB)
+func CanCompareReplayRuns(fpA, fpB string) bool {
+	return fpA != "" && fpA == fpB
+}
+
+// ClassifyReplayDecision enforces the Lean ReplayAudit mutually-exclusive terminal decision classifier (#168).
+//
+//lean:ensures result == "approved_completed" || result == "denied_approval" || result == "denied_budget" || result == "denied_egress" || result == "denied_peer_dispatch" || result == "halted_loop" || result == "cancelled" || result == "failed_other"
+func ClassifyReplayDecision(status, stopReason, denyDomain string) string {
+	if status == "cancelled" {
+		return "cancelled"
+	}
+	if stopReason == "loop_detected" || stopReason == "max_turns" || stopReason == "max_tool_calls" {
+		return "halted_loop"
+	}
+	if denyDomain == "approval" || stopReason == "waiting_approval" {
+		return "denied_approval"
+	}
+	if denyDomain == "budget" || stopReason == "budget_exhausted" {
+		return "denied_budget"
+	}
+	if denyDomain == "egress" {
+		return "denied_egress"
+	}
+	if denyDomain == "peer_dispatch" {
+		return "denied_peer_dispatch"
+	}
+	if status == "completed" {
+		return "approved_completed"
+	}
+	return "failed_other"
+}
