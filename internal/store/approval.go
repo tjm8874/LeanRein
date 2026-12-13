@@ -52,6 +52,11 @@ func (s *Store) PairDevice(ctx context.Context, d DeviceRegistration) error {
 	}
 	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		var principalKind string
+		_ = tx.QueryRowContext(ctx, "SELECT principal_kind FROM principals WHERE principal_id = ?", d.PrincipalID).Scan(&principalKind)
+		if !policy.CanPairDevice(principalKind, d.DeviceKind, d.VisualDiffCapable) {
+			return fmt.Errorf("paired_devices requires human principal and forbids biometric_wearable visual_diff_capable=1")
+		}
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO paired_devices(
 			   device_id, principal_id, device_kind, device_label, public_key_pem,

@@ -468,6 +468,14 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.loop_retry_step_guard", policy.CanRetryStep(0, 3, true) && !policy.CanRetryStep(3, 3, true) && !policy.CanRetryStep(0, 3, false)},
 		{"LeanRein.Bridge.replay_compare_fingerprint_guard", policy.CanCompareReplayRuns("sha256:a", "sha256:a") && !policy.CanCompareReplayRuns("sha256:a", "sha256:b")},
 		{"LeanRein.Bridge.replay_classify_decision_closed", policy.ClassifyReplayDecision("failed", "budget_exhausted", "") == "denied_budget" && policy.ClassifyReplayDecision("failed", "waiting_approval", "") == "denied_approval"},
+		{"LeanRein.Constants.playbook_and_merge_policy_cliffs_sound", policy.AutoAllowMaxBps < policy.PlaybookDefaultRiskBps && policy.PlaybookDefaultRiskBps < policy.HighRiskBiometricBps && policy.HighRiskBiometricBps < policy.PlaybookMaxRiskBps && policy.PlaybookMaxRiskBps < policy.TrustCoreOverrideBps && policy.MergePolicyDefaultMaxDiffLines > 0 && policy.MergePolicyMaxTTLSec > 0},
+		{"LeanRein.Policy.pair_device_wearable_forbids_visual_diff", !policy.CanPairDevice("human", "biometric_wearable", true) && policy.CanPairDevice("human", "biometric_wearable", false)},
+		{"LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff", policy.CanConfigureOwnerPlaybook("human", "owner", true, 8999) && !policy.CanConfigureOwnerPlaybook("human", "owner", false, 2500) && !policy.CanConfigureOwnerPlaybook("ai_peer", "owner", true, 1000)},
+		{"LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl", !policy.CanConfigureMergePolicy("human", "owner", true, 300, 1, 100) && !policy.CanConfigureMergePolicy("human", "owner", false, 300, 1, 2592002) && policy.CanConfigureMergePolicy("human", "owner", false, 300, 1, 2592001)},
+		{"LeanRein.Bridge.pair_device_guard", policy.CanPairDevice("human", "smartphone_pwa", true) && !policy.CanPairDevice("ai_peer", "smartphone_pwa", false)},
+		{"LeanRein.Bridge.owner_playbook_guard", policy.CanConfigureOwnerPlaybook("human", "owner", false, 2499) && !policy.CanConfigureOwnerPlaybook("human", "admin", true, 1000)},
+		{"LeanRein.Bridge.merge_policy_guard", policy.CanConfigureMergePolicy("human", "owner", false, 1, 0, 1) && !policy.CanConfigureMergePolicy("human", "owner", false, 0, 0, 1)},
+		{"LeanRein.Bridge.canPairDevice_refines", !policy.CanPairDevice("system", "desktop_cli", false) && policy.CanPairDevice("human", "desktop_cli", true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !tc.ok {

@@ -1,0 +1,22 @@
+{
+  "issue": 171,
+  "base_commit": "5d985d58573147183816d5d5a4b037b32794d16f",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue171_172_test.go",
+  "repro_test": "TestIssue171_GovernanceTriggersAndPredicatesSSOT",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/approval.go",
+      "pattern": "policy\\.CanPairDevice\\("
+    },
+    {
+      "file": "internal/api/devices.go",
+      "pattern": "policy\\.CanConfigureOwnerPlaybook\\("
+    },
+    {
+      "file": "internal/api/devices.go",
+      "pattern": "policy\\.CanConfigureMergePolicy\\("
+    }
+  ],
+  "expected_failure": "ISSUE_171_GOVERNANCE_SSOT_MISSING"
+}

@@ -488,6 +488,30 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.replay_classify_decision_closed"
       summary := "Machine-extracted go2lean ClassifyReplayDecision maps every input into the 8 closed terminal classes (#168)" }
+  , { file := "spec/LeanRein/Constants.lean"
+      declName := "LeanRein.Constants.playbook_and_merge_policy_cliffs_sound"
+      summary := "Playbook risk cliffs (2500 < 7499 < 7500 < 8999 < 9500) and merge_policy diff/TTL limits (300, 2592000) are ordered and positive (#171)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.pair_device_wearable_forbids_visual_diff"
+      summary := "biometric_wearable devices can never claim visual_diff_capable=true (#171)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff"
+      summary := "owner_playbooks require a human project owner, bounded risk <= 8999, and biometric=true for >= 2500 bps (#171)" }
+  , { file := "spec/LeanRein/Proofs/Policy.lean"
+      declName := "LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl"
+      summary := "merge_policies forbid touches_trust_core=true and TTL > 2592000s (#171)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.pair_device_guard"
+      summary := "Machine-extracted go2lean CanPairDevice enforces human-only and non-wearable visual_diff guard (#171)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.owner_playbook_guard"
+      summary := "Machine-extracted go2lean CanConfigureOwnerPlaybook enforces human owner and biometric risk cliff (#171)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.merge_policy_guard"
+      summary := "Machine-extracted go2lean CanConfigureMergePolicy enforces human owner, non-trust-core, diff>0, and <=30d TTL (#171)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.canPairDevice_refines"
+      summary := "CanPairDevice agrees identically with LeanRein.SSOTIr.canPairDeviceSpec on arbitrary Go strings (#171)" }
   ]
 
 end LeanRein

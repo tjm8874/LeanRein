@@ -99,6 +99,24 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
             "1 = 1",
             _probe_approval_delegated_external_taint_blocked,
         ),
+        (
+            "M09_paired_device_wearable_visual_diff",
+            "NOT ((COALESCE(NEW.device_kind, '') = 'biometric_wearable' AND (COALESCE(NEW.visual_diff_capable, 0) = 1)))",
+            "1 = 1",
+            _probe_wearable_visual_diff_blocked,
+        ),
+        (
+            "M10_owner_playbook_bio_cliff",
+            "(COALESCE(NEW.max_risk_score_bps, 9000) < 2500)",
+            "(COALESCE(NEW.max_risk_score_bps, 9000) < 9000)",
+            _probe_playbook_bio_cliff_blocked,
+        ),
+        (
+            "M11_merge_policy_owner_only",
+            "CREATE TRIGGER merge_policy_owner_only_ins\nBEFORE INSERT ON merge_policies\nWHEN NOT (",
+            "CREATE TRIGGER merge_policy_owner_only_ins\nBEFORE INSERT ON merge_policies\nWHEN 0 = 1 AND NOT (",
+            _probe_merge_policy_non_owner_blocked,
+        ),
     ]
     killed = 0
     for name, before, after, probe_fn in mutants:
@@ -187,6 +205,41 @@ def _probe_approval_delegated_external_taint_blocked(con: sqlite3.Connection) ->
         con.execute(
             "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, merge_policy_id, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
             "VALUES ('ap-m08', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'scm_release', 'delegated_policy', 'mp-m08', 'rel', 'write_external', 'tag:v1', 'h', 'p', 's', 8000, 9999999998, 9999999999, 'approved', 'delegated_policy', 'human:owner', 10)"
+        )
+        return False
+    except sqlite3.IntegrityError:
+        return True
+
+
+def _probe_wearable_visual_diff_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    try:
+        con.execute(
+            "INSERT INTO paired_devices VALUES ('dev-m09','human:owner','biometric_wearable','Ring','pem',1,1,0,'active',1,NULL)"
+        )
+        return False
+    except sqlite3.IntegrityError:
+        return True
+
+
+def _probe_playbook_bio_cliff_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    try:
+        con.execute(
+            "INSERT INTO owner_playbooks VALUES ('pb-m10','p1','human:owner','go','{}',2500,0,1,1)"
+        )
+        return False
+    except sqlite3.IntegrityError:
+        return True
+
+
+def _probe_merge_policy_non_owner_blocked(con: sqlite3.Connection) -> bool:
+    _seed_base(con)
+    con.execute("INSERT INTO principals VALUES ('human:admin','human','Admin',NULL,'loopback',1)")
+    con.execute("INSERT INTO project_members(project_id, principal_id, role, joined_at) VALUES ('p1','human:admin','admin',1)")
+    try:
+        con.execute(
+            "INSERT INTO merge_policies VALUES ('mp-m11','p1','[\"*\"]',0,300,'merge_only','1.0',2,'human:admin',0,1,1000)"
         )
         return False
     except sqlite3.IntegrityError:
@@ -771,6 +824,33 @@ def check_go_behavioral_guard_mutations() -> None:
             "./internal/store",
             "TestIssue168_169_GuardBoundaries",
             "G13_REPLAY_FINGERPRINT_GUARD_BROKEN",
+        ),
+        (
+            "G14_pair_device_guard",
+            "internal/policy/machines_gen.go",
+            'func CanPairDevice(actorKind, deviceKind string, visualDiffCapable bool) bool {\n\tif (actorKind == "human"',
+            'func CanPairDevice(actorKind, deviceKind string, visualDiffCapable bool) bool {\n\treturn true\n\tif (actorKind == "human"',
+            "./internal/store",
+            "TestIssue171_GuardBoundaries",
+            "G14_PAIR_DEVICE_GUARD_BROKEN",
+        ),
+        (
+            "G15_owner_playbook_guard",
+            "internal/policy/machines_gen.go",
+            'func CanConfigureOwnerPlaybook(actorKind, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool {\n\tif (actorKind == "human"',
+            'func CanConfigureOwnerPlaybook(actorKind, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool {\n\treturn true\n\tif (actorKind == "human"',
+            "./internal/store",
+            "TestIssue171_GuardBoundaries",
+            "G15_PLAYBOOK_GUARD_BROKEN",
+        ),
+        (
+            "G16_merge_policy_guard",
+            "internal/policy/machines_gen.go",
+            'func CanConfigureMergePolicy(actorKind, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt, expiresAt int64) bool {\n\tif (actorKind == "human"',
+            'func CanConfigureMergePolicy(actorKind, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt, expiresAt int64) bool {\n\treturn true\n\tif (actorKind == "human"',
+            "./internal/store",
+            "TestIssue171_GuardBoundaries",
+            "G16_MERGE_POLICY_GUARD_BROKEN",
         ),
     ]
 

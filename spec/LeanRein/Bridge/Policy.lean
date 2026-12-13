@@ -311,4 +311,26 @@ theorem replay_compare_fingerprint_guard : LeanRein.Policy.CanCompareReplayRuns.
 theorem replay_classify_decision_closed : LeanRein.Policy.ClassifyReplayDecision.spec :=
   LeanRein.Policy.ClassifyReplayDecision.correct
 
+theorem pair_device_guard : LeanRein.Policy.CanPairDevice.spec :=
+  LeanRein.Policy.CanPairDevice.correct
+
+theorem owner_playbook_guard : LeanRein.Policy.CanConfigureOwnerPlaybook.spec :=
+  LeanRein.Policy.CanConfigureOwnerPlaybook.correct
+
+theorem merge_policy_guard : LeanRein.Policy.CanConfigureMergePolicy.spec :=
+  LeanRein.Policy.CanConfigureMergePolicy.correct
+
+theorem canPairDevice_refines (pk dk : GoString) (vis : Bool) :
+    LeanRein.Policy.CanPairDevice pk dk vis =
+      pure (canPairDeviceSpec (peerBool peerWire) pk dk vis) := by
+  unfold LeanRein.Policy.CanPairDevice
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [canPairDeviceSpec, peerBool, Bool.not_eq_true', Bool.eq_false_iff, Ne,
+      Bool.and_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [canPairDeviceSpec, peerBool, Bool.not_eq_true', Bool.eq_false_iff, Ne,
+      Bool.and_eq_true, decide_eq_true_eq] at *
+    exact h
+
 end LeanRein.Bridge

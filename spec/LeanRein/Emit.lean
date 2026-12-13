@@ -137,10 +137,14 @@ def renderGoConstants : String :=
   "const (\n" ++
   "\tWriteLocalWorktreeBps  = " ++ toString LeanRein.Constants.writeLocalWorktreeBps ++ "\n" ++
   "\tAutoAllowMaxBps        = " ++ toString LeanRein.Constants.autoAllowMaxBps ++ "\n" ++
+  "\tPlaybookDefaultRiskBps = " ++ toString LeanRein.Constants.playbookDefaultRiskBps ++ "\n" ++
   "\tHighRiskBiometricBps   = " ++ toString LeanRein.Constants.highRiskBiometricBps ++ "\n" ++
+  "\tPlaybookMaxRiskBps     = " ++ toString LeanRein.Constants.playbookMaxRiskBps ++ "\n" ++
   "\tMinAssuranceProofLen   = " ++ toString LeanRein.Constants.minAssuranceProofLen ++ "\n" ++
   "\tTrustCoreOverrideBps   = " ++ toString LeanRein.Constants.trustCoreOverrideBps ++ "\n" ++
   "\tMaxRiskBps             = " ++ toString LeanRein.Constants.maxRiskBps ++ "\n" ++
+  "\tMergePolicyDefaultMaxDiffLines = " ++ toString LeanRein.Constants.mergePolicyDefaultMaxDiffLines ++ "\n" ++
+  "\tMergePolicyMaxTTLSec   = " ++ toString LeanRein.Constants.mergePolicyMaxTTLSec ++ "\n" ++
   "\tStallWarnSteps         = " ++ toString LeanRein.Constants.stallWarnSteps ++ "\n" ++
   "\tStallHaltSteps         = " ++ toString LeanRein.Constants.stallHaltSteps ++ "\n" ++
   "\tMaxScanRows            = " ++ toString LeanRein.Constants.maxScanRows ++ "\n" ++

@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **152 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **160 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -73,10 +73,10 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/quota-windows` | `upsertQuotaWindow` | `admin` / `session` | `200` | `internal/api/server.go:319` |
 | `POST` | `/api/v1/budget/reserve` | `reserveBudget` | `admin` / `session` | `200` | `internal/api/server.go:389` |
 | `POST` | `/api/v1/budget/settle` | `settleBudget` | `admin` / `session` | `200` | `internal/api/server.go:422` |
-| `GET` | `/api/v1/devices` | `listDevices` | `admin` / `session` | `200` | `internal/api/devices.go:41` |
-| `POST` | `/api/v1/devices` | `pairDevice` | `admin` / `session` | `201` | `internal/api/devices.go:72` |
-| `POST` | `/api/v1/devices/enroll` | `issueEnrollmentCode` | `admin_token` | `201` | `internal/api/devices.go:11` |
-| `DELETE` | `/api/v1/devices/{device_id}` | `revokeDevice` | `admin_token` | `200` | `internal/api/devices.go:137` |
+| `GET` | `/api/v1/devices` | `listDevices` | `admin` / `session` | `200` | `internal/api/devices.go:42` |
+| `POST` | `/api/v1/devices` | `pairDevice` | `admin` / `session` | `201` | `internal/api/devices.go:73` |
+| `POST` | `/api/v1/devices/enroll` | `issueEnrollmentCode` | `admin_token` | `201` | `internal/api/devices.go:12` |
+| `DELETE` | `/api/v1/devices/{device_id}` | `revokeDevice` | `admin_token` | `200` | `internal/api/devices.go:138` |
 | `POST` | `/api/v1/risk/evaluate` | `evaluateRisk` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:32` |
 | `GET` | `/api/v1/approvals` | `listApprovals` | `admin` / `session` | `200` | `internal/api/devices_approvals.go:74` |
 | `POST` | `/api/v1/approvals` | `createApproval` | `admin` / `session` | `201` | `internal/api/devices_approvals.go:108` |
@@ -278,7 +278,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: List paired WebAuthn/Ed25519/P-256 signing devices
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleListDevices` (`internal/api/devices.go:41`)
+- **Go Handler**: `handleListDevices` (`internal/api/devices.go:42`)
 - **HTTP Status Codes**: `200` (Device list), `401`, `403`, `500`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `devices`
 
@@ -286,7 +286,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Pair a new signing device via 1-time CLI enrollment_code or admin token
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handlePairDevice` (`internal/api/devices.go:72`)
+- **Go Handler**: `handlePairDevice` (`internal/api/devices.go:73`)
 - **HTTP Status Codes**: `201` (Device paired), `400`, `401`, `403` (Missing or invalid enrollment code), `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `device_id`, `status`
 
@@ -305,7 +305,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Mint a 1-time CLI device enrollment code (admin token only)
 - **Auth**: Owner `admin_token` only (`403` on browser `session_token`)
-- **Go Handler**: `handleIssueEnrollmentCode` (`internal/api/devices.go:11`)
+- **Go Handler**: `handleIssueEnrollmentCode` (`internal/api/devices.go:12`)
 - **HTTP Status Codes**: `201` (Enrollment code minted), `401`, `403` (Admin token required)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `enrollment_code`, `principal_id`, `biometric_capable`, `visual_diff_capable`
 - **Additional / Conditional `2xx` JSON Keys**: `device_kind`
@@ -322,7 +322,7 @@ Core lifecycle, 0600 admin/session token authentication, 22-leaf Self-Documented
 
 - **Summary**: Revoke a paired signing device immediately
 - **Auth**: Owner `admin_token` only (`403` on browser `session_token`)
-- **Go Handler**: `handleRevokeDevice` (`internal/api/devices.go:137`)
+- **Go Handler**: `handleRevokeDevice` (`internal/api/devices.go:138`)
 - **Path Parameters**: `device_id`
 - **HTTP Status Codes**: `200` (Device revoked), `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `device_id`, `status`
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (152 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (160 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1483,3 +1483,11 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 150 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_retry_step_guard` | Machine-extracted go2lean CanRetryStep refines bounded retry loop guard (#169) |
 | 151 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_compare_fingerprint_guard` | Machine-extracted go2lean CanCompareReplayRuns refines config-fingerprint comparison gate (#168) |
 | 152 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_classify_decision_closed` | Machine-extracted go2lean ClassifyReplayDecision maps every input into the 8 closed terminal classes (#168) |
+| 153 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.playbook_and_merge_policy_cliffs_sound` | Playbook risk cliffs (2500 < 7499 < 7500 < 8999 < 9500) and merge_policy diff/TTL limits (300, 2592000) are ordered and positive (#171) |
+| 154 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.pair_device_wearable_forbids_visual_diff` | biometric_wearable devices can never claim visual_diff_capable=true (#171) |
+| 155 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff` | owner_playbooks require a human project owner, bounded risk <= 8999, and biometric=true for >= 2500 bps (#171) |
+| 156 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl` | merge_policies forbid touches_trust_core=true and TTL > 2592000s (#171) |
+| 157 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.pair_device_guard` | Machine-extracted go2lean CanPairDevice enforces human-only and non-wearable visual_diff guard (#171) |
+| 158 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.owner_playbook_guard` | Machine-extracted go2lean CanConfigureOwnerPlaybook enforces human owner and biometric risk cliff (#171) |
+| 159 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.merge_policy_guard` | Machine-extracted go2lean CanConfigureMergePolicy enforces human owner, non-trust-core, diff>0, and <=30d TTL (#171) |
+| 160 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPairDevice_refines` | CanPairDevice agrees identically with LeanRein.SSOTIr.canPairDeviceSpec on arbitrary Go strings (#171) |

@@ -51,6 +51,9 @@
     {"file": "internal/store/ledger_usage.go", "method": "ReconcileChainBalances", "required_call": "policy.CanContinueProgressScan", "reason": "#169 ReconcileChainBalances overflow-checked scan must enforce Lean SSOT progress scan guard"},
     {"file": "internal/store/session_index.go", "method": "SessionIndex", "required_call": "policy.CanContinueBoundedScan", "reason": "#169 SessionIndex cursor scan must enforce Lean SSOT bounded scan guard"},
     {"file": "internal/run/loop.go", "method": "CanCompareReplayFingerprints", "required_call": "policy.CanCompareReplayRuns", "reason": "#168 Replay comparison must enforce Lean SSOT config-fingerprint equality gate"},
-    {"file": "internal/run/loop.go", "method": "ClassifyReplayOutcome", "required_call": "policy.ClassifyReplayDecision", "reason": "#168 Replay decision classification must delegate to Lean SSOT ClassifyReplayDecision"}
+    {"file": "internal/run/loop.go", "method": "ClassifyReplayOutcome", "required_call": "policy.ClassifyReplayDecision", "reason": "#168 Replay decision classification must delegate to Lean SSOT ClassifyReplayDecision"},
+    {"file": "internal/store/approval.go", "method": "PairDevice", "required_call": "policy.CanPairDevice", "reason": "#171 PairDevice must enforce Lean SSOT human & non-wearable visual_diff guard via policy.CanPairDevice"},
+    {"file": "internal/api/devices.go", "method": "validatePlaybookConfig", "required_call": "policy.CanConfigureOwnerPlaybook", "reason": "#171 Playbook configuration check must enforce Lean SSOT guard via policy.CanConfigureOwnerPlaybook"},
+    {"file": "internal/api/devices.go", "method": "validateMergePolicyConfig", "required_call": "policy.CanConfigureMergePolicy", "reason": "#171 Merge policy configuration check must enforce Lean SSOT guard via policy.CanConfigureMergePolicy"}
   ]
 }

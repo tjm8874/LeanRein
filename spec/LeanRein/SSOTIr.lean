@@ -487,6 +487,112 @@ def renderApprovalRoleGuardTrigger (update : Bool) : String :=
   "   WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id AND consumed_by_approval_id IS NULL;\n" ++
   "END;"
 
+/-! ## 2C. Paired Devices, Owner Playbooks & Merge Policy Governance SSOT (#171) -/
+
+def playbookBiometricThresholdBps  : Nat := 2500
+def playbookDefaultRiskBps         : Nat := 7499
+def playbookMaxRiskBps             : Nat := 8999
+def mergePolicyDefaultMaxDiffLines : Nat := 300
+def mergePolicyMaxTTLSec           : Nat := 2592000
+
+def canPairDeviceSpec {α β} (o : PeerOps α β)
+    (principalKind deviceKind : β) (visualDiffCapable : α) : α :=
+  o.both (o.eq principalKind "human")
+    (o.neg (o.both (o.eq deviceKind "biometric_wearable") visualDiffCapable))
+
+def canConfigureOwnerPlaybookSpec {α β} (o : PeerOps α β)
+    (principalKind memberRole : β) (requireBiometric riskNonNeg riskWithinMax riskBelowBioCliff : α) : α :=
+  o.both (o.eq principalKind "human")
+    (o.both (o.eq memberRole "owner")
+      (o.both riskNonNeg
+        (o.both riskWithinMax (o.either requireBiometric riskBelowBioCliff))))
+
+def canConfigureMergePolicySpec {α β} (o : PeerOps α β)
+    (principalKind memberRole : β) (touchesTrustCore diffPos ttlValid : α) : α :=
+  o.both (o.eq principalKind "human")
+    (o.both (o.eq memberRole "owner")
+      (o.both (o.neg touchesTrustCore) (o.both diffPos ttlValid)))
+
+def renderGovernanceGo : String :=
+  let o := peerSyntax false
+  let pairExpr := canPairDeviceSpec o "actorKind" "deviceKind" "visualDiffCapable"
+  let pbEnsures := canConfigureOwnerPlaybookSpec o "actorKind" "memberRole" "requireBiometric"
+    "(maxRiskScoreBps >= 0)"
+    ("(maxRiskScoreBps <= " ++ toString playbookMaxRiskBps ++ ")")
+    ("(maxRiskScoreBps < " ++ toString playbookBiometricThresholdBps ++ ")")
+  let pbBody := canConfigureOwnerPlaybookSpec o "actorKind" "memberRole" "requireBiometric"
+    "(maxRiskScoreBps >= 0)"
+    "(maxRiskScoreBps <= PlaybookMaxRiskBps)"
+    "(maxRiskScoreBps < AutoAllowMaxBps)"
+  let mpEnsures := canConfigureMergePolicySpec o "actorKind" "memberRole" "touchesTrustCore"
+    "(maxDiffLines > 0)"
+    ("(createdAt >= 0 && expiresAt > createdAt && expiresAt-createdAt <= " ++ toString mergePolicyMaxTTLSec ++ ")")
+  let mpBody := canConfigureMergePolicySpec o "actorKind" "memberRole" "touchesTrustCore"
+    "(maxDiffLines > 0)"
+    "(createdAt >= 0 && expiresAt > createdAt && expiresAt-createdAt <= MergePolicyMaxTTLSec)"
+  peerGo "CanPairDevice" "actorKind, deviceKind string, visualDiffCapable bool" pairExpr ++ "\n" ++
+  "//lean:ensures result == " ++ pbEnsures ++ "\n" ++
+  "func CanConfigureOwnerPlaybook(actorKind, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool {\n" ++
+  "\tif " ++ pbBody ++ " {\n\t\treturn true\n\t}\n\treturn false\n}\n\n" ++
+  "//lean:ensures result == " ++ mpEnsures ++ "\n" ++
+  "func CanConfigureMergePolicy(actorKind, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt, expiresAt int64) bool {\n" ++
+  "\tif " ++ mpBody ++ " {\n\t\treturn true\n\t}\n\treturn false\n}\n"
+
+def renderPairedDeviceGuardTrigger (update : Bool) : String :=
+  let o := peerSyntax true
+  let pkSQL := "COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id), '')"
+  let dkSQL := "COALESCE(NEW.device_kind, '')"
+  let visSQL := "(COALESCE(NEW.visual_diff_capable, 0) = 1)"
+  let ok := canPairDeviceSpec o pkSQL dkSQL visSQL
+  "CREATE TRIGGER paired_device_guard_" ++ (if update then "upd" else "ins") ++ "\n" ++
+  "BEFORE " ++ (if update then "UPDATE" else "INSERT") ++ " ON paired_devices\n" ++
+  "WHEN NOT " ++ ok ++ "\n" ++
+  "BEGIN\n" ++
+  "  SELECT RAISE(ABORT, 'paired_devices must belong to human and biometric_wearable cannot claim visual_diff_capable=1');\n" ++
+  "END;"
+
+def renderOwnerPlaybookGuardTrigger (update : Bool) : String :=
+  let o := peerSyntax true
+  let pkSQL := "COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id), '')"
+  let roleSQL := "COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.owner_principal_id), '')"
+  let bioSQL := "(COALESCE(NEW.require_biometric, 0) = 1)"
+  let nonNegSQL := "(COALESCE(NEW.max_risk_score_bps, -1) >= 0)"
+  let maxSQL := "(COALESCE(NEW.max_risk_score_bps, " ++ toString (playbookMaxRiskBps + 1) ++ ") <= " ++ toString playbookMaxRiskBps ++ ")"
+  let belowBioSQL := "(COALESCE(NEW.max_risk_score_bps, " ++ toString (playbookMaxRiskBps + 1) ++ ") < " ++ toString playbookBiometricThresholdBps ++ ")"
+  let ok := canConfigureOwnerPlaybookSpec o pkSQL roleSQL bioSQL nonNegSQL maxSQL belowBioSQL
+  "CREATE TRIGGER owner_playbook_guard_" ++ (if update then "upd" else "ins") ++ "\n" ++
+  "BEFORE " ++ (if update then "UPDATE" else "INSERT") ++ " ON owner_playbooks\n" ++
+  "WHEN NOT " ++ ok ++ "\n" ++
+  "BEGIN\n" ++
+  "  SELECT RAISE(ABORT, 'owner_playbooks requires an active human owner and require_biometric=1 for >=2500 bps');\n" ++
+  "END;"
+
+def renderMergePolicyOwnerTrigger (update : Bool) : String :=
+  let o := peerSyntax true
+  let pkSQL := "COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.approved_by_principal), '')"
+  let roleSQL := "COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.approved_by_principal), '')"
+  let trustSQL := "(COALESCE(NEW.touches_trust_core, 1) != 0)"
+  let diffSQL := "(COALESCE(NEW.max_diff_lines, 0) > 0)"
+  let ttlSQL := "(COALESCE(NEW.created_at, -1) >= 0 AND NEW.expires_at > NEW.created_at AND (NEW.expires_at - NEW.created_at) <= " ++ toString mergePolicyMaxTTLSec ++ ")"
+  let ok := canConfigureMergePolicySpec o pkSQL roleSQL trustSQL diffSQL ttlSQL
+  let guardCond := if update then "NEW.revoked = 0 AND NOT " ++ ok else "NOT " ++ ok
+  let msg := if update then "active merge_policy requires an active human project owner" else "merge_policy must be approved by an active human project owner"
+  "CREATE TRIGGER merge_policy_owner_only_" ++ (if update then "upd" else "ins") ++ "\n" ++
+  "BEFORE " ++ (if update then "UPDATE" else "INSERT") ++ " ON merge_policies\n" ++
+  "WHEN " ++ guardCond ++ "\n" ++
+  "BEGIN\n" ++
+  "  SELECT RAISE(ABORT, '" ++ msg ++ "');\n" ++
+  "END;"
+
+def renderOwnerChangeRevokesMergePoliciesTrigger : String :=
+  "CREATE TRIGGER owner_change_revokes_merge_policies\n" ++
+  "AFTER UPDATE OF role ON project_members\n" ++
+  "WHEN OLD.role = 'owner' AND NEW.role IS NOT 'owner'\n" ++
+  "BEGIN\n" ++
+  "  UPDATE merge_policies SET revoked = 1\n" ++
+  "   WHERE project_id = NEW.project_id AND approved_by_principal = NEW.principal_id;\n" ++
+  "END;"
+
 /-! ## 3. Full Schema String CHECK Enum Registry (#118) -/
 
 /-- Complete registry of all 49 string `CHECK (col IN (...))` columns in `db/schema.sql`,
@@ -590,7 +696,20 @@ def renderUsageLedgerJointInvariantTrigger : String :=
 
 def renderAllSQLTriggersBlock : String :=
   "-- BEGIN LEAN-GENERATED SSOT TRIGGERS (DO NOT EDIT; generated by `lake exe leanrein-gen --emit-sql-triggers`)\n" ++
-  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++ [renderUsageLedgerJointInvariantTrigger, renderPeerTrigger false, renderPeerTrigger true, renderApprovalRoleGuardTrigger false, renderApprovalRoleGuardTrigger true]) ++ "\n" ++
+  String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++
+    [ renderUsageLedgerJointInvariantTrigger
+    , renderPeerTrigger false
+    , renderPeerTrigger true
+    , renderApprovalRoleGuardTrigger false
+    , renderApprovalRoleGuardTrigger true
+    , renderPairedDeviceGuardTrigger false
+    , renderPairedDeviceGuardTrigger true
+    , renderOwnerPlaybookGuardTrigger false
+    , renderOwnerPlaybookGuardTrigger true
+    , renderMergePolicyOwnerTrigger false
+    , renderMergePolicyOwnerTrigger true
+    , renderOwnerChangeRevokesMergePoliciesTrigger
+    ]) ++ "\n" ++
   "-- END LEAN-GENERATED SSOT TRIGGERS\n"
 
 private def renderGoTransitionFn (fnName : String) (ensuresDoc : String) (m : StateMachine) : String :=
@@ -773,7 +892,7 @@ def renderGoMachines : String :=
   "\t\treturn \"approved_completed\"\n" ++
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
-  "}\n"
+  "}\n\n" ++ renderGovernanceGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1039,6 +1158,15 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/run/loop.go", method := "ClassifyReplayOutcome"
       requiredCall := "policy.ClassifyReplayDecision"
       reason := "#168 Replay decision classification must delegate to Lean SSOT ClassifyReplayDecision" }
+  , { file := "internal/store/approval.go", method := "PairDevice"
+      requiredCall := "policy.CanPairDevice"
+      reason := "#171 PairDevice must enforce Lean SSOT human & non-wearable visual_diff guard via policy.CanPairDevice" }
+  , { file := "internal/api/devices.go", method := "validatePlaybookConfig"
+      requiredCall := "policy.CanConfigureOwnerPlaybook"
+      reason := "#171 Playbook configuration check must enforce Lean SSOT guard via policy.CanConfigureOwnerPlaybook" }
+  , { file := "internal/api/devices.go", method := "validateMergePolicyConfig"
+      requiredCall := "policy.CanConfigureMergePolicy"
+      reason := "#171 Merge policy configuration check must enforce Lean SSOT guard via policy.CanConfigureMergePolicy" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
@@ -1087,7 +1215,10 @@ theorem ast_wiring_covers_all_fsms :
     reqs.contains "policy.CanContinueBoundedScan" = true ∧
     reqs.contains "policy.CanContinueProgressScan" = true ∧
     reqs.contains "policy.CanCompareReplayRuns" = true ∧
-    reqs.contains "policy.ClassifyReplayDecision" = true := by
+    reqs.contains "policy.ClassifyReplayDecision" = true ∧
+    reqs.contains "policy.CanPairDevice" = true ∧
+    reqs.contains "policy.CanConfigureOwnerPlaybook" = true ∧
+    reqs.contains "policy.CanConfigureMergePolicy" = true := by
   decide
 
 end LeanRein.SSOTIr

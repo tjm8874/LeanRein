@@ -38,6 +38,13 @@ var legacyTriggerSHA = map[string]string{
 	"bd2ec6701f0d59a4d654e825560a36366ac1feeebfb69d8cfd3450d2e16d168b": "peer_dispatch_egress_guard_upd",    // v1.19.0
 	"6d4577106e794b08ef06985dd425dbfa02d82d8686034786a2177d5de2d6c4f9": "approvals_human_role_guard_ins",    // v1.19.0
 	"f0e4f2d876213ffa03d3614f9cbac58cf5c25dff495c9a9b1fac7e813e4ce329": "approvals_human_role_guard_upd",    // v1.19.0
+	"eb518fd58d050ed9284c8cad32a218744a81e74a68ef636b87fccb8a300185bf": "paired_device_guard_ins",           // v1.19.0
+	"23372f546784b2a73272acfbf5ff6b66a410d8a9d3cffac34e6c6bc48d0100dd": "paired_device_guard_upd",           // v1.19.0
+	"608901be5cf87a79fcba97ea642d1d9e703382569385ab70e187146252570ec0": "owner_playbook_guard_ins",          // v1.19.0
+	"442acc09a969068fd07d8ae5acabd5929615e0fef2262c908c1fb5d478498b62": "owner_playbook_guard_upd",          // v1.19.0
+	"bcf581695ad812436ad2b333f756aaff48fe389e88a50c61793d7244cd6c1819": "merge_policy_owner_only_ins",       // v1.19.0
+	"b5a63387884656ba907f9cad653433750d05b47c38a447db0be25e42220edb2b": "merge_policy_owner_only_upd",       // v1.19.0
+	"cbbc92b759c4fe0ea41b1f82897dbbb57463f72a585f0db1c13797be37eaa76c": "owner_change_revokes_merge_policies", // v1.19.0
 }
 
 type canonicalSchemaObjects struct {

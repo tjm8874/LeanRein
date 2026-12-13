@@ -158,6 +158,34 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "external_effects"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["OLD.status", "NEW.canonical_req_sha256 IS OLD.canonical_req_sha256", "c.enabled = 1", "RAISE(ABORT"] }
+  , { triggerName := "paired_device_guard_ins"
+      tableName := "paired_devices"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["principal_kind", "biometric_wearable", "visual_diff_capable", "RAISE(ABORT"] }
+  , { triggerName := "paired_device_guard_upd"
+      tableName := "paired_devices"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["principal_kind", "biometric_wearable", "visual_diff_capable", "RAISE(ABORT"] }
+  , { triggerName := "owner_playbook_guard_ins"
+      tableName := "owner_playbooks"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["principal_kind", "project_members", "2500", "8999", "RAISE(ABORT"] }
+  , { triggerName := "owner_playbook_guard_upd"
+      tableName := "owner_playbooks"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["principal_kind", "project_members", "2500", "8999", "RAISE(ABORT"] }
+  , { triggerName := "merge_policy_owner_only_ins"
+      tableName := "merge_policies"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["principal_kind", "project_members", "2592000", "RAISE(ABORT"] }
+  , { triggerName := "merge_policy_owner_only_upd"
+      tableName := "merge_policies"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["NEW.revoked = 0", "principal_kind", "2592000", "RAISE(ABORT"] }
+  , { triggerName := "owner_change_revokes_merge_policies"
+      tableName := "project_members"
+      timing := "AFTER UPDATE"
+      mustContainSQL := ["OLD.role = 'owner'", "UPDATE merge_policies SET revoked = 1"] }
   , { triggerName := "paired_devices_status_fsm_guard"
       tableName := "paired_devices"
       timing := "BEFORE UPDATE"
@@ -178,7 +206,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 17 ∧
+    criticalTriggerContracts.length = 24 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

@@ -9,6 +9,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED = {"internal/policy/constants_gen.go": "constants", "internal/policy/machines_gen.go": "machines"}
 TOOLS = {"ci/go_ast_metrics.go", "scripts/check_go_ast_wiring.go"}
+SQL_GEN_BEGIN = "-- BEGIN LEAN-GENERATED SSOT TRIGGERS"
+SQL_GEN_END = "-- END LEAN-GENERATED SSOT TRIGGERS"
+
+
+def count_human_sql_lines(src: str) -> int:
+    """Count human-audited lines in db/schema.sql by excluding the single
+    Lean-generated SSOT trigger block (verified byte-exact by leanrein-gen).
+    Fails closed on missing, duplicated, inverted, or trailing-content markers."""
+    lines = src.splitlines()
+    begins = [i for i, ln in enumerate(lines) if ln.startswith(SQL_GEN_BEGIN)]
+    ends = [i for i, ln in enumerate(lines) if ln.strip() == SQL_GEN_END]
+    require(len(begins) == 1, f"db/schema.sql must contain exactly 1 '{SQL_GEN_BEGIN}' marker, found {len(begins)}")
+    require(len(ends) == 1, f"db/schema.sql must contain exactly 1 '{SQL_GEN_END}' marker, found {len(ends)}")
+    begin_idx, end_idx = begins[0], ends[0]
+    require(begin_idx < end_idx, f"db/schema.sql SSOT trigger markers inverted ({begin_idx} >= {end_idx})")
+    require(end_idx == len(lines) - 1, f"db/schema.sql contains {len(lines) - 1 - end_idx} trailing line(s) after '{SQL_GEN_END}'")
+    return begin_idx
+
+
+def verify_generated_go_files(root: Path = ROOT) -> set[str]:
+    """Verify exact byte reproduction of every manifest-registered generated Go file."""
+    for rel, kind in GENERATED.items():
+        subprocess.run(
+            ["spec/.lake/build/bin/leanrein-gen", "--check-go-" + kind, rel],
+            cwd=root,
+            check=True,
+            stdout=subprocess.PIPE,
+        )
+    return set(GENERATED.keys())
 
 
 def require(ok, message):
@@ -85,11 +114,17 @@ def audit():
             require(src.startswith("//go:build ignore\n") and "\npackage main\n" in src,
                     f"unverified tool exclusion: {rel}")
         elif rel not in GENERATED:
-            paths[rel] = len(src.splitlines())
-    for rel, kind in GENERATED.items():
-        # Exclusion requires exact reproduction. A marker or suffix never suffices.
-        subprocess.run(["spec/.lake/build/bin/leanrein-gen", "--check-go-" + kind, rel],
-                       cwd=ROOT, check=True, stdout=subprocess.PIPE)
+            if rel == "db/schema.sql":
+                paths[rel] = count_human_sql_lines(src)
+            else:
+                paths[rel] = len(src.splitlines())
+    verify_generated_go_files(ROOT)
+    subprocess.run(
+        ["spec/.lake/build/bin/leanrein-gen", "--check-sql-triggers", "db/schema.sql"],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.PIPE,
+    )
     units = read_json("ci/audit_units.json")
     total, sizes = measure(units, paths, tests)
     go = sorted(p for p in paths if p.endswith(".go"))

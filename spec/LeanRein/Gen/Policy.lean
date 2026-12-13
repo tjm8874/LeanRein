@@ -557,6 +557,39 @@ abbrev ClassifyReplayDecision.spec : Prop :=
   ∀ (status : GoString) (stopReason : GoString) (denyDomain : GoString),
     ⦃ True ⦄ ClassifyReplayDecision status stopReason denyDomain ⦃ fun result => (((((((result = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100, 95, 99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 98, 117, 100, 103, 101, 116]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 101, 103, 114, 101, 115, 115]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 112, 101, 101, 114, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ (result = (GoString.ofList [104, 97, 108, 116, 101, 100, 95, 108, 111, 111, 112]))) ∨ (result = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (result = (GoString.ofList [102, 97, 105, 108, 101, 100, 95, 111, 116, 104, 101, 114])) ⦄
 
+/-- `func CanPairDevice(actorKind string, deviceKind string, visualDiffCapable bool) bool` (machines_gen.go:485) -/
+def CanPairDevice (actorKind : GoString) (deviceKind : GoString) (visualDiffCapable : Bool) : GoM Bool := do
+  if (decide (actorKind = (GoString.ofList [104, 117, 109, 97, 110]))) && (!((decide (deviceKind = (GoString.ofList [98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 119, 101, 97, 114, 97, 98, 108, 101]))) && visualDiffCapable)) then
+    return true
+  return false
+
+/-- The contract of `CanPairDevice`. -/
+abbrev CanPairDevice.spec : Prop :=
+  ∀ (actorKind : GoString) (deviceKind : GoString) (visualDiffCapable : Bool),
+    ⦃ True ⦄ CanPairDevice actorKind deviceKind visualDiffCapable ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ (¬ ((deviceKind = (GoString.ofList [98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 119, 101, 97, 114, 97, 98, 108, 101])) ∧ (visualDiffCapable = true)))) ⦄
+
+/-- `func CanConfigureOwnerPlaybook(actorKind string, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool` (machines_gen.go:493) -/
+def CanConfigureOwnerPlaybook (actorKind : GoString) (memberRole : GoString) (requireBiometric : Bool) (maxRiskScoreBps : Int64) : GoM Bool := do
+  if (decide (actorKind = (GoString.ofList [104, 117, 109, 97, 110]))) && ((decide (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) && ((decide (maxRiskScoreBps ≥ 0)) && ((decide (maxRiskScoreBps ≤ 8999)) && (requireBiometric || (decide (maxRiskScoreBps < 2500)))))) then
+    return true
+  return false
+
+/-- The contract of `CanConfigureOwnerPlaybook`. -/
+abbrev CanConfigureOwnerPlaybook.spec : Prop :=
+  ∀ (actorKind : GoString) (memberRole : GoString) (requireBiometric : Bool) (maxRiskScoreBps : Int64),
+    ⦃ True ⦄ CanConfigureOwnerPlaybook actorKind memberRole requireBiometric maxRiskScoreBps ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∧ ((maxRiskScoreBps.toInt ≥ 0) ∧ ((maxRiskScoreBps.toInt ≤ 8999) ∧ ((requireBiometric = true) ∨ (maxRiskScoreBps.toInt < 2500)))))) ⦄
+
+/-- `func CanConfigureMergePolicy(actorKind string, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt int64, expiresAt int64) bool` (machines_gen.go:501) -/
+def CanConfigureMergePolicy (actorKind : GoString) (memberRole : GoString) (touchesTrustCore : Bool) (maxDiffLines : Int64) (createdAt : Int64) (expiresAt : Int64) : GoM Bool := do
+  if (decide (actorKind = (GoString.ofList [104, 117, 109, 97, 110]))) && ((decide (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) && ((!touchesTrustCore) && (decide ((maxDiffLines > 0) ∧ (((createdAt ≥ 0) ∧ (expiresAt > createdAt)) ∧ ((expiresAt - createdAt) ≤ 2592000)))))) then
+    return true
+  return false
+
+/-- The contract of `CanConfigureMergePolicy`. -/
+abbrev CanConfigureMergePolicy.spec : Prop :=
+  ∀ (actorKind : GoString) (memberRole : GoString) (touchesTrustCore : Bool) (maxDiffLines : Int64) (createdAt : Int64) (expiresAt : Int64),
+    ⦃ True ⦄ CanConfigureMergePolicy actorKind memberRole touchesTrustCore maxDiffLines createdAt expiresAt ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∧ ((¬ (touchesTrustCore = true)) ∧ ((maxDiffLines.toInt > 0) ∧ (((createdAt.toInt ≥ 0) ∧ (expiresAt.toInt > createdAt.toInt)) ∧ ((expiresAt.toInt - createdAt.toInt) ≤ 2592000)))))) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

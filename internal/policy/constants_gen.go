@@ -4,10 +4,14 @@ package policy
 const (
 	WriteLocalWorktreeBps  = 1500
 	AutoAllowMaxBps        = 2500
+	PlaybookDefaultRiskBps = 7499
 	HighRiskBiometricBps   = 7500
+	PlaybookMaxRiskBps     = 8999
 	MinAssuranceProofLen   = 16
 	TrustCoreOverrideBps   = 9500
 	MaxRiskBps             = 10000
+	MergePolicyDefaultMaxDiffLines = 300
+	MergePolicyMaxTTLSec   = 2592000
 	StallWarnSteps         = 8
 	StallHaltSteps         = 9
 	MaxScanRows            = 100000

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/store"
 )
 
@@ -151,4 +152,24 @@ func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"device_id": devID, "status": "revoked"})
+}
+
+func validatePlaybookConfig(principalKind, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool {
+	if maxRiskScoreBps == 0 && requireBiometric {
+		maxRiskScoreBps = policy.PlaybookDefaultRiskBps
+	}
+	if maxRiskScoreBps > policy.PlaybookMaxRiskBps {
+		return false
+	}
+	return policy.CanConfigureOwnerPlaybook(principalKind, memberRole, requireBiometric, maxRiskScoreBps)
+}
+
+func validateMergePolicyConfig(principalKind, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt, expiresAt int64) bool {
+	if maxDiffLines == 0 {
+		maxDiffLines = policy.MergePolicyDefaultMaxDiffLines
+	}
+	if expiresAt-createdAt > policy.MergePolicyMaxTTLSec {
+		return false
+	}
+	return policy.CanConfigureMergePolicy(principalKind, memberRole, touchesTrustCore, maxDiffLines, createdAt, expiresAt)
 }

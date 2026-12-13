@@ -389,17 +389,13 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "persistent playbook_id and run_id required"})
 			return
 		}
-		var pbEnabled int
-		var runTaint string
+		var pbEnabled, pbBio, pbRisk int
+		var pbPK, pbRole, runTaint string
 		err1 := s.Store.DB().QueryRowContext(r.Context(),
-			"SELECT enabled FROM owner_playbooks WHERE playbook_id = ? AND project_id = ?",
-			body.PlaybookID, body.ProjectID,
-		).Scan(&pbEnabled)
-		err2 := s.Store.DB().QueryRowContext(r.Context(),
-			"SELECT taint_class FROM runs WHERE run_id = ? AND billing_project_id = ?",
-			body.RunID, body.ProjectID,
-		).Scan(&runTaint)
-		if err1 != nil || err2 != nil || !CanAutoApproveViaPlaybook(pbEnabled == 1, principal.TaintClass(runTaint), body.ActionScope) {
+			"SELECT op.enabled, op.require_biometric, op.max_risk_score_bps, COALESCE(p.principal_kind,''), COALESCE(pm.role,'') FROM owner_playbooks op LEFT JOIN principals p ON p.principal_id = op.owner_principal_id LEFT JOIN project_members pm ON pm.project_id = op.project_id AND pm.principal_id = op.owner_principal_id WHERE op.playbook_id = ? AND op.project_id = ?",
+			body.PlaybookID, body.ProjectID).Scan(&pbEnabled, &pbBio, &pbRisk, &pbPK, &pbRole)
+		err2 := s.Store.DB().QueryRowContext(r.Context(), "SELECT taint_class FROM runs WHERE run_id = ? AND billing_project_id = ?", body.RunID, body.ProjectID).Scan(&runTaint)
+		if err1 != nil || err2 != nil || !validatePlaybookConfig(pbPK, pbRole, pbBio == 1, pbRisk) || !CanAutoApproveViaPlaybook(pbEnabled == 1, principal.TaintClass(runTaint), body.ActionScope) {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"allowed": false,
 				"error":   "playbook auto-approval blocked by disabled playbook, external taint, or protected scope",
@@ -418,14 +414,13 @@ func (s *Server) handleDelegatedApproval(w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	var mpRevoked int
-	var mpExpires int64
-	var mpActions string
+	var mpRevoked, mpTrust, mpMaxDiff int
+	var mpCreated, mpExpires int64
+	var mpActions, mpPK, mpRole string
 	mpErr := s.Store.DB().QueryRowContext(r.Context(),
-		`SELECT revoked, COALESCE(expires_at, 0), COALESCE(allowed_actions, '') FROM merge_policies WHERE policy_id = ? AND project_id = ?`,
-		body.MergePolicyID, body.ProjectID,
-	).Scan(&mpRevoked, &mpExpires, &mpActions)
-	policyActive := mpErr == nil && mpRevoked == 0 && (mpExpires == 0 || time.Now().Unix() <= mpExpires)
+		"SELECT mp.revoked, COALESCE(mp.created_at,0), COALESCE(mp.expires_at,0), COALESCE(mp.allowed_actions,''), COALESCE(mp.touches_trust_core,0), COALESCE(mp.max_diff_lines,0), COALESCE(p.principal_kind,''), COALESCE(pm.role,'') FROM merge_policies mp LEFT JOIN principals p ON p.principal_id = mp.approved_by_principal LEFT JOIN project_members pm ON pm.project_id = mp.project_id AND pm.principal_id = mp.approved_by_principal WHERE mp.policy_id = ? AND mp.project_id = ?",
+		body.MergePolicyID, body.ProjectID).Scan(&mpRevoked, &mpCreated, &mpExpires, &mpActions, &mpTrust, &mpMaxDiff, &mpPK, &mpRole)
+	policyActive := mpErr == nil && mpRevoked == 0 && (mpExpires == 0 || time.Now().Unix() <= mpExpires) && validateMergePolicyConfig(mpPK, mpRole, mpTrust == 1, mpMaxDiff, mpCreated, mpExpires)
 	if !policy.CanAuthorizeApprovalDelegated("delegated_policy", string(body.ActionScope), "delegated_policy", mpActions, "", policyActive, body.RunID != "") ||
 		(mpActions != "merge_only" && mpActions != "merge_and_release") {
 		writeJSON(w, http.StatusConflict, map[string]any{"allowed": false, "error": "merge_policy missing, revoked, expired, or disallows merge"})

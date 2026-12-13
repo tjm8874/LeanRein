@@ -1,0 +1,18 @@
+{
+  "issue": 172,
+  "base_commit": "5d985d58573147183816d5d5a4b037b32794d16f",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue171_172_test.go",
+  "repro_test": "TestIssue172_VerifiedGeneratedAuditExclusion",
+  "required_production_callsites": [
+    {
+      "file": "ci/check_audit.py",
+      "pattern": "def count_human_sql_lines\\("
+    },
+    {
+      "file": "scripts/check_go_gates.sh",
+      "pattern": "verify_generated_go_files\\("
+    }
+  ],
+  "expected_failure": "ISSUE_172_AUDIT_EXCLUSION_MISSING"
+}

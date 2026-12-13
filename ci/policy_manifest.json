@@ -67,6 +67,9 @@
     { "go_func": "CanContinueProgressScan", "bridge_theorem": "LeanRein.Bridge.loop_progress_scan_guard", "obligation": "LeanRein.Policy.CanContinueProgressScan.spec" },
     { "go_func": "CanRetryStep", "bridge_theorem": "LeanRein.Bridge.loop_retry_step_guard", "obligation": "LeanRein.Policy.CanRetryStep.spec" },
     { "go_func": "CanCompareReplayRuns", "bridge_theorem": "LeanRein.Bridge.replay_compare_fingerprint_guard", "obligation": "LeanRein.Policy.CanCompareReplayRuns.spec" },
-    { "go_func": "ClassifyReplayDecision", "bridge_theorem": "LeanRein.Bridge.replay_classify_decision_closed", "obligation": "LeanRein.Policy.ClassifyReplayDecision.spec" }
+    { "go_func": "ClassifyReplayDecision", "bridge_theorem": "LeanRein.Bridge.replay_classify_decision_closed", "obligation": "LeanRein.Policy.ClassifyReplayDecision.spec" },
+    { "go_func": "CanPairDevice", "bridge_theorem": "LeanRein.Bridge.pair_device_guard", "obligation": "LeanRein.Policy.CanPairDevice.spec" },
+    { "go_func": "CanConfigureOwnerPlaybook", "bridge_theorem": "LeanRein.Bridge.owner_playbook_guard", "obligation": "LeanRein.Policy.CanConfigureOwnerPlaybook.spec" },
+    { "go_func": "CanConfigureMergePolicy", "bridge_theorem": "LeanRein.Bridge.merge_policy_guard", "obligation": "LeanRein.Policy.CanConfigureMergePolicy.spec" }
   ]
 }

@@ -11,9 +11,13 @@ python3 ci/test_audit.py
 python3 ci/check_audit.py
 python3 ci/check_clients.py
 python3 - <<'PY'
-import pathlib, subprocess
+import pathlib, subprocess, sys
 
 root = pathlib.Path(".")
+sys.path.insert(0, str((root / "ci").resolve()))
+from check_audit import verify_generated_go_files
+
+verified_gen = verify_generated_go_files(root)
 go_files = [p for p in sorted(root.rglob("*.go")) if ".git" not in p.parts and "dist" not in p.parts and ".lake" not in p.parts]
 assert go_files, "No .go files found"
 prod_loc = 0
@@ -22,7 +26,9 @@ prod_files = 0
 test_files = 0
 max_lines = 0
 max_file = ""
+gen_summary = []
 for p in go_files:
+    rel = p.relative_to(root).as_posix()
     lines = len(p.read_text(encoding="utf-8").splitlines())
     if p.name.endswith("_test.go"):
         test_loc += lines
@@ -30,6 +36,12 @@ for p in go_files:
     else:
         prod_loc += lines
         prod_files += 1
+    if rel in verified_gen:
+        # Verified roundtrip-checked generated Go (#172): exempt from 500L human readability cap,
+        # guarded by a dedicated runaway cap instead.
+        assert lines <= 2500, f"Verified generated Go {rel} exceeds 2500-line runaway cap ({lines} lines)"
+        gen_summary.append(f"{p.name}={lines}L")
+        continue
     if lines > max_lines:
         max_lines, max_file = lines, str(p)
     assert lines <= 500, f"{p} exceeds 500-line per-file limit ({lines} lines)"
@@ -49,7 +61,8 @@ assert len(direct_deps) <= 20, f"Direct dependencies ({len(direct_deps)}) exceed
 print(
     f"[Go Gate 2A] OK: {prod_files} non-test Go files ({prod_loc} gross LOC), "
     f"{test_files} test Go files ({test_loc}/10000 LOC), "
-    f"max file {max_file}={max_lines}L <=500L, {len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs."
+    f"max human file {max_file}={max_lines}L <=500L (verified generated: {', '.join(gen_summary)}), "
+    f"{len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs."
 )
 PY
 

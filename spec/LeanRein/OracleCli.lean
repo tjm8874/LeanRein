@@ -317,6 +317,29 @@ def main (args : List String) : IO UInt32 := do
         IO.println (LeanRein.ReplayAudit.classifyReplayDecision st stopReason denyDomain)
       | _ => return 2
     return 0
+  | ["governance-batch"] =>
+    let stdin ← IO.getStdin
+    let o := LeanRein.SSOTIr.peerBool (id : String → String)
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      match line.splitOn "|" with
+      | ["pair", pk, dk, vis] =>
+        IO.println (LeanRein.SSOTIr.canPairDeviceSpec o pk dk (vis == "true"))
+      | ["playbook", pk, role, bio, riskStr] =>
+        match riskStr.toInt? with
+        | some r =>
+          IO.println (LeanRein.SSOTIr.canConfigureOwnerPlaybookSpec o pk role (bio == "true")
+            (decide (r ≥ 0)) (decide (r ≤ LeanRein.SSOTIr.playbookMaxRiskBps)) (decide (r < LeanRein.SSOTIr.playbookBiometricThresholdBps)))
+        | none => return 2
+      | ["merge_policy", pk, role, trust, diffStr, crStr, expStr] =>
+        match diffStr.toInt?, crStr.toInt?, expStr.toInt? with
+        | some diff, some cr, some exp =>
+          IO.println (LeanRein.SSOTIr.canConfigureMergePolicySpec o pk role (trust == "true")
+            (decide (diff > 0))
+            (decide (cr ≥ 0) && decide (exp > cr) && decide (exp - cr ≤ LeanRein.SSOTIr.mergePolicyMaxTTLSec)))
+        | _, _, _ => return 2
+      | _ => return 2
+    return 0
   | ["trace-batch"] =>
     let stdin ← IO.getStdin
     let raw ← stdin.readToEnd

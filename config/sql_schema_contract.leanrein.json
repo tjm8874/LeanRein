@@ -98,6 +98,13 @@
     {"trigger": "collab_chains_stage_fsm_guard", "table": "collab_chains", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.stage != NEW.stage", "scouting", "completed", "RAISE(ABORT"]},
     {"trigger": "peer_dispatch_egress_guard_ins", "table": "external_effects", "timing": "BEFORE INSERT", "must_contain_sql": ["c.enabled = 1", "p.channel_connector_egress", "p.inference_egress", "r.requester_principal_id = c.owner_principal_id", "RAISE(ABORT"]},
     {"trigger": "peer_dispatch_egress_guard_upd", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status", "NEW.canonical_req_sha256 IS OLD.canonical_req_sha256", "c.enabled = 1", "RAISE(ABORT"]},
+    {"trigger": "paired_device_guard_ins", "table": "paired_devices", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "biometric_wearable", "visual_diff_capable", "RAISE(ABORT"]},
+    {"trigger": "paired_device_guard_upd", "table": "paired_devices", "timing": "BEFORE UPDATE", "must_contain_sql": ["principal_kind", "biometric_wearable", "visual_diff_capable", "RAISE(ABORT"]},
+    {"trigger": "owner_playbook_guard_ins", "table": "owner_playbooks", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "project_members", "2500", "8999", "RAISE(ABORT"]},
+    {"trigger": "owner_playbook_guard_upd", "table": "owner_playbooks", "timing": "BEFORE UPDATE", "must_contain_sql": ["principal_kind", "project_members", "2500", "8999", "RAISE(ABORT"]},
+    {"trigger": "merge_policy_owner_only_ins", "table": "merge_policies", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "project_members", "2592000", "RAISE(ABORT"]},
+    {"trigger": "merge_policy_owner_only_upd", "table": "merge_policies", "timing": "BEFORE UPDATE", "must_contain_sql": ["NEW.revoked = 0", "principal_kind", "2592000", "RAISE(ABORT"]},
+    {"trigger": "owner_change_revokes_merge_policies", "table": "project_members", "timing": "AFTER UPDATE", "must_contain_sql": ["OLD.role = 'owner'", "UPDATE merge_policies SET revoked = 1"]},
     {"trigger": "paired_devices_status_fsm_guard", "table": "paired_devices", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "active", "revoked", "RAISE(ABORT"]}
   ]
 }

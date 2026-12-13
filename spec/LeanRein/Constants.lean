@@ -11,11 +11,15 @@ namespace LeanRein.Constants
 
 /-! ## Risk Score Cliffs (basis points, 0..10000) -/
 def writeLocalWorktreeBps : Nat := 1500
-def autoAllowMaxBps       : Nat := 2500
+def autoAllowMaxBps       : Nat := LeanRein.SSOTIr.playbookBiometricThresholdBps
+def playbookDefaultRiskBps : Nat := LeanRein.SSOTIr.playbookDefaultRiskBps
 def highRiskBiometricBps  : Nat := LeanRein.SSOTIr.approvalHighRiskBiometricBps
+def playbookMaxRiskBps    : Nat := LeanRein.SSOTIr.playbookMaxRiskBps
 def minAssuranceProofLen  : Nat := LeanRein.SSOTIr.approvalMinProofLen
 def trustCoreOverrideBps  : Nat := 9500
 def maxRiskBps            : Nat := 10000
+def mergePolicyDefaultMaxDiffLines : Nat := LeanRein.SSOTIr.mergePolicyDefaultMaxDiffLines
+def mergePolicyMaxTTLSec           : Nat := LeanRein.SSOTIr.mergePolicyMaxTTLSec
 
 /-! ## Agent Loop, Quota & Compaction Cliffs -/
 def stallWarnSteps         : Nat := 8
@@ -70,6 +74,15 @@ theorem loop_and_ttl_cliffs_sound :
     0 < maxScanRows ∧
     0 < maxRetryAttempts ∧
     0 < maxCompactionPending := by
+  decide
+
+theorem playbook_and_merge_policy_cliffs_sound :
+    autoAllowMaxBps < playbookDefaultRiskBps ∧
+    playbookDefaultRiskBps < highRiskBiometricBps ∧
+    highRiskBiometricBps < playbookMaxRiskBps ∧
+    playbookMaxRiskBps < trustCoreOverrideBps ∧
+    0 < mergePolicyDefaultMaxDiffLines ∧
+    0 < mergePolicyMaxTTLSec := by
   decide
 
 end LeanRein.Constants

@@ -480,3 +480,27 @@ func ClassifyReplayDecision(status, stopReason, denyDomain string) string {
 	}
 	return "failed_other"
 }
+
+//lean:ensures result == (actorKind == "human" && !((deviceKind == "biometric_wearable" && visualDiffCapable)))
+func CanPairDevice(actorKind, deviceKind string, visualDiffCapable bool) bool {
+	if (actorKind == "human" && !((deviceKind == "biometric_wearable" && visualDiffCapable))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (actorKind == "human" && (memberRole == "owner" && ((maxRiskScoreBps >= 0) && ((maxRiskScoreBps <= 8999) && (requireBiometric || (maxRiskScoreBps < 2500))))))
+func CanConfigureOwnerPlaybook(actorKind, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool {
+	if (actorKind == "human" && (memberRole == "owner" && ((maxRiskScoreBps >= 0) && ((maxRiskScoreBps <= PlaybookMaxRiskBps) && (requireBiometric || (maxRiskScoreBps < AutoAllowMaxBps)))))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (actorKind == "human" && (memberRole == "owner" && (!(touchesTrustCore) && ((maxDiffLines > 0) && (createdAt >= 0 && expiresAt > createdAt && expiresAt-createdAt <= 2592000)))))
+func CanConfigureMergePolicy(actorKind, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt, expiresAt int64) bool {
+	if (actorKind == "human" && (memberRole == "owner" && (!(touchesTrustCore) && ((maxDiffLines > 0) && (createdAt >= 0 && expiresAt > createdAt && expiresAt-createdAt <= MergePolicyMaxTTLSec))))) {
+		return true
+	}
+	return false
+}

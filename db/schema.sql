@@ -904,33 +904,7 @@ CREATE TABLE merge_policies (
   expires_at                  INTEGER NOT NULL CHECK (expires_at > created_at AND expires_at - created_at <= 2592000)
 );
 
-CREATE TRIGGER merge_policy_owner_only_ins
-BEFORE INSERT ON merge_policies
-WHEN (SELECT principal_kind FROM principals WHERE principal_id = NEW.approved_by_principal) IS NOT 'human'
-  OR NOT EXISTS (
-       SELECT 1 FROM project_members
-        WHERE project_id = NEW.project_id AND principal_id = NEW.approved_by_principal AND role = 'owner'
-     )
-BEGIN SELECT RAISE(ABORT, 'merge_policy must be approved by an active human project owner'); END;
-
-CREATE TRIGGER merge_policy_owner_only_upd
-BEFORE UPDATE ON merge_policies
-WHEN NEW.revoked = 0 AND (
-  (SELECT principal_kind FROM principals WHERE principal_id = NEW.approved_by_principal) IS NOT 'human'
-  OR NOT EXISTS (
-       SELECT 1 FROM project_members
-        WHERE project_id = NEW.project_id AND principal_id = NEW.approved_by_principal AND role = 'owner'
-     )
-)
-BEGIN SELECT RAISE(ABORT, 'active merge_policy requires an active human project owner'); END;
-
-CREATE TRIGGER owner_change_revokes_merge_policies
-AFTER UPDATE OF role ON project_members
-WHEN OLD.role = 'owner' AND NEW.role IS NOT 'owner'
-BEGIN
-  UPDATE merge_policies SET revoked = 1
-   WHERE project_id = NEW.project_id AND approved_by_principal = NEW.principal_id;
-END;
+-- merge_policy_owner_only_ins / _upd & owner_change_revokes_merge_policies emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#171)
 
 CREATE TABLE merge_queue (
   project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -960,17 +934,7 @@ CREATE TABLE paired_devices (
   revoked_at          INTEGER
 );
 
-CREATE TRIGGER paired_device_guard_ins
-BEFORE INSERT ON paired_devices
-WHEN (SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id) IS NOT 'human'
-  OR (NEW.device_kind = 'biometric_wearable' AND NEW.visual_diff_capable = 1)
-BEGIN SELECT RAISE(ABORT, 'paired_devices must belong to human and biometric_wearable cannot claim visual_diff_capable=1'); END;
-
-CREATE TRIGGER paired_device_guard_upd
-BEFORE UPDATE ON paired_devices
-WHEN (SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id) IS NOT 'human'
-  OR (NEW.device_kind = 'biometric_wearable' AND NEW.visual_diff_capable = 1)
-BEGIN SELECT RAISE(ABORT, 'paired_devices must belong to human and biometric_wearable cannot claim visual_diff_capable=1'); END;
+-- paired_device_guard_ins / _upd emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#171)
 
 CREATE TABLE owner_playbooks (
   playbook_id          TEXT PRIMARY KEY,
@@ -984,25 +948,7 @@ CREATE TABLE owner_playbooks (
   created_at           INTEGER NOT NULL
 );
 
-CREATE TRIGGER owner_playbook_guard_ins
-BEFORE INSERT ON owner_playbooks
-WHEN (NEW.require_biometric = 0 AND NEW.max_risk_score_bps >= 2500)
-  OR NOT EXISTS (
-       SELECT 1 FROM project_members pm JOIN principals p ON p.principal_id = pm.principal_id
-        WHERE pm.project_id = NEW.project_id AND pm.principal_id = NEW.owner_principal_id
-          AND pm.role = 'owner' AND p.principal_kind = 'human'
-     )
-BEGIN SELECT RAISE(ABORT, 'owner_playbooks requires an active human owner and require_biometric=1 for >=2500 bps'); END;
-
-CREATE TRIGGER owner_playbook_guard_upd
-BEFORE UPDATE ON owner_playbooks
-WHEN (NEW.require_biometric = 0 AND NEW.max_risk_score_bps >= 2500)
-  OR NOT EXISTS (
-       SELECT 1 FROM project_members pm JOIN principals p ON p.principal_id = pm.principal_id
-        WHERE pm.project_id = NEW.project_id AND pm.principal_id = NEW.owner_principal_id
-          AND pm.role = 'owner' AND p.principal_kind = 'human'
-     )
-BEGIN SELECT RAISE(ABORT, 'owner_playbooks requires an active human owner and require_biometric=1 for >=2500 bps'); END;
+-- owner_playbook_guard_ins / _upd emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#171)
 
 -- Astra ① & J2: 操作・対象・読上げ要約に拘束された 1回限りチャレンジ台帳（リプレイ攻撃を単一Tx消費で物理遮断）
 CREATE TABLE approval_challenges (
@@ -1599,5 +1545,55 @@ BEGIN
   END;
   UPDATE approval_challenges SET consumed_by_approval_id = NEW.approval_id
    WHERE NEW.status = 'approved' AND NEW.challenge_id IS NOT NULL AND challenge_id = NEW.challenge_id AND consumed_by_approval_id IS NULL;
+END;
+
+CREATE TRIGGER paired_device_guard_ins
+BEFORE INSERT ON paired_devices
+WHEN NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id), '') = 'human' AND NOT ((COALESCE(NEW.device_kind, '') = 'biometric_wearable' AND (COALESCE(NEW.visual_diff_capable, 0) = 1))))
+BEGIN
+  SELECT RAISE(ABORT, 'paired_devices must belong to human and biometric_wearable cannot claim visual_diff_capable=1');
+END;
+
+CREATE TRIGGER paired_device_guard_upd
+BEFORE UPDATE ON paired_devices
+WHEN NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id), '') = 'human' AND NOT ((COALESCE(NEW.device_kind, '') = 'biometric_wearable' AND (COALESCE(NEW.visual_diff_capable, 0) = 1))))
+BEGIN
+  SELECT RAISE(ABORT, 'paired_devices must belong to human and biometric_wearable cannot claim visual_diff_capable=1');
+END;
+
+CREATE TRIGGER owner_playbook_guard_ins
+BEFORE INSERT ON owner_playbooks
+WHEN NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id), '') = 'human' AND (COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.owner_principal_id), '') = 'owner' AND ((COALESCE(NEW.max_risk_score_bps, -1) >= 0) AND ((COALESCE(NEW.max_risk_score_bps, 9000) <= 8999) AND ((COALESCE(NEW.require_biometric, 0) = 1) OR (COALESCE(NEW.max_risk_score_bps, 9000) < 2500))))))
+BEGIN
+  SELECT RAISE(ABORT, 'owner_playbooks requires an active human owner and require_biometric=1 for >=2500 bps');
+END;
+
+CREATE TRIGGER owner_playbook_guard_upd
+BEFORE UPDATE ON owner_playbooks
+WHEN NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id), '') = 'human' AND (COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.owner_principal_id), '') = 'owner' AND ((COALESCE(NEW.max_risk_score_bps, -1) >= 0) AND ((COALESCE(NEW.max_risk_score_bps, 9000) <= 8999) AND ((COALESCE(NEW.require_biometric, 0) = 1) OR (COALESCE(NEW.max_risk_score_bps, 9000) < 2500))))))
+BEGIN
+  SELECT RAISE(ABORT, 'owner_playbooks requires an active human owner and require_biometric=1 for >=2500 bps');
+END;
+
+CREATE TRIGGER merge_policy_owner_only_ins
+BEFORE INSERT ON merge_policies
+WHEN NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.approved_by_principal), '') = 'human' AND (COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.approved_by_principal), '') = 'owner' AND (NOT ((COALESCE(NEW.touches_trust_core, 1) != 0)) AND ((COALESCE(NEW.max_diff_lines, 0) > 0) AND (COALESCE(NEW.created_at, -1) >= 0 AND NEW.expires_at > NEW.created_at AND (NEW.expires_at - NEW.created_at) <= 2592000)))))
+BEGIN
+  SELECT RAISE(ABORT, 'merge_policy must be approved by an active human project owner');
+END;
+
+CREATE TRIGGER merge_policy_owner_only_upd
+BEFORE UPDATE ON merge_policies
+WHEN NEW.revoked = 0 AND NOT (COALESCE((SELECT principal_kind FROM principals WHERE principal_id = NEW.approved_by_principal), '') = 'human' AND (COALESCE((SELECT role FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.approved_by_principal), '') = 'owner' AND (NOT ((COALESCE(NEW.touches_trust_core, 1) != 0)) AND ((COALESCE(NEW.max_diff_lines, 0) > 0) AND (COALESCE(NEW.created_at, -1) >= 0 AND NEW.expires_at > NEW.created_at AND (NEW.expires_at - NEW.created_at) <= 2592000)))))
+BEGIN
+  SELECT RAISE(ABORT, 'active merge_policy requires an active human project owner');
+END;
+
+CREATE TRIGGER owner_change_revokes_merge_policies
+AFTER UPDATE OF role ON project_members
+WHEN OLD.role = 'owner' AND NEW.role IS NOT 'owner'
+BEGIN
+  UPDATE merge_policies SET revoked = 1
+   WHERE project_id = NEW.project_id AND approved_by_principal = NEW.principal_id;
 END;
 -- END LEAN-GENERATED SSOT TRIGGERS

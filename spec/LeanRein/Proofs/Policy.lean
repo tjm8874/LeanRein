@@ -348,4 +348,35 @@ theorem ClassifyReplayDecision.correct : ClassifyReplayDecision.spec := by
   go_verify [ClassifyReplayDecision]
 go_spec ClassifyReplayDecision.correct
 
+theorem CanPairDevice.correct : CanPairDevice.spec := by
+  intro principalKind deviceKind visualDiffCapable
+  go_verify [CanPairDevice]
+go_spec CanPairDevice.correct
+
+theorem CanConfigureOwnerPlaybook.correct : CanConfigureOwnerPlaybook.spec := by
+  intro principalKind memberRole requireBiometric maxRiskScoreBps
+  go_verify [CanConfigureOwnerPlaybook]
+go_spec CanConfigureOwnerPlaybook.correct
+
+theorem CanConfigureMergePolicy.correct : CanConfigureMergePolicy.spec := by
+  intro principalKind memberRole touchesTrustCore maxDiffLines createdAt expiresAt
+  go_verify [CanConfigureMergePolicy]
+go_spec CanConfigureMergePolicy.correct
+
+theorem pair_device_wearable_forbids_visual_diff (pk : String) :
+    canPairDeviceSpec (peerBool id) pk "biometric_wearable" true = false := by
+  simp [canPairDeviceSpec, peerBool]
+
+theorem owner_playbook_requires_human_owner_and_bio_cliff (pk role : String)
+    (bio nonNeg withinMax belowBio : Bool)
+    (h : canConfigureOwnerPlaybookSpec (peerBool id) pk role bio nonNeg withinMax belowBio = true) :
+    pk = "human" ∧ role = "owner" ∧ nonNeg = true ∧ withinMax = true ∧ (bio = true ∨ belowBio = true) := by
+  simp [canConfigureOwnerPlaybookSpec, peerBool] at h
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+
+theorem merge_policy_forbids_trust_core_and_over_ttl (pk role : String) (diffPos ttlValid : Bool) :
+    canConfigureMergePolicySpec (peerBool id) pk role true diffPos ttlValid = false ∧
+    canConfigureMergePolicySpec (peerBool id) pk role false diffPos false = false := by
+  simp [canConfigureMergePolicySpec, peerBool]
+
 end LeanRein.Policy
