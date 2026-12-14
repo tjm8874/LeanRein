@@ -43,8 +43,9 @@ private def followup (req : RunRequest) (r : Provider.Result) :
                                ("tool_calls", .arr tools)]
   return (keys.toList, #[assistant] ++ results)
 
-@[noinline] def price (e : Store.Evidence) (p q : Nat) : Store.Evidence :=
-  { e with bill := some (Policy.tokenBill e.inputs e.outputs p q), method := "rates" }
+@[noinline] def price (e : Store.Evidence) (p q : Nat) (lastExplicit : Option Nat) : Store.Evidence :=
+  let candidate := Policy.tokenBill e.inputs e.outputs p q
+  { e with bill := Policy.rateBill lastExplicit candidate, method := "rates" }
 
 private def evidence (config : Config) (r : Provider.Result) : Store.Evidence := Id.run do
   let base : Store.Evidence := { sent := r.dispatched }
@@ -54,7 +55,7 @@ private def evidence (config : Config) (r : Provider.Result) : Store.Evidence :=
   if r.status != .completed then return e
   if let some n := usage.costMicroUsd then return { e with bill := some n, method := "provider" }
   if let some (p, q) := config.rates then
-    return price e p q
+    return price e p q r.lastExplicitCost
   return e
 
 private def execute (h : Store.Handle) (id : String) (req : RunRequest) : IO Unit := do

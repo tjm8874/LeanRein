@@ -98,6 +98,21 @@ theorem tokenBill_rounding (i o p q : Nat) :
   unfold tokenBill
   omega
 
+/-- A rounded token estimate cannot contradict a cumulative charge already
+    reported for this call. A partial charge is not a substitute for a receipt. -/
+@[noinline] def rateBill (lastExplicit : Option Nat) (candidate : Nat) : Option Nat :=
+  if lastExplicit.getD 0 ≤ candidate then some candidate else none
+
+theorem rateBill_exact (lastExplicit : Option Nat) (candidate amount : Nat) :
+    rateBill lastExplicit candidate = some amount ↔
+      lastExplicit.getD 0 ≤ candidate ∧ candidate = amount := by
+  by_cases h : lastExplicit.getD 0 ≤ candidate <;> simp [rateBill, h]
+
+theorem rateBill_hold (estimate known candidate : Nat) (h : candidate < known) :
+    post estimate true (rateBill (some known) candidate) =
+      ⟨"reconcile_required", 0, estimate⟩ := by
+  simp [rateBill, Nat.not_le.mpr h, post, outcome]
+
 /-- Only an explicitly supplied lookup capability can be called. -/
 @[noinline] def permitted (name : String) (inScope : Bool) : Bool :=
   name == "lookup_context" && inScope

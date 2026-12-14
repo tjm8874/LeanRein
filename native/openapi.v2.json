@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "LeanRein Native API",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "description": "Single-tenant IPv4 loopback API. POST bodies use UTF-8 JSON, up to 131072 bytes. One microdollar is 0.000001 USD."
   },
   "servers": [{"url": "http://127.0.0.1:{port}", "variables": {"port": {"default": "8080"}}}],
@@ -347,7 +347,7 @@
       "Health": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {"version": {"type": "string", "const": "2.0.1"}},
+        "properties": {"version": {"type": "string", "const": "2.0.2"}},
         "required": ["version"]
       },
       "Service": {

@@ -282,6 +282,52 @@ def usage_gap(binary, root, model):
     return {"reason": run["reason"], "reserved_micro_usd": run["reserved_micro_usd"]}
 
 
+def rate_floor(binary, root, model):
+    # Four tokens at equal rates. Compare the rounded bill with the latest
+    # explicit cumulative amount, even after an intervening unpriced report.
+    cases = [
+        # name, first amount, rate per 1k, final amount, spent, held, method
+        ("under", 100, 1, None, 0, 100, "unknown"),
+        ("below", 100, 24750, None, 0, 100, "unknown"),
+        ("equal", 100, 25000, None, 100, 0, "rates"),
+        ("above", 100, 25250, None, 101, 0, "rates"),
+        ("rounded", 100, 24751, None, 100, 0, "rates"),
+        ("no_previous", None, 1, None, 1, 0, "rates"),
+        ("no_rates", 100, None, None, 0, 100, "unknown"),
+        ("zero_rate", 100, 0, None, 0, 100, "unknown"),
+        ("free", 0, 0, None, 0, 0, "rates"),
+        ("explicit", 100, 1, 101, 101, 0, "provider"),
+    ]
+    results = {}
+    for name, first, rate, final, spent, held, method in cases:
+        state = root / ("rates-" + name)
+        options = [] if rate is None else ["--input-micro-usd-per-ktok", str(rate),
+                                           "--output-micro-usd-per-ktok", str(rate)]
+        frames = [{"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}]
+        for count, cost in enumerate([first, None, final], 1):
+            usage = {"prompt_tokens": 1, "completion_tokens": count}
+            if cost is not None:
+                usage["cost_micro_usd"] = cost
+            frames.append({"choices": [], "usage": usage})
+        model.replies, model.seen = [frames], []
+        with service(binary, state, model, *options) as (api, _):
+            path, run, _ = run_to_end(api, {"prompt": "sample", "idempotency_key": name})
+            equal((run["status"], run["billing_state"], run["spent_micro_usd"],
+                   run["reserved_micro_usd"], run["calls"][0]["method"]),
+                  ("completed", "reconcile_required" if held else "settled", spent, held, method), name)
+            equal((run["input_tokens"], run["output_tokens"]), (1, 3), "retain counters")
+            budget = api.call("/budget")
+            equal(budget["available_micro_usd"], 150 - spent - held, name + " credit")
+        with service(binary, state, model, *options) as (api, _):
+            equal(api.call(path), run, name + " restart")
+            equal(api.call("/budget"), budget, name + " budget after restart")
+            pending = api.call("/runs?pending=1")["runs"]
+            equal([r["run_id"] for r in pending], [run["run_id"]] if held else [], name + " pending")
+        equal(len(model.seen), 1, name + " no retry")
+        results[name] = {"spent_micro_usd": spent, "reserved_micro_usd": held, "method": method}
+    return results
+
+
 def budget_totals(binary, root, model):
     state = root / "totals"
     with service(binary, state, model) as (api, _):
@@ -387,7 +433,7 @@ def main():
         thread = threading.Thread(target=model.serve_forever, daemon=True)
         thread.start()
         try:
-            for check in (protocol, tools, boundaries, usage_gap, budget_totals, storage):
+            for check in (protocol, tools, boundaries, usage_gap, rate_floor, budget_totals, storage):
                 model.seen, model.replies = [], []
                 result[check.__name__] = check(binary, Path(folder).resolve(), model)
                 equal(model.replies, [], "all responses consumed")

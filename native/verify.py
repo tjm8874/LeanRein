@@ -47,7 +47,7 @@ def verify(factory, out):
             "incomplete Factory receipt")
     # Keep the diagnostic CLI from being the only path to these rules.
     paths = {r["rule"]: r["ir_path"] for r in receipt["audit"]["rules"]}
-    for name in ("reserve", "dispatchable", "permitted", "tokenBill"):
+    for name in ("reserve", "dispatchable", "permitted", "tokenBill", "rateBill"):
         require("LeanRein.Api.serve" in paths["LeanRein.Policy." + name],
                 f"missing server path to {name}")
     for name in ("outcome", "post"):
