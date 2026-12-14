@@ -416,6 +416,90 @@ def renderRecheckTrigger : String :=
   "     SET release_stage = '" ++ recheckTarget ++ "', post_release_smoke_status = '" ++ recheckTarget ++ "'\n" ++
   "   WHERE release_id = NEW.release_id AND release_stage = '" ++ recheckSource ++ "';\nEND;"
 
+/-! #199. A withdrawal is not evidence of publication. The first timestamp is
+    permanent. Keep the stage check as a conservative fallback for old inputs. -/
+def receiptFrozenSpec {α β} (o : PeerOps α β) (stage : β) (stamped : α) : α :=
+  o.either (o.eq stage recheckSource) stamped
+
+def invalidFirstStamp {α β} (o : PeerOps α β) (stage : β) (has : α) : α :=
+  o.both has (o.neg (o.eq stage recheckSource))
+
+def invalidStampSpec {α β} (o : PeerOps α β) (stage : β) (had has changed : α) : α :=
+  o.either (o.both had changed) (o.both (o.neg had) (invalidFirstStamp o stage has))
+
+def mayRecordPublication (stage : String) (prev next : Option Int) : Bool :=
+  !(invalidStampSpec (peerBool id) stage prev.isSome next.isSome (decide (prev ≠ next))) &&
+    (stage != recheckSource || next.isSome)
+
+theorem publication_timestamp_permanent (stage : String) (stamp : Int) (next : Option Int)
+    (ok : mayRecordPublication stage (some stamp) next = true) :
+    next = some stamp ∧ receiptFrozenSpec (peerBool id) stage next.isSome = true := by
+  have eq : some stamp = next := by
+    simpa [mayRecordPublication, invalidStampSpec, peerBool] using (Bool.and_eq_true_iff.mp ok).1
+  subst next
+  simp [receiptFrozenSpec, peerBool]
+
+theorem first_publication_requires_stamp (stage : String) (next : Option Int)
+    (ok : mayRecordPublication stage none next = true) :
+    next.isSome = true ↔ stage = "published" := by
+  cases next <;> simp [mayRecordPublication, invalidStampSpec, invalidFirstStamp, peerBool, recheckSource] at ok ⊢ <;> exact ok
+
+theorem withdrawn_receipts_follow_history (stamp : Option Int) :
+    receiptFrozenSpec (peerBool id) "yanked" stamp.isSome = stamp.isSome := by
+  rfl
+
+def renderReceiptGo : String :=
+  peerGo "ReleaseReceiptsFrozen" "stage string, stamped bool"
+    (receiptFrozenSpec (peerSyntax false) "stage" "stamped")
+
+private def frozenSQL (p : String) :=
+  receiptFrozenSpec (peerSyntax true) (p ++ ".release_stage") (p ++ ".published_at IS NOT NULL")
+
+/-- SQLite REPLACE can remove a conflicting row without invoking its delete
+    trigger. Check both the key and a possible explicit rowid before writing. -/
+private def renderReceiptGuard (op suffix : String) : String :=
+  let old := "EXISTS (SELECT 1 FROM release_ledgers l WHERE l.release_id = OLD.release_id AND " ++ frozenSQL "l" ++ ")"
+  let dest := "EXISTS (SELECT 1 FROM release_ledgers l WHERE l.release_id = NEW.release_id AND " ++ frozenSQL "l" ++ ")" ++
+    "\n  OR EXISTS (SELECT 1 FROM release_asset_receipts r JOIN release_ledgers l ON l.release_id = r.release_id" ++
+    "\n              WHERE r.rowid = NEW.rowid AND " ++ frozenSQL "l" ++ ")"
+  let guard := if op == "DELETE" then old else if op == "INSERT" then dest else old ++ "\n  OR " ++ dest
+  let reason := if op == "DELETE" then "cannot be deleted" else "are immutable; record post-publish checks in release_rechecks"
+  "CREATE TRIGGER release_receipt_after_publish" ++ suffix ++ "_guard\nBEFORE " ++ op ++ " ON release_asset_receipts\n" ++
+  "WHEN " ++ guard ++ "\nBEGIN SELECT RAISE(ABORT, 'published release_asset_receipts " ++ reason ++ "'); END;"
+
+private def renderLedgerGuard (update : Bool) : String :=
+  let op := if update then "upd\nBEFORE UPDATE" else "ins\nBEFORE INSERT"
+  let stamp := if update then
+    invalidStampSpec (peerSyntax true) "NEW.release_stage" "OLD.published_at IS NOT NULL"
+      "NEW.published_at IS NOT NULL" "NEW.published_at IS NOT OLD.published_at"
+    else invalidFirstStamp (peerSyntax true) "NEW.release_stage" "NEW.published_at IS NOT NULL"
+  let identity := if update then
+    "    WHEN " ++ frozenSQL "OLD" ++ " AND (NEW.release_id IS NOT OLD.release_id\n" ++
+    "      OR NEW.project_id IS NOT OLD.project_id OR NEW.semver_tag IS NOT OLD.semver_tag)\n" ++
+    "    THEN RAISE(ABORT, 'published release identity is immutable')\n" else ""
+  "CREATE TRIGGER release_ledger_guard_" ++ op ++ " ON release_ledgers\nBEGIN\n  SELECT CASE\n" ++
+  "    WHEN " ++ stamp ++ "\n    THEN RAISE(ABORT, 'published_at must record the first publication')\n" ++ identity ++
+  "    WHEN EXISTS (SELECT 1 FROM release_ledgers l WHERE " ++ frozenSQL "l" ++
+    (if update then " AND l.rowid != OLD.rowid" else "") ++ "\n" ++
+  "      AND (l.rowid = NEW.rowid OR l.release_id = NEW.release_id\n" ++
+  "        OR (l.project_id = NEW.project_id AND l.semver_tag = NEW.semver_tag)))\n" ++
+  "    THEN RAISE(ABORT, 'published release cannot be replaced')\n" ++
+  "    WHEN NOT EXISTS (\n      SELECT 1 FROM approvals a\n" ++
+  "       WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id\n" ++
+  "         AND a.action_scope = 'scm_release' AND a.status = 'approved'\n" ++
+  "         AND a.target_resource = 'tag:' || NEW.semver_tag\n    )\n" ++
+  "    THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')\n" ++
+  "    WHEN NEW.release_stage = '" ++ recheckSource ++ "'\n" ++
+  "      AND (SELECT COUNT(*) FROM release_asset_receipts WHERE release_id = NEW.release_id AND upload_status = 'smoke_verified') < 5\n" ++
+  "    THEN RAISE(ABORT, 'cannot mark release published until all 5 Tier-1 target assets are smoke_verified')\n  END;\nEND;"
+
+def renderPublicationTriggers : String :=
+  String.intercalate "\n\n" [
+    renderLedgerGuard false, renderLedgerGuard true,
+    "CREATE TRIGGER release_ledger_after_publish_del_guard\nBEFORE DELETE ON release_ledgers\nWHEN " ++
+      frozenSQL "OLD" ++ "\nBEGIN SELECT RAISE(ABORT, 'published release cannot be deleted'); END;",
+    renderReceiptGuard "INSERT" "_ins", renderReceiptGuard "UPDATE" "", renderReceiptGuard "DELETE" "_del"]
+
 def renderPeerGo : String :=
   let o := peerSyntax false
   "const PeerCloudZone = \"" ++ peerCloud ++ "\"\n\n" ++
@@ -1070,6 +1154,7 @@ def renderAllSQLTriggersBlock : String :=
     , renderRoundTrigger false
     , renderRoundTrigger true
     , renderRecheckTrigger
+    , renderPublicationTriggers
     , renderSpaceMemberGuardTrigger false
     , renderSpaceMemberGuardTrigger true
     , renderRevokeCascadesSpaceMembersTrigger
@@ -1260,7 +1345,7 @@ def renderGoMachines : String :=
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
   "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderRoundGo ++ "\n" ++
-  renderRecheckGo
+  renderRecheckGo ++ "\n" ++ renderReceiptGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1574,6 +1659,18 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/automation/release_factory.go", method := "RecheckPublishedAssets"
       requiredCall := "store.RecordReleaseRecheck"
       reason := "#187 Apply the release recheck rule to automatically observed asset checks" }
+  , { file := "internal/store/release_recheck.go", method := "CheckReceiptWrite"
+      requiredCall := "policy.ReleaseReceiptsFrozen"
+      reason := "#199 Check publication history in the same transaction as the receipt write" }
+  , { file := "internal/api/collab_release.go", method := "handleAddReleaseReceipt"
+      requiredCall := "store.CheckReceiptWrite"
+      reason := "#199 Do not replace a published receipt or fill a gap after withdrawal" }
+  , { file := "internal/api/collab_release.go", method := "handleMutateReleaseReceipt"
+      requiredCall := "store.CheckReceiptWrite"
+      reason := "#199 Reject changes even after a failed recheck withdraws the release" }
+  , { file := "internal/automation/release_factory.go", method := "VerifyAndPublishFiveAssets"
+      requiredCall := "store.CheckReceiptWrite"
+      reason := "#199 Check the newly created ledger before uploading the five receipts" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :

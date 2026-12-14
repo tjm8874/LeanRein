@@ -113,7 +113,28 @@ def criticalTriggerContracts : List TriggerGuardContract :=
   , { triggerName := "release_ledger_guard_ins"
       tableName := "release_ledgers"
       timing := "BEFORE INSERT"
-      mustContainSQL := ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT"] }
+      mustContainSQL := ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT", "published_at IS NOT NULL", "cannot be replaced"] }
+  , { triggerName := "release_ledger_guard_upd"
+      tableName := "release_ledgers"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["scm_release", "smoke_verified", "< 5", "NEW.published_at IS NOT OLD.published_at",
+        "NEW.release_id IS NOT OLD.release_id", "cannot be replaced", "RAISE(ABORT"] }
+  , { triggerName := "release_ledger_after_publish_del_guard"
+      tableName := "release_ledgers"
+      timing := "BEFORE DELETE"
+      mustContainSQL := ["OLD.published_at IS NOT NULL", "RAISE(ABORT"] }
+  , { triggerName := "release_receipt_after_publish_guard"
+      tableName := "release_asset_receipts"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.release_id", "NEW.release_id", "l.published_at IS NOT NULL", "RAISE(ABORT"] }
+  , { triggerName := "release_receipt_after_publish_del_guard"
+      tableName := "release_asset_receipts"
+      timing := "BEFORE DELETE"
+      mustContainSQL := ["OLD.release_id", "l.published_at IS NOT NULL", "RAISE(ABORT"] }
+  , { triggerName := "release_receipt_after_publish_ins_guard"
+      tableName := "release_asset_receipts"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["NEW.release_id", "l.published_at IS NOT NULL", "RAISE(ABORT"] }
   , { triggerName := "release_recheck_auto_yank"
       tableName := "release_rechecks"
       timing := "AFTER INSERT"
@@ -227,7 +248,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 29 ∧
+    criticalTriggerContracts.length = 34 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

@@ -3,7 +3,7 @@
   "canonical_counts": {
     "regular_tables": 52,
     "total_tables": 62,
-    "triggers": 59
+    "triggers": 61
   },
   "external_approval_target_kinds": ["channel_reply", "channel_forward", "voice_send", "scm_issue", "scm_push", "scm_pr", "peer_dispatch", "connector_write", "webhook_send"],
   "critical_tables": [
@@ -86,7 +86,12 @@
     {"trigger": "external_effects_consume_approval", "table": "external_effects", "timing": "AFTER INSERT", "must_contain_sql": ["NEW.run_id IS NOT NULL AND NEW.run_id != NEW.run_id_audit", "'channel_reply','channel_forward','voice_send','scm_issue','scm_push','scm_pr','peer_dispatch','connector_write','webhook_send'", "r.run_id IN (NEW.run_id, NEW.run_id_audit)", "a.canonical_args_hash != ''", "a.canonical_args_hash = NEW.canonical_req_sha256", "RAISE(ABORT"]},
     {"trigger": "approvals_human_role_guard_ins", "table": "approvals", "timing": "BEFORE INSERT", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "delegated_policy", "consumed_by_approval_id IS NULL", "RAISE(ABORT"]},
     {"trigger": "approvals_human_role_guard_upd", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["principal_kind", "hardware_biometric_visual_diff", "delegated_policy", "consumed_by_approval_id IS NULL", "RAISE(ABORT"]},
-    {"trigger": "release_ledger_guard_ins", "table": "release_ledgers", "timing": "BEFORE INSERT", "must_contain_sql": ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT"]},
+    {"trigger": "release_ledger_guard_ins", "table": "release_ledgers", "timing": "BEFORE INSERT", "must_contain_sql": ["scm_release", "smoke_verified", "< 5", "RAISE(ABORT", "published_at IS NOT NULL", "cannot be replaced"]},
+    {"trigger": "release_ledger_guard_upd", "table": "release_ledgers", "timing": "BEFORE UPDATE", "must_contain_sql": ["scm_release", "smoke_verified", "< 5", "NEW.published_at IS NOT OLD.published_at", "NEW.release_id IS NOT OLD.release_id", "cannot be replaced", "RAISE(ABORT"]},
+    {"trigger": "release_ledger_after_publish_del_guard", "table": "release_ledgers", "timing": "BEFORE DELETE", "must_contain_sql": ["OLD.published_at IS NOT NULL", "RAISE(ABORT"]},
+    {"trigger": "release_receipt_after_publish_guard", "table": "release_asset_receipts", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.release_id", "NEW.release_id", "l.published_at IS NOT NULL", "RAISE(ABORT"]},
+    {"trigger": "release_receipt_after_publish_del_guard", "table": "release_asset_receipts", "timing": "BEFORE DELETE", "must_contain_sql": ["OLD.release_id", "l.published_at IS NOT NULL", "RAISE(ABORT"]},
+    {"trigger": "release_receipt_after_publish_ins_guard", "table": "release_asset_receipts", "timing": "BEFORE INSERT", "must_contain_sql": ["NEW.release_id", "l.published_at IS NOT NULL", "RAISE(ABORT"]},
     {"trigger": "release_recheck_auto_yank", "table": "release_rechecks", "timing": "AFTER INSERT", "must_contain_sql": ["WHEN NEW.check_status != 'passed'", "release_stage = 'yanked'", "post_release_smoke_status = 'yanked'", "WHERE release_id = NEW.release_id AND release_stage = 'published'"]},
     {"trigger": "runs_status_fsm_guard", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},
     {"trigger": "approvals_status_fsm_guard", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "pending", "RAISE(ABORT"]},

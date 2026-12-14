@@ -5,8 +5,8 @@ package leanrein
 
 import "embed"
 
-// SchemaSQL is the canonical SQLite 3 kernel schema (51 regular tables,
-// 2 trigram FTS5 virtual tables, and 48 invariant triggers).
+// SchemaSQL is the canonical SQLite 3 kernel schema. The generated SQL
+// contract specifies the exact table and trigger counts.
 //
 //go:embed db/schema.sql
 var SchemaSQL string
@@ -17,7 +17,8 @@ var SchemaSQL string
 //go:embed config/default.leanrein.json
 var DefaultConfigJSON []byte
 
-// OracleVectorsJSON contains 480 risk, 36 egress, 78 editor, 52 round, 18 recheck and 10 cascade cases
+// OracleVectorsJSON contains 480 risk, 36 egress, 78 editor, 52 round,
+// 18 recheck, 10 cascade and 12 publication cases
 // emitted directly from Lean 4 (`lake exe leanrein-gen --emit-oracle`).
 //
 //go:embed config/oracle_vectors.leanrein.json

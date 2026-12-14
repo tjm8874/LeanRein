@@ -320,6 +320,9 @@ func (s *Server) handleAddReleaseReceipt(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.CheckReceiptWrite(r.Context(), tx, relID); err != nil {
+			return err
+		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO release_asset_receipts(release_id, target_platform, asset_sha256, byte_size, upload_status, verified_at)
 			 VALUES (?, ?, ?, ?, ?, ?)`,
@@ -337,6 +340,9 @@ func (s *Server) handleAddReleaseReceipt(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleMutateReleaseReceipt(w http.ResponseWriter, r *http.Request) {
 	relID := r.PathValue("release_id")
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.CheckReceiptWrite(r.Context(), tx, relID); err != nil {
+			return err
+		}
 		_, e := tx.ExecContext(r.Context(),
 			"UPDATE release_asset_receipts SET asset_sha256 = 'tampered' WHERE release_id = ?", relID)
 		return e

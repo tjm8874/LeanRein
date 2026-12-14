@@ -1,5 +1,5 @@
 // Package store manages the serialized pure-Go SQLite 3 kernel ledger
-// enforcing all 52 regular tables, 2 trigram FTS5 tables, and 50 triggers.
+// and checks its tables and triggers against the Lean-generated contract.
 package store
 
 import (
@@ -223,8 +223,8 @@ func (s *Store) initKernel(ctx context.Context) error {
 	return nil
 }
 
-// VerifyKernelIntegrity checks canonical table/trigger counts (52, 62, 50) AND the exact
-// SHA-256 digest of all 50 trigger, table, and index definitions against embedded db/schema.sql (#16, #92).
+// VerifyKernelIntegrity checks table and trigger counts and the SHA-256 digest
+// of trigger, table and index definitions against embedded db/schema.sql (#16, #92).
 func (s *Store) VerifyKernelIntegrity(ctx context.Context) (regularTables, totalTables, triggers int, triggerDigest string, err error) {
 	s.writeM.Lock()
 	defer s.writeM.Unlock()

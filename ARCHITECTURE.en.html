@@ -374,6 +374,8 @@
           </table>
         </div>
         <p>Only a hash mismatch or failed download on a published release changes both its stage and smoke status to <code>yanked</code>. All other combinations preserve both columns. The API and automated rechecks roll back the evidence and parent update if the trigger disagrees with the generated Go decision. A single Lean definition generates the SQL, Go and 18 expected results across six stages and three outcomes.</p>
+        <p>Publication sets <code>release_ledgers.published_at</code> exactly once. Withdrawal preserves the original timestamp and all five asset receipts. Deleting or replacing their parent is also blocked. A draft withdrawn before publication has no timestamp and its receipts remain editable. Go and SQLite use the same Lean rule over the stage and the presence of a timestamp.</p>
+        <p>Stop the Go service and back up its state directory before upgrading. First startup migrates known trigger definitions. To roll back, restore the pre-upgrade backup. Migration cannot reconstruct deleted records or timestamps. Check previously withdrawn releases against the original publication records.</p>
       </section>
 
       <footer>

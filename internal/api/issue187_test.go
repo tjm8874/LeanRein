@@ -73,11 +73,13 @@ func seedRecheckRelease(t *testing.T, rig *apiTestRig, id, stage, hash string) s
 		exec(`INSERT INTO release_asset_receipts VALUES (?,?,?,10,'smoke_verified',3)`, id, p, hash)
 	}
 	smoke := "pending"
+	var publishedAt any
 	if stage == "published" {
 		smoke = "passed"
+		publishedAt = 4
 	}
-	exec(`UPDATE release_ledgers SET release_stage=?, post_release_smoke_status=?, published_at=4 WHERE release_id=?`,
-		stage, smoke, id)
+	exec(`UPDATE release_ledgers SET release_stage=?, post_release_smoke_status=?, published_at=? WHERE release_id=?`,
+		stage, smoke, publishedAt, id)
 	return smoke
 }
 

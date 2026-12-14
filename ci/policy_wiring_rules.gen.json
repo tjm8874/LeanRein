@@ -4,7 +4,7 @@
   "forbidden_cliff_patterns": [
     {"regex": "\\b(?:bps|riskBps|usedBps|minConf)\\s*(?:<=|>=|<|>|==|=)\\s*(?:1500|2500|7500|9500)\\b", "description": "risk/quota cliff bps literal (use policy.* constant)"},
     {"regex": "\\bttlSec\\s*(?:<=|>=|<|>|==|=)\\s*(?:300|900|3600)\\b", "description": "TTL cliff literal (use policy.MaxChallengeTTLSec/DefaultIdleTTLSec/DefaultHardTTLSec)"},
-    {"regex": "\\b(?:reg|trg)\\s*==\\s*(?:48|50|51|52|53|55|59)\\b", "description": "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"},
+    {"regex": "\\b(?:reg|trg)\\s*==\\s*(?:48|50|51|52|53|55|61)\\b", "description": "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"},
     {"regex": "\\b(?:stallCount|nextStall|StepsWithoutProgress)\\s*(?:<=|>=|<|>|==)\\s*(?:8|9)\\b", "description": "stall cliff literal (use policy.StallWarnSteps/StallHaltSteps)"},
     {"regex": "\\b(?:usedPct|quotaPct)\\s*(?:<=|>=|<|>|==)\\s*95\\b", "description": "quota evacuate cliff literal (use policy.QuotaEvacuatePct)"},
     {"regex": "\\bpendingCount\\s*(?:<=|>=|<|>|==)\\s*20\\b", "description": "compaction pending cliff literal (use policy.MaxCompactionPending)"}
@@ -67,6 +67,10 @@
     {"file": "internal/store/release_recheck.go", "method": "RecordReleaseRecheck", "required_call": "policy.ShouldYankRelease", "reason": "#187 Verify both parent columns against the generated decision in the insert transaction"},
     {"file": "internal/store/release_recheck.go", "method": "RecordReleaseRecheck", "required_call": "policy.MatchesReleaseRecheck", "reason": "#187 Roll back if a release stage or smoke result disagrees with the decision"},
     {"file": "internal/api/collab_release.go", "method": "handleRecordReleaseRecheck", "required_call": "store.RecordReleaseRecheck", "reason": "#187 Apply the release recheck rule to API submissions"},
-    {"file": "internal/automation/release_factory.go", "method": "RecheckPublishedAssets", "required_call": "store.RecordReleaseRecheck", "reason": "#187 Apply the release recheck rule to automatically observed asset checks"}
+    {"file": "internal/automation/release_factory.go", "method": "RecheckPublishedAssets", "required_call": "store.RecordReleaseRecheck", "reason": "#187 Apply the release recheck rule to automatically observed asset checks"},
+    {"file": "internal/store/release_recheck.go", "method": "CheckReceiptWrite", "required_call": "policy.ReleaseReceiptsFrozen", "reason": "#199 Check publication history in the same transaction as the receipt write"},
+    {"file": "internal/api/collab_release.go", "method": "handleAddReleaseReceipt", "required_call": "store.CheckReceiptWrite", "reason": "#199 Do not replace a published receipt or fill a gap after withdrawal"},
+    {"file": "internal/api/collab_release.go", "method": "handleMutateReleaseReceipt", "required_call": "store.CheckReceiptWrite", "reason": "#199 Reject changes even after a failed recheck withdraws the release"},
+    {"file": "internal/automation/release_factory.go", "method": "VerifyAndPublishFiveAssets", "required_call": "store.CheckReceiptWrite", "reason": "#199 Check the newly created ledger before uploading the five receipts"}
   ]
 }

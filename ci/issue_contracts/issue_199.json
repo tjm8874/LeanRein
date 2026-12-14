@@ -1,0 +1,13 @@
+{
+  "issue": 199,
+  "base_commit": "5c3bd0731205d33248dd912aec3db57b84bfca54",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issue199_test.go",
+  "repro_test": "TestIssue199RetainReceiptsAfterYank",
+  "required_production_callsites": [
+    {"file": "internal/store/release_recheck.go", "pattern": "policy\\.ReleaseReceiptsFrozen\\("},
+    {"file": "internal/api/collab_release.go", "pattern": "store\\.CheckReceiptWrite\\("},
+    {"file": "internal/automation/release_factory.go", "pattern": "store\\.CheckReceiptWrite\\("}
+  ],
+  "expected_failure": "ISSUE_199_RECEIPTS_NOT_FROZEN"
+}

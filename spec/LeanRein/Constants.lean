@@ -39,7 +39,8 @@ def approvalHardTTLMaxSec  : Nat := 86400
 
 /-! ## SQLite Kernel Canonical & Legacy Schema Counts -/
 def baseCanonicalTriggers   : Nat := 50
-def extraGeneratedTriggers  : Nat := 1
+-- Joint usage constraint, receipt insertion and published ledger deletion.
+def extraGeneratedTriggers  : Nat := 3
 def canonicalRegularTables  : Nat := 52
 def canonicalTotalTables    : Nat := 62
 def canonicalTriggers       : Nat := baseCanonicalTriggers + LeanRein.SSOTIr.allStateMachines.length + extraGeneratedTriggers
@@ -50,6 +51,7 @@ def legacyV120Triggers      : Nat := 50
 def legacyV180Triggers      : Nat := 53
 def legacyV1120Triggers     : Nat := 55
 def legacyV1140Triggers     : Nat := 58
+def legacyV1190Triggers     : Nat := 59
 
 /-! ## Formal Cliff Ordering & Positivity Theorems -/
 

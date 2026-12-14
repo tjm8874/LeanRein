@@ -79,6 +79,9 @@ func VerifyAndPublishFiveAssets(ctx context.Context, st *store.Store, projectID,
 		); err != nil {
 			return err
 		}
+		if err := store.CheckReceiptWrite(ctx, tx, releaseID); err != nil {
+			return err
+		}
 		for _, va := range verified {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO release_asset_receipts(release_id, target_platform, asset_sha256, byte_size, upload_status, verified_at)

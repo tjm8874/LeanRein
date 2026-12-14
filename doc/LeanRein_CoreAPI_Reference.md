@@ -13,8 +13,8 @@
 | Public HTTP REST / SSE / MCP Operations | **72 operations** across **68 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
-| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **191 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**61 triggers**) | `db/schema.sql` |
+| Formal Verification Catalog | **196 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -124,10 +124,10 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `GET` | `/api/v1/collab/rounds/{chain_id}/{round_no}/quorum` | `evaluateRoundQuorum` | `admin` / `session` | `200` | `internal/api/collab_release.go:222` |
 | `POST` | `/api/v1/releases` | `createReleaseLedger` | `admin` / `session` | `201` | `internal/api/collab_release.go:283` |
 | `POST` | `/api/v1/releases/{release_id}/receipts` | `addReleaseAssetReceipt` | `admin` / `session` | `201` | `internal/api/collab_release.go:310` |
-| `PATCH` | `/api/v1/releases/{release_id}/receipts` | `mutateReleaseAssetReceipt` | `admin` / `session` | — | `internal/api/collab_release.go:337` |
-| `POST` | `/api/v1/releases/{release_id}/publish` | `publishRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:351` |
-| `POST` | `/api/v1/releases/{release_id}/rechecks` | `recordReleaseRecheck` | `admin` / `session` | `201` | `internal/api/collab_release.go:375` |
-| `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:404` |
+| `PATCH` | `/api/v1/releases/{release_id}/receipts` | `mutateReleaseAssetReceipt` | `admin` / `session` | — | `internal/api/collab_release.go:340` |
+| `POST` | `/api/v1/releases/{release_id}/publish` | `publishRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:357` |
+| `POST` | `/api/v1/releases/{release_id}/rechecks` | `recordReleaseRecheck` | `admin` / `session` | `201` | `internal/api/collab_release.go:381` |
+| `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:410` |
 | `POST` | `/api/v1/sandbox/exec` | `execSandboxed` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:104` |
 | `GET` | `/api/v1/egress/suggest` | `suggestEgressDomains` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:175` |
 | `POST` | `/api/v1/scm/validate` | `validateSCMAction` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:183` |
@@ -1032,7 +1032,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Attempt post-publish receipt mutation (blocked by immutability trigger)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleMutateReleaseReceipt` (`internal/api/collab_release.go:337`)
+- **Go Handler**: `handleMutateReleaseReceipt` (`internal/api/collab_release.go:340`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200`, `401`, `403`, `409` (Published receipt mutation rejected)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `updated`
@@ -1041,7 +1041,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Transition release to published once all 5 Tier-1 targets are smoke_verified
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handlePublishRelease` (`internal/api/collab_release.go:351`)
+- **Go Handler**: `handlePublishRelease` (`internal/api/collab_release.go:357`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200` (Release published), `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`
@@ -1050,7 +1050,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Record post-release asset recheck (mismatch automatically yanks release)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleRecordReleaseRecheck` (`internal/api/collab_release.go:375`)
+- **Go Handler**: `handleRecordReleaseRecheck` (`internal/api/collab_release.go:381`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `201` (Recheck recorded), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`, `post_release_smoke_status`
@@ -1066,7 +1066,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Get release stage and post-release smoke status
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetRelease` (`internal/api/collab_release.go:404`)
+- **Go Handler**: `handleGetRelease` (`internal/api/collab_release.go:410`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200` (Release status), `401`, `403`, `404`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`, `post_release_smoke_status`
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (191 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (196 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1379,7 +1379,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 46 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.risk_cliffs_strictly_ordered` | All Lean-generated risk cliff constants satisfy 1500 < 2500 < 7500 < 9500 <= 10000 |
 | 47 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.loop_and_ttl_cliffs_sound` | All Lean-generated loop, stall, quota (95%), compaction (20), and TTL cliffs are positive and ordered |
 | 48 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete` | SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql |
-| 49 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 9 security trigger contracts |
+| 49 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 34 trigger contracts |
 | 50 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.all_fsms_well_formed` | All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals |
 | 51 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cancel_only` | runs.status reconcile_required may transition strictly and only to cancelled (#116) |
 | 52 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cannot_step` | runs.status reconcile_required and terminal states cannot be stepped (#116) |
@@ -1522,3 +1522,8 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 189 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_restores_statement` | A rejected cascade restores both stages and preserves earlier statements (#198) |
 | 190 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.allowed_writes_both` | A permitted cascade updates both stages (#198) |
 | 191 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_can_continue` | The transaction can accept a later statement and commit after a rejection (#198) |
+| 192 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.publication_timestamp_permanent` | Every permitted update preserves the first publication time and the receipt freeze (#199) |
+| 193 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.first_publication_requires_stamp` | The first publication and its timestamp must be recorded together (#199) |
+| 194 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.withdrawn_receipts_follow_history` | After withdrawal the publication timestamp distinguishes published releases from abandoned drafts (#199) |
+| 195 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_receipts_guard` | The extracted Go receipt guard satisfies its generated contract (#199) |
+| 196 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.releaseReceiptsFrozen_refines` | Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199) |
