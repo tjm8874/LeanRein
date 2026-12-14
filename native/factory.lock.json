@@ -1,0 +1,9 @@
+{
+  "release": "v0.21.0",
+  "commit": "eb8b9a5c647d64561747160e05768898cb108017",
+  "checker": {
+    "check_lean_native.py": "1fcf12a70d4294242e3381d2123ffb9863077f5aa296cbeedd0c2e876d4b7768",
+    "lean_native_audit.lean": "b2800c1b512a4d1e673fd7810554285bba77ff175f29d4cd167afc731efd4649",
+    "check_lean_axioms.py": "e70d96cbca8ad00350486ec231ada118921c260fbe0a6917f0f6dc9211a7e454"
+  }
+}

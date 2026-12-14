@@ -1,6 +1,10 @@
 # LeanRein
 
-**LeanRein（リーン・レイン）** は、複数の AI モデル（クラウド API や自宅のローカル GPU）に安全に仕事を任せるための、**小さくて監査可能な「純 Go 製・AI エージェント統制ハーネス（手綱）」** です。重要な安全ルールを「プロンプトのお願い」ではなく、**Lean 4 の数学的証明** と **SQLite データベースの制約** で機械的に守ります。
+**[LeanRein v2.0.0](native/README.ja.md)** は、実行管理を Lean 4 で実装した AI エージェントハーネスです。Linux amd64 を主な配布対象とし、AI 呼び出し、応答の逐次配信、途中取消、予算精算、再起動後の復旧を [v2 API](native/openapi.v2.json) から利用できます。
+
+[Linux 版の配布先](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.0) · [起動と API の使い方](native/README.ja.md) · [English](native/README.md) · [Go 版との比較試験](native/comparison/README.md)
+
+**Go 版を利用中の方へ**　[Go 版 v1.19.0](https://github.com/tjm8874/LeanRein/releases/tag/v1.19.0) は引き続き利用できます。v2 は別の API と専用の状態ディレクトリを使います。v1 の72操作、GUI、MCP を使うアプリは v1 のバージョンを固定してください。以下の6節は Go 版の説明です。
 
 **[English (`README.md`)](./README.md)** ｜ **日本語 (`README.ja.md`)** ｜ **[詳細設計書 (日本語 MD)](./ARCHITECTURE.md)** ｜ **[詳細設計書 (日本語 HTML)](./ARCHITECTURE.html)** ｜ **[Architecture Spec (EN MD)](./ARCHITECTURE.en.md)** ｜ **[Architecture Spec (EN HTML)](./ARCHITECTURE.en.html)**
 
@@ -70,7 +74,7 @@ AI が自分で考えてツールを呼ぶ「会話ループ」自体は急速�
 
 ---
 
-## 5. リポジトリ構成と最新バージョン状況（リリース：`v1.19.0` ／ 凍結仕様 SSOT：`v0.9.5`）
+## 5. Go 版のリポジトリ構成と履歴（`v1.19.0` ／ 凍結仕様 `v0.9.5`）
 
 ### v1.19.0 組み込み API を使う CLI と GUI を正式提供
 

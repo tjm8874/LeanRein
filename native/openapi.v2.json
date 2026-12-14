@@ -1,0 +1,533 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LeanRein Native API",
+    "version": "2.0.0",
+    "description": "Single-tenant IPv4 loopback API. POST bodies use UTF-8 JSON, up to 131072 bytes. One microdollar is 0.000001 USD."
+  },
+  "servers": [{"url": "http://127.0.0.1:{port}", "variables": {"port": {"default": "8080"}}}],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "health",
+        "summary": "Read version",
+        "description": "Public loopback health check.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Health"}}}
+          }
+        }
+      }
+    },
+    "/api/v2": {
+      "get": {
+        "operationId": "getService",
+        "summary": "Discover the active configuration",
+        "description": "Provider destination and credentials are never returned.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Service"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/api/v2/budget": {
+      "get": {
+        "operationId": "getBudget",
+        "summary": "Read the ledger",
+        "description": "One state directory owns one cumulative budget. Amounts are integer microdollars.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Budget"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/api/v2/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "summary": "List up to 100 runs, newest first",
+        "description": "Pass next_before unchanged to fetch older runs. Preserve pending when paginating.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Page"}}}
+          },
+          "400": {
+            "description": "Invalid JSON, input fields, query or cursor",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "parameters": [{"name": "before", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}}, {"name": "pending", "in": "query", "schema": {"type": "integer", "enum": [1]}, "description": "Only runs with an unresolved bill."}]
+      },
+      "post": {
+        "operationId": "createRun",
+        "summary": "Reserve one step and start execution",
+        "description": "The idempotency key is scoped to the state directory. A different request for the same key returns 409. The service reserves each additional step separately. Encoded body limit 131072 bytes.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Exact replay returns the existing run",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Run"}}}
+          },
+          "202": {
+            "description": "New run accepted and budget reserved",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Run"}}}
+          },
+          "400": {
+            "description": "Invalid JSON, input fields, query or cursor",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Conflict with capacity, idempotency, cursor or billing state",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "429": {
+            "description": "All active run slots are busy",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RunInput"}}}
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}": {
+      "get": {
+        "operationId": "getRun",
+        "summary": "Read a run and its call history",
+        "description": "Includes partial output and the current settlement state.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Run"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Unknown run or route",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "parameters": [{"name": "run_id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}]
+      }
+    },
+    "/api/v2/runs/{run_id}/events": {
+      "get": {
+        "operationId": "streamRun",
+        "summary": "Follow committed events",
+        "description": "Resume after Last-Event-ID. Zero or absent starts from the first event. Reconnecting after the terminal ID returns an empty stream. A future cursor returns 409. Disconnecting leaves execution active.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Live SSE with persisted replay. Each frame has id, event and JSON data. A terminal frame ends the stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {"type": "string"},
+                "x-event-data": {
+                  "queued": {"$ref": "#/components/schemas/StepEvent"},
+                  "running": {"$ref": "#/components/schemas/StepEvent"},
+                  "delta": {"$ref": "#/components/schemas/DeltaEvent"},
+                  "tool": {"$ref": "#/components/schemas/ToolEvent"},
+                  "terminal": {"$ref": "#/components/schemas/TerminalEvent"}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, input fields, query or cursor",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Unknown run or route",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Conflict with capacity, idempotency, cursor or billing state",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "parameters": [{"name": "run_id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}, {"in": "header", "name": "Last-Event-ID", "schema": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}}]
+      }
+    },
+    "/api/v2/runs/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancelRun",
+        "summary": "Cancel a run",
+        "description": "Send an empty object. Repeated requests preserve the terminal state. A possible dispatch keeps its reservation until billing is known.",
+        "security": [{"api": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Run"}}}
+          },
+          "400": {
+            "description": "Invalid JSON, input fields, query or cursor",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Unknown run or route",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Cancel"}}}
+        },
+        "parameters": [{"name": "run_id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}]
+      }
+    },
+    "/api/v2/runs/{run_id}/reconcile": {
+      "post": {
+        "operationId": "reconcileRun",
+        "summary": "Settle an uncertain call",
+        "description": "An operator can settle only an unresolved call after the worker has drained. Use a verified receipt. Identical repeats return the same confirmation. Conflicts and reused references return 409.",
+        "security": [{"operator": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Confirmation"}}}
+          },
+          "400": {
+            "description": "Invalid JSON, input fields, query or cursor",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Bearer token missing or invalid",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Wrong credential role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Unknown run or route",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Conflict with capacity, idempotency, cursor or billing state",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Local request failure",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Receipt"}}}
+        },
+        "parameters": [{"name": "run_id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "api": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Generated api.token in the private state directory."
+      },
+      "operator": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Generated operator.token in the private state directory."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"error": {"type": "string"}},
+        "required": ["error"]
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"version": {"type": "string", "const": "2.0.0"}},
+        "required": ["version"]
+      },
+      "Service": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {"type": "string"},
+          "model": {"type": "string", "minLength": 1, "maxLength": 256},
+          "max_tokens": {"type": "integer", "minimum": 1, "maximum": 1048576},
+          "max_steps": {"type": "integer", "minimum": 1, "maximum": 8},
+          "max_active": {"type": "integer", "minimum": 1, "maximum": 16},
+          "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 3600000},
+          "reserve_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "rates": {
+            "oneOf": [{"type": "object", "additionalProperties": false, "properties": {"input_micro_usd_per_ktok": {"type": "integer", "minimum": 0, "maximum": 1000000000000}, "output_micro_usd_per_ktok": {"type": "integer", "minimum": 0, "maximum": 1000000000000}}, "required": ["input_micro_usd_per_ktok", "output_micro_usd_per_ktok"]}, {"type": "null"}]
+          },
+          "tools": {"type": "array", "items": {"type": "string", "enum": ["lookup_context"]}}
+        },
+        "required": ["version", "model", "max_tokens", "max_steps", "max_active", "timeout_ms", "reserve_micro_usd", "rates", "tools"]
+      },
+      "Budget": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "spent_micro_usd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "reserved_micro_usd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "available_micro_usd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "over_limit_micro_usd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+        },
+        "required": ["limit_micro_usd", "spent_micro_usd", "reserved_micro_usd", "available_micro_usd", "over_limit_micro_usd"]
+      },
+      "RunInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"},
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768,
+            "description": "Nonblank. At most 32768 UTF-8 bytes."
+          },
+          "context": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_.:-]+$"},
+            "additionalProperties": {"type": "string", "maxLength": 8192},
+            "description": "Optional per-run values. Up to 8192 UTF-8 bytes each. Supplying entries enables the lookup_context tool for their keys."
+          }
+        },
+        "required": ["idempotency_key", "prompt"]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cost_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "description": "Unique external receipt identifier within this state directory. Use a non-sensitive identifier."
+          }
+        },
+        "required": ["cost_micro_usd", "reference"]
+      },
+      "Confirmation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "status": {"type": "string", "enum": ["queued", "running", "completed", "failed", "cancelled", "interrupted"]},
+          "step": {"type": "integer", "minimum": 1, "maximum": 8},
+          "billing_state": {"type": "string", "enum": ["settled"]},
+          "cost_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "reference": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"}
+        },
+        "required": ["run_id", "status", "step", "billing_state", "cost_micro_usd", "reference"]
+      },
+      "Cancel": {"type": "object", "additionalProperties": false, "properties": {}},
+      "Call": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "step": {"type": "integer", "minimum": 1, "maximum": 8},
+          "phase": {"type": "string", "enum": ["reserved", "dispatched", "settled", "refunded", "reconcile_required"]},
+          "estimate_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "spent_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "reserved_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "method": {"type": "string", "enum": ["", "unknown", "pre_send", "provider", "rates", "operator"]},
+          "reference": {"type": "string"},
+          "input_tokens": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "output_tokens": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "created_at": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "updated_at": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+        },
+        "required": ["step", "phase", "estimate_micro_usd", "spent_micro_usd", "reserved_micro_usd", "method", "reference", "input_tokens", "output_tokens", "created_at", "updated_at"]
+      },
+      "Summary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "serial": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "run_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "status": {"type": "string", "enum": ["queued", "running", "completed", "failed", "cancelled", "interrupted"]},
+          "created_at": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "billing_state": {"type": "string", "enum": ["reserved", "settled", "refunded", "reconcile_required"]}
+        },
+        "required": ["serial", "run_id", "status", "created_at", "billing_state"]
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runs": {"type": "array", "items": {"$ref": "#/components/schemas/Summary"}, "maxItems": 100},
+          "next_before": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 9007199254740991}, {"type": "null"}]}
+        },
+        "required": ["runs", "next_before"]
+      },
+      "Run": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "serial": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "run_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "status": {"type": "string", "enum": ["queued", "running", "completed", "failed", "cancelled", "interrupted"]},
+          "created_at": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "billing_state": {"type": "string", "enum": ["reserved", "settled", "refunded", "reconcile_required"]},
+          "reason": {"type": "string"},
+          "updated_at": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "model": {"type": "string"},
+          "max_tokens": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "max_steps": {"type": "integer", "minimum": 1, "maximum": 8},
+          "budget_limit_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "text": {"type": "string"},
+          "spent_micro_usd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "reserved_micro_usd": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+          "input_tokens": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "output_tokens": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "calls": {"type": "array", "items": {"$ref": "#/components/schemas/Call"}, "minItems": 1, "maxItems": 8}
+        },
+        "required": ["serial", "run_id", "status", "created_at", "billing_state", "reason", "updated_at", "model", "max_tokens", "max_steps", "budget_limit_micro_usd", "text", "spent_micro_usd", "reserved_micro_usd", "input_tokens", "output_tokens", "calls"],
+        "description": "Timestamps are Unix seconds. Text concatenates committed deltas in order. Billing state describes the latest step, while amounts and token counts are cumulative. A missing usage report contributes no tokens. Consult calls for evidence."
+      },
+      "StepEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"step": {"type": "integer", "minimum": 1, "maximum": 8}},
+        "required": ["step"]
+      },
+      "DeltaEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"step": {"type": "integer", "minimum": 1, "maximum": 8}, "text": {"type": "string"}},
+        "required": ["step", "text"]
+      },
+      "ToolEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "step": {"type": "integer", "minimum": 1, "maximum": 8},
+          "name": {"type": "string", "enum": ["lookup_context"]},
+          "keys": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_.:-]+$"}
+          }
+        },
+        "required": ["step", "name", "keys"]
+      },
+      "TerminalEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {"type": "string", "enum": ["failed", "completed", "cancelled", "interrupted"]},
+          "reason": {"type": "string"}
+        },
+        "required": ["status", "reason"]
+      }
+    }
+  }
+}

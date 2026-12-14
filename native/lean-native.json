@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "target": "leanrein",
+  "module": "Main",
+  "dependencies": [
+    {
+      "name": "leansqlite",
+      "path": "vendor/leansqlite",
+      "sha256": "283705b7c86c51ab519ca94be123df5be334fc4c8cc5afe7f88c1a781cbdb443",
+      "boundary": "leanprover/leansqlite at fed8102bf2d68d7eb1b1ec6c784cc1e0126584b7. Trust its Lean bindings, bundled SQLite and C FFI."
+    }
+  ],
+  "rules": [
+    {
+      "rule": "LeanRein.Policy.canReserve",
+      "caller": "LeanRein.Policy.reserve",
+      "theorems": ["LeanRein.Policy.canReserve_iff"]
+    },
+    {
+      "rule": "LeanRein.Policy.reserve",
+      "caller": "LeanRein.Store.reservation",
+      "theorems": ["LeanRein.Policy.reserve_safe"]
+    },
+    {
+      "rule": "LeanRein.Policy.dispatchable",
+      "caller": "LeanRein.Store.dispatchTarget",
+      "theorems": ["LeanRein.Policy.dispatchable_iff", "LeanRein.Policy.terminal_never_dispatched"]
+    },
+    {
+      "rule": "LeanRein.Policy.post",
+      "caller": "LeanRein.Store.posting",
+      "theorems": ["LeanRein.Policy.post_conservation"]
+    },
+    {
+      "rule": "LeanRein.Policy.tokenBill",
+      "caller": "LeanRein.Agent.price",
+      "theorems": ["LeanRein.Policy.tokenBill_rounding"]
+    },
+    {
+      "rule": "LeanRein.Policy.outcome",
+      "caller": "LeanRein.Policy.post",
+      "theorems": ["LeanRein.Policy.outcome_spec"]
+    },
+    {
+      "rule": "LeanRein.Policy.permitted",
+      "caller": "LeanRein.Agent.lookup",
+      "theorems": ["LeanRein.Policy.permitted_iff"]
+    }
+  ],
+  "probes": [
+    {"id": "version", "args": ["version"], "stdout": "LeanRein 2.0.0\n"},
+    {
+      "id": "exact-limit",
+      "args": ["check-budget", "150", "42", "8", "100"],
+      "stdout": "{\"available_micro_usd\":0,\"limit_micro_usd\":150,\"over_limit_micro_usd\":0,\"reserved_micro_usd\":108,\"spent_micro_usd\":42}\n"
+    },
+    {"id": "one-over", "args": ["check-budget", "150", "42", "9", "100"], "stdout": "denied\n", "exit": 1},
+    {"id": "zero", "args": ["check-budget", "150", "0", "0", "0"], "stdout": "denied\n", "exit": 1}
+  ]
+}

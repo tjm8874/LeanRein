@@ -33,3 +33,4 @@ clients/**
 tests/embedding.py
 tests/browser/**
 tests/clients.py
+native/**

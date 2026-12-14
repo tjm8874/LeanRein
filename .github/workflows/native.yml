@@ -1,0 +1,68 @@
+name: LeanRein Native v2
+
+on:
+  push:
+    branches: [main]
+    tags: ["v2.*"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-amd64:
+    name: Lean Native proofs, runtime and v1 comparison on Linux amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out both Go reference commits and the native sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Set up Go for the two reference builds
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install Lean 4.36.0 and the pinned Factory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo '797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz' | sha256sum -c -
+          tar -xzf elan.tar.gz elan-init
+          ./elan-init -y --default-toolchain none --no-modify-path
+          export PATH="$HOME/.elan/bin:$PATH"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          elan toolchain install leanprover/lean4:v4.36.0
+          git clone --quiet --depth 1 -b v0.21.0 https://github.com/tjm8874/lean-verified-factory.git factory
+          test "$(git -C factory rev-parse HEAD)" = "eb8b9a5c647d64561747160e05768898cb108017"
+      - name: Check pinned inputs and populate the Go reference module cache
+        run: |
+          python3 -B native/bootstrap.py
+          go mod download
+          go mod verify
+      - name: Check compiled policy paths and exercise the exact executable
+        run: python3 -B native/verify.py --factory "$RUNNER_TEMP/factory" --out "$RUNNER_TEMP/native"
+      - name: Package the tested executable, evidence, notices and hashes
+        run: |
+          python3 -B native/package.py "$RUNNER_TEMP/native"
+          cd "$RUNNER_TEMP/native/release"
+          sha256sum --check SHA256SUMS.txt
+          mkdir "$RUNNER_TEMP/installed"
+          tar -xzf leanrein-v*-linux-amd64.tar.gz -C "$RUNNER_TEMP/installed"
+          cmp "$RUNNER_TEMP/installed/leanrein" "$RUNNER_TEMP/native/checked/bin/leanrein"
+          "$RUNNER_TEMP/installed/leanrein" version
+      - name: Upload Linux amd64 release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leanrein-native-linux-amd64
+          path: ${{ runner.temp }}/native/release/
+          if-no-files-found: error
+          retention-days: 14

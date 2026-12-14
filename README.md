@@ -1,6 +1,10 @@
 # LeanRein
 
-**LeanRein** is a small, auditable, **pure-Go control harness ("rein") for multi-LLM agents** across cloud APIs and local GPUs. Instead of relying on fragile prompt instructions, it enforces hard safety, budget, and review boundaries through **Lean 4 mathematical proofs** and **SQLite database triggers**.
+**[LeanRein v2.0.0](native/README.md)** is an AI agent harness written in Lean 4. Its [v2 API](native/openapi.v2.json) starts model calls, streams output, cancels work, accounts for usage and recovers durable state after a restart. The primary release target is Linux amd64.
+
+[Linux release](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.0) · [Start the service](native/README.md) · [日本語](native/README.ja.md) · [Go comparison](native/comparison/README.md)
+
+**Existing Go installations** can keep using [v1.19.0](https://github.com/tjm8874/LeanRein/releases/tag/v1.19.0). Pin v1 if you depend on its 72 operations, GUI or MCP endpoint. v2 uses a separate API and state directory. The six sections below describe the Go line.
 
 **English (`README.md`)** ｜ **[日本語 (`README.ja.md`)](./README.ja.md)** ｜ **[Architecture Spec (EN MD)](./ARCHITECTURE.en.md)** ｜ **[Architecture Spec (EN HTML)](./ARCHITECTURE.en.html)** ｜ **[詳細設計書 (日本語 MD)](./ARCHITECTURE.md)** ｜ **[詳細設計書 (日本語 HTML)](./ARCHITECTURE.html)**
 
@@ -70,7 +74,7 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ---
 
-## 5. Repository Layout & Latest Status (Release: `v1.19.0` / Spec SSOT: `v0.9.5`)
+## 5. Go Repository Layout & History (`v1.19.0` / Frozen Spec `v0.9.5`)
 
 ### v1.19.0 · Operator CLI and GUI for the single-project embedding API
 
