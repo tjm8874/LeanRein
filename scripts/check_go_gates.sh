@@ -6,8 +6,9 @@ export PATH="$HOME/.local/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "=== [Go Gate 2A] Trusted implementation (<= 15,000) and review units (<= 2,000), Test LOC (<= 10,000), Per-File Cap (<= 500L) & Direct Dep Cap (<= 20, 0 LLM SDKs) ==="
+echo "=== [Go Gate 2A] Trusted implementation (<= 15,000), review units (<= 2,000), handwritten Go (<= 500L/file), test LOC (advisory) & direct deps (<= 20, 0 LLM SDKs) ==="
 python3 ci/test_audit.py
+python3 ci/test_go_test_coverage.py
 python3 ci/check_audit.py
 python3 ci/check_clients.py
 python3 - <<'PY'
@@ -33,9 +34,11 @@ for p in go_files:
     if p.name.endswith("_test.go"):
         test_loc += lines
         test_files += 1
-    else:
-        prod_loc += lines
-        prod_files += 1
+        if lines > 500:
+            print(f"[Go Gate 2A] WARNING: {rel} has {lines} test lines, consider splitting at 500.")
+        continue
+    prod_loc += lines
+    prod_files += 1
     if rel in verified_gen:
         # Verified roundtrip-checked generated Go (#172): exempt from 500L human readability cap,
         # guarded by a dedicated runaway cap instead.
@@ -45,8 +48,6 @@ for p in go_files:
     if lines > max_lines:
         max_lines, max_file = lines, str(p)
     assert lines <= 500, f"{p} exceeds 500-line per-file limit ({lines} lines)"
-
-assert test_loc <= 10000, f"Test Go LOC {test_loc} exceeds 10,000 cap"
 
 gomod = (root / "go.mod").read_text(encoding="utf-8")
 for forbidden in ["charmbracelet/fantasy", "charmbracelet/crush", "mattn/go-sqlite3", "hashicorp/go-plugin", "openai-go", "anthropic-sdk-go"]:
@@ -60,8 +61,8 @@ direct_deps = [m.strip() for m in mods if m.strip()]
 assert len(direct_deps) <= 20, f"Direct dependencies ({len(direct_deps)}) exceed cap of 20: {direct_deps}"
 print(
     f"[Go Gate 2A] OK: {prod_files} non-test Go files ({prod_loc} gross LOC), "
-    f"{test_files} test Go files ({test_loc}/10000 LOC), "
-    f"max human file {max_file}={max_lines}L <=500L (verified generated: {', '.join(gen_summary)}), "
+    f"{test_files} test Go files ({test_loc} LOC), "
+    f"max handwritten non-test file {max_file}={max_lines}L <=500L (verified generated: {', '.join(gen_summary)}), "
     f"{len(direct_deps)} direct dep(s) {direct_deps}, 0 external LLM SDKs."
 )
 PY

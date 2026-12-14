@@ -80,3 +80,9 @@ jobs:
           (cd "$scratch/v19" && CGO_ENABLED=0 go build -o "$scratch/stable" ./cmd/leanrein)
           python3 tests/embedding.py "$scratch/stable" ./leanrein
           python3 tests/clients.py ./leanrein --browser
+
+      - name: Compare Go statement coverage with the PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 ci/go_test_coverage.py --base "$BASE_SHA"
