@@ -127,11 +127,7 @@ func RecheckPublishedAssets(ctx context.Context, st *store.Store, releaseID stri
 		}
 		rchkID := fmt.Sprintf("rchk-%s-%d-%d", releaseID, time.Now().UnixNano(), i)
 		if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-			_, e := tx.ExecContext(ctx,
-				`INSERT INTO release_rechecks(recheck_id, release_id, target_platform, observed_sha256, check_status, checked_at)
-				 VALUES (?, ?, ?, ?, ?, ?)`,
-				rchkID, releaseID, a.Platform, observedSHA, checkStatus, now,
-			)
+			_, _, e := store.RecordReleaseRecheck(ctx, tx, rchkID, releaseID, a.Platform, observedSHA, checkStatus, now)
 			return e
 		}); err != nil {
 			return "", err

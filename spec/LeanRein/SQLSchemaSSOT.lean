@@ -117,7 +117,8 @@ def criticalTriggerContracts : List TriggerGuardContract :=
   , { triggerName := "release_recheck_auto_yank"
       tableName := "release_rechecks"
       timing := "AFTER INSERT"
-      mustContainSQL := ["release_stage = 'yanked'", "post_release_smoke_status = 'yanked'"] }
+      mustContainSQL := ["WHEN NEW.check_status != 'passed'", "release_stage = 'yanked'",
+        "post_release_smoke_status = 'yanked'", "WHERE release_id = NEW.release_id AND release_stage = 'published'"] }
   , { triggerName := "runs_status_fsm_guard"
       tableName := "runs"
       timing := "BEFORE UPDATE"

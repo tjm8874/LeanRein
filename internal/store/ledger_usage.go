@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"math"
 	"strings"
 	"time"
@@ -141,8 +142,8 @@ func releaseChainReservationTx(ctx context.Context, tx *sql.Tx, chainID sql.Null
 
 // ChainBalanceDiff reports a discrepancy between `collab_chains` materialized balances
 // and `usage_ledger` history (#143, #148, #149). Only provably traceable v1.12.1 leaks
-// are auto-corrected transactionally; manual reservations, ambiguous history, and
-// int64-overflowing historical sums are preserved untouched and reported in diagnostics.
+// are auto-corrected transactionally. Manual balances and ambiguous, truncated or
+// overflowing histories are preserved and reported in diagnostics (#189).
 type ChainBalanceDiff struct {
 	ChainID            string
 	BeforeReserved     int64
@@ -151,6 +152,7 @@ type ChainBalanceDiff struct {
 	LedgerSettled      int64
 	LedgerFinalizedRes int64
 	HistoryOverflow    bool
+	HistoryTruncated   bool
 	AutoCorrected      bool
 	Reason             string
 }
@@ -225,17 +227,22 @@ func (s *Store) ReconcileChainBalances(ctx context.Context) ([]ChainBalanceDiff,
 				}
 				finalizedRes += r
 			}
-			frowsErr := frows.Err()
-			frows.Close()
-			if frowsErr != nil {
-				return frowsErr
+			// At the bound only, probe this same cursor once. A prefix can
+			// match the stored excess even when the complete principal does not.
+			hasMore := !overflowed && finalizedCnt == policy.MaxScanRows && frows.Next()
+			if err := errors.Join(frows.Close(), frows.Err()); err != nil {
+				return err
 			}
 			d.LedgerFinalizedRes = finalizedRes
 			d.HistoryOverflow = overflowed
+			d.HistoryTruncated = hasMore
 
 			switch {
-			case overflowed:
-				d.Reason = "overflow_unverifiable_history"
+			case !policy.CanUseFinalizedTotal(overflowed, hasMore):
+				d.Reason = "truncated_unverifiable_history"
+				if overflowed {
+					d.Reason = "overflow_unverifiable_history"
+				}
 			case finalizedCnt <= 0:
 				d.Reason = "unbacked_no_finalized_ledger"
 			case policy.CanAutoReconcileChainBalance(

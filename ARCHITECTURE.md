@@ -79,6 +79,8 @@
 
 協業ラウンドを作るときは、責任者とモデル系列の両方をチェーンと照合します。コネクタに系列があれば、その系列を優先します。なければ、同じチェーンと責任者について `run_model_families` に記録された系列を使います。どちらも未登録ならチェーンとの一致だけを求めます。空文字は登録値として扱います。作成済みのラウンドは変更できないため、変更時は次の番号で新しいラウンドを作ります。Go の判定、SQLite のトリガー、照合用の期待値は Lean の `SSOTIr.roundRejected` から生成します。
 
+起動時にチェーンの残高が台帳と食い違うときは、同じトランザクションで完了済みの予約元本を集計します。10万件に達した時点で、同じカーソルをもう1行だけ進めます。続きがあれば `truncated_unverifiable_history`、整数の上限を超えれば `overflow_unverifiable_history` と記録し、残高を維持します。10万件ちょうどで履歴が終われば、通常の補正条件で判定します。読み取りに失敗した場合は処理を中止します。
+
 ---
 
 ## 3. システム全体アーキテクチャと中核 Go モジュール構造
@@ -327,6 +329,8 @@ leanrein/
 ### 12.6 マージキュー直列化・公開レシート不変化・自動 Yank 公開検収
 - `merge_queue` は部分一意索引 `merge_queue_one_live_entry` で多重投入を防ぎ、`status = 'merged'` 遷移時に承認済み `scm_merge` 行をトリガ強制する。
 - 全5 Tier-1 資産（各 `<= 30 MiB`）が `smoke_verified` を完了するまで `published` 遷移を拒否し、公開後は5件の `release_asset_receipts` を変更・削除禁止トリガで永久固定する。公開後の再検査 `release_rechecks` で1件でも異常が記録された場合、`release_recheck_auto_yank` トリガが同一Txで親 `release_ledgers` を `yanked`（配布即時停止）へ自動遷移させる。
+
+公開中のリリースでハッシュが一致しないか、ダウンロードに失敗した場合に限り、対象の公開状態と検査結果を同時に `yanked` に変更します。成功時や公開中以外の状態では両方の値を維持します。API と自動再検査は、トリガーの実行結果が Lean から生成した Go の判定と一致しなければ、再検査の記録を含めて更新を取り消します。SQL、Go、6状態と3結果を組み合わせた18件の期待値は同じ Lean 定義から生成します。
 
 ### 12.7 統制付き IDE マルチLLM MCP ブローカー ＆ 外部スケジューラ受信契約（`leanrein mcp-serve` / `POST /api/v1/mcp`）
 1. **Toolset A（既存IDE向けマルチLLMブローカー：`consult_peer` / `run_cross_family_review` / `list_models_and_quota`）**：`leanrein mcp-serve --project <id>` で案件・課金先スコープを固定し、すべての外部モデル呼び出しを `external_effects(target_kind='peer_dispatch')` の2軸 Egress トリガ・同意・6階層予算へ通す。添付ファイルはコア自身が `.env` / `secrets/**` を除外してワークスペースから読み取り、返却応答には `trust = 'untrusted'` と `packet_sha256` を付与する。

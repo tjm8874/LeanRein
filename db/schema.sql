@@ -970,15 +970,6 @@ CREATE TABLE release_rechecks (
   checked_at      INTEGER NOT NULL
 );
 
-CREATE TRIGGER release_recheck_auto_yank
-AFTER INSERT ON release_rechecks
-WHEN NEW.check_status != 'passed'
-BEGIN
-  UPDATE release_ledgers
-     SET release_stage = 'yanked', post_release_smoke_status = 'yanked'
-   WHERE release_id = NEW.release_id AND release_stage = 'published';
-END;
-
 CREATE TABLE defect_gate_ledger (
   defect_id                       TEXT PRIMARY KEY,
   project_id                      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -1491,6 +1482,15 @@ BEGIN SELECT RAISE(ABORT, 'collab_rounds lead_principal_id and lead_model_family
 CREATE TRIGGER collab_round_immutable
 BEFORE UPDATE ON collab_rounds
 BEGIN SELECT RAISE(ABORT, 'collab_rounds rows are immutable; open round_no + 1'); END;
+
+CREATE TRIGGER release_recheck_auto_yank
+AFTER INSERT ON release_rechecks
+WHEN NEW.check_status != 'passed'
+BEGIN
+  UPDATE release_ledgers
+     SET release_stage = 'yanked', post_release_smoke_status = 'yanked'
+   WHERE release_id = NEW.release_id AND release_stage = 'published';
+END;
 
 CREATE TRIGGER space_member_guard_ins
 BEFORE INSERT ON space_members

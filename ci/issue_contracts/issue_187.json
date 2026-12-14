@@ -1,0 +1,14 @@
+{
+  "issue": 187,
+  "base_commit": "8ace8b487cd8ed216871d0ab07ce3e7dc2fbdea3",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue187_test.go",
+  "repro_test": "TestIssue187GeneratedRecheck",
+  "required_production_callsites": [
+    {"file": "internal/store/release_recheck.go", "pattern": "policy\\.ShouldYankRelease\\("},
+    {"file": "internal/store/release_recheck.go", "pattern": "policy\\.MatchesReleaseRecheck\\("},
+    {"file": "internal/api/collab_release.go", "pattern": "store\\.RecordReleaseRecheck\\("},
+    {"file": "internal/automation/release_factory.go", "pattern": "store\\.RecordReleaseRecheck\\("}
+  ],
+  "expected_failure": "ISSUE_187_HANDWRITTEN_RECHECK"
+}

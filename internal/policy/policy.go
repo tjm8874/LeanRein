@@ -243,3 +243,11 @@ func IsHardwareBiometricDeviceKind(deviceKind string, bioCap, visCap bool) bool 
 	}
 	return deviceKind == "biometric_wearable" || deviceKind == "smartphone_pwa"
 }
+
+// CanUseFinalizedTotal requires an exact sum and exhaustion of the same
+// transaction's cursor before CanAutoReconcileChainBalance may use it (#189).
+//
+//lean:ensures result == (!overflowed && !hasMore)
+func CanUseFinalizedTotal(overflowed, hasMore bool) bool {
+	return !overflowed && !hasMore
+}

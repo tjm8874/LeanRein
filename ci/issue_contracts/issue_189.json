@@ -1,0 +1,12 @@
+{
+  "issue": 189,
+  "base_commit": "8ace8b487cd8ed216871d0ab07ce3e7dc2fbdea3",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue189_test.go",
+  "repro_test": "TestIssue189CompleteFinalizedHistory",
+  "required_production_callsites": [
+    {"file": "internal/store/ledger_usage.go", "pattern": "policy\\.CanUseFinalizedTotal\\("},
+    {"file": "internal/store/ledger_usage.go", "pattern": "policy\\.CanAutoReconcileChainBalance\\("}
+  ],
+  "expected_failure": "ISSUE_189_PARTIAL_SUM: more"
+}

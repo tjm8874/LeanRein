@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **179 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **188 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -127,7 +127,7 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `PATCH` | `/api/v1/releases/{release_id}/receipts` | `mutateReleaseAssetReceipt` | `admin` / `session` | — | `internal/api/collab_release.go:337` |
 | `POST` | `/api/v1/releases/{release_id}/publish` | `publishRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:351` |
 | `POST` | `/api/v1/releases/{release_id}/rechecks` | `recordReleaseRecheck` | `admin` / `session` | `201` | `internal/api/collab_release.go:375` |
-| `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:409` |
+| `GET` | `/api/v1/releases/{release_id}` | `getRelease` | `admin` / `session` | `200` | `internal/api/collab_release.go:404` |
 | `POST` | `/api/v1/sandbox/exec` | `execSandboxed` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:104` |
 | `GET` | `/api/v1/egress/suggest` | `suggestEgressDomains` | `admin` / `session` | `200` | `internal/api/phase3_routes.go:175` |
 | `POST` | `/api/v1/scm/validate` | `validateSCMAction` | `admin` / `session` | `201` | `internal/api/phase3_routes.go:183` |
@@ -1066,7 +1066,7 @@ Hop-bounded collaboration chains, immutable Cross-Family Blind Review rounds and
 
 - **Summary**: Get release stage and post-release smoke status
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetRelease` (`internal/api/collab_release.go:409`)
+- **Go Handler**: `handleGetRelease` (`internal/api/collab_release.go:404`)
 - **Path Parameters**: `release_id`
 - **HTTP Status Codes**: `200` (Release status), `401`, `403`, `404`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `release_id`, `release_stage`, `post_release_smoke_status`
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (179 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (188 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1508,5 +1508,14 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 175 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_immutable` | All updates of existing collaboration rounds are rejected (#183) |
 | 176 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.collab_round_guard` | The extracted Go round guard satisfies its generated contract (#183) |
 | 177 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canWriteCollabRound_refines` | The extracted round decision agrees with the Lean interpreter for every input (#183) |
-| 178 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique` | Keyset cursor pagination on ORDER BY updated_at DESC, id ASC reproduces the full sorted table with zero drops or duplicates (#175) |
-| 179 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows` | Counterexample proof that omitting the id tie-breaker on equal updated_at timestamps drops rows (#175) |
+| 178 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_published_failures_only` | Only a failed download or hash mismatch stops a published release (#187) |
+| 179 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_agrees_with_approval` | Every release recheck agrees with the release FSM and the original approval rule (#187) |
+| 180 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_recheck_guard` | The extracted Go recheck guard satisfies its generated contract (#187) |
+| 181 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.shouldYankRelease_refines` | The extracted Go recheck decision agrees with the Lean interpreter for all byte strings (#187) |
+| 182 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_result_exact` | A release recheck changes both parent columns to yanked or preserves both (#187) |
+| 183 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_recheck_result_guard` | The extracted Go recheck result guard satisfies its generated contract (#187) |
+| 184 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.matchesReleaseRecheck_refines` | Go and Lean agree on both columns of every release recheck result (#187) |
+| 185 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique` | Keyset cursor pagination on ORDER BY updated_at DESC, id ASC reproduces the full sorted table with zero drops or duplicates (#175) |
+| 186 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows` | Counterexample proof that omitting the id tie-breaker on equal updated_at timestamps drops rows (#175) |
+| 187 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_guard` | A finalized total requires cursor exhaustion without arithmetic overflow (#189) |
+| 188 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_complete` | The Go guard admits only the complete principal sum from one chain snapshot (#189) |

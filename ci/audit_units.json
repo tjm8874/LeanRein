@@ -162,6 +162,7 @@
     "invariant": "Protected diffs, merge decisions and releases require appropriate authority.",
     "files": [
       "internal/automation/release_factory.go",
+      "internal/store/release_recheck.go",
       "internal/automation/scm_proxy.go",
       "internal/api/collab_release.go"
     ],

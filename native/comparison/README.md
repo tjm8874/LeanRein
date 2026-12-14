@@ -7,8 +7,8 @@ flow and accounting only. They do not measure model quality, latency or throughp
 
 ## Run from the repository root
 
-Use Python 3.11+ with SQLite, the Go toolchain in `go.mod` and a built native
-executable. Install the dependencies for that executable as described in the
+Use a Git clone containing commit `567d108`, Python 3.11+ with SQLite,
+the Go toolchain in `go.mod` and a built native executable. Install the dependencies for that executable as described in the
 [native build instructions](../README.md). Populate the Go module cache once
 with `go mod download` in a connected build environment. The comparison itself
 builds offline with the existing `go.sum`, `-mod=readonly` and `CGO_ENABLED=0`.
@@ -30,9 +30,9 @@ python3 native/comparison/compare.py --lean-bin native/.lake/build/bin/leanrein 
 The default Go reference is an exported source tree matching
 `567d108f6818301a1cb3d824bc58764d82e311f9`. Its API still reports `1.19.0`.
 It includes later changes to egress checks, schema guards and bounded scans.
-The default mode needs no Git history. In a private copy it removes only the
-optional final `native/**` line that v2 adds to `ci/trust_core.paths`. It then
-requires the original Go source, module files and embedded assets to match the
+Both modes read pinned objects from local Git history, even after the legacy
+service changes. A missing commit stops the comparison without a network fetch.
+The runner requires the Go source, module files and embedded assets to match the
 pinned SHA-256. The digest covers sorted relative filenames, each followed
 by a NUL and the binary SHA-256 of its contents. Both modes run `go mod verify`
 offline and add [a test host](go_control.go.txt) in the private directory.

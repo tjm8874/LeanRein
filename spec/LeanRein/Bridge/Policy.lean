@@ -186,6 +186,17 @@ theorem peer_joint_refund_guard_sound : LeanRein.Policy.CanRefundLedgerForEffect
 theorem reconcile_chain_balance_safe : LeanRein.Policy.CanAutoReconcileChainBalance.spec :=
   LeanRein.Policy.CanAutoReconcileChainBalance.correct
 
+theorem finalized_total_guard : LeanRein.Policy.CanUseFinalizedTotal.spec :=
+  LeanRein.Policy.CanUseFinalizedTotal.correct
+
+/-- The consumed and remaining principals belong to the same cursor snapshot.
+    A prefix is usable only on exhaustion and without arithmetic overflow. -/
+theorem finalized_total_complete (seen rest : List Nat) (overflowed : Bool) :
+    (do let ok ← LeanRein.Policy.CanUseFinalizedTotal overflowed (!rest.isEmpty)
+        return if ok then some seen.sum else none : GoM (Option Nat)) =
+      pure (if !overflowed && rest.isEmpty then some (seen ++ rest).sum else none) := by
+  cases overflowed <;> cases rest <;> simp [LeanRein.Policy.CanUseFinalizedTotal] <;> rfl
+
 theorem fsm_release_terminal_yanked : LeanRein.Policy.IsTerminalReleaseStage.spec :=
   LeanRein.Policy.IsTerminalReleaseStage.correct
 
@@ -376,5 +387,38 @@ theorem canWriteCollabRound_refines (update assigned bound recorded : Bool)
   split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
   · exact h
   · exact Bool.eq_false_iff.mpr h
+
+theorem release_recheck_guard : LeanRein.Policy.ShouldYankRelease.spec :=
+  LeanRein.Policy.ShouldYankRelease.correct
+
+theorem shouldYankRelease_refines (stage status : GoString) :
+    LeanRein.Policy.ShouldYankRelease stage status =
+      pure (shouldYankReleaseSpec (peerBool peerWire) stage status) := by
+  change LeanRein.Policy.ShouldYankRelease stage status =
+    pure (decide (stage = peerWire "published") && (decide (status = peerWire "hash_mismatch") ||
+      decide (status = peerWire "download_failed")))
+  unfold LeanRein.Policy.ShouldYankRelease
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+    exact h
+
+theorem release_recheck_result_guard : LeanRein.Policy.MatchesReleaseRecheck.spec :=
+  LeanRein.Policy.MatchesReleaseRecheck.correct
+
+theorem matchesReleaseRecheck_refines (yank : Bool) (prevStage prevSmoke stage smoke : GoString) :
+    LeanRein.Policy.MatchesReleaseRecheck yank prevStage prevSmoke stage smoke =
+      pure (recheckResultSpec (peerBool peerWire) yank prevStage prevSmoke stage smoke) := by
+  unfold LeanRein.Policy.MatchesReleaseRecheck
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · simp only [recheckResultSpec, peerBool, recheckTarget,
+      Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
+  · apply Bool.eq_false_iff.mpr
+    simp only [recheckResultSpec, peerBool, recheckTarget, Ne,
+      Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
+    exact h
 
 end LeanRein.Bridge

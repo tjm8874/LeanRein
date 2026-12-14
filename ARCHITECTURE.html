@@ -244,6 +244,7 @@
             <p>外部通信ピアの <code>loopback</code> 偽装と <code>workspace_worktree</code> 編集をDB拒否（<code>transport_zone_sound</code>）。<code>(share_id,project_id)</code> 複合FK抜粋共有と元発言削除時の不可逆墓標スクラブを保証。</p>
           </div>
         </div>
+        <p>起動時にチェーンの残高が台帳と食い違うときは、同じトランザクションで完了済みの予約元本を集計します。10万件に達した時点で、同じカーソルをもう1行だけ進めます。続きがあれば <code>truncated_unverifiable_history</code>、整数の上限を超えれば <code>overflow_unverifiable_history</code> と記録し、残高を維持します。10万件ちょうどで履歴が終われば、通常の補正条件で判定します。読み取りに失敗した場合は処理を中止します。</p>
       </section>
 
       <section class="card" id="sec-3">
@@ -372,6 +373,7 @@
             </tbody>
           </table>
         </div>
+        <p>公開中のリリースでハッシュが一致しないか、ダウンロードに失敗した場合に限り、対象の公開状態と検査結果を同時に <code>yanked</code> に変更します。成功時や公開中以外の状態では両方の値を維持します。API と自動再検査は、トリガーの実行結果が Lean から生成した Go の判定と一致しなければ、再検査の記録を含めて更新を取り消します。SQL、Go、6状態と3結果を組み合わせた18件の期待値は同じ Lean 定義から生成します。</p>
       </section>
 
       <footer>

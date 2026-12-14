@@ -536,3 +536,19 @@ func CanWriteCollabRound(update, assigned, bound, recorded bool, lead, chainLead
 	}
 	return false
 }
+
+//lean:ensures result == (stage == "published" && (status == "hash_mismatch" || status == "download_failed"))
+func ShouldYankRelease(stage, status string) bool {
+	if (stage == "published" && (status == "hash_mismatch" || status == "download_failed")) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == ((yank && (stage == "yanked" && smoke == "yanked")) || (!(yank) && ((stage == prevStage) && (smoke == prevSmoke))))
+func MatchesReleaseRecheck(yank bool, prevStage, prevSmoke, stage, smoke string) bool {
+	if ((yank && (stage == "yanked" && smoke == "yanked")) || (!(yank) && ((stage == prevStage) && (smoke == prevSmoke)))) {
+		return true
+	}
+	return false
+}

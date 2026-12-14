@@ -79,6 +79,8 @@ An assigned editor must hold the space’s `lead_editor` role and match the conn
 
 A round must match the chain’s assigned editor and model family. The connector family takes precedence. If absent, the family recorded in `run_model_families` for that chain and editor applies. With neither binding, the chain match suffices. An empty string counts as a recorded value. Existing rounds reject all updates. Open a new round with the next number for any change. Lean’s `SSOTIr.roundRejected` supplies the Go decision, SQLite triggers and expected test outcomes.
 
+When a chain balance differs from the ledger at startup, the store sums finalized reservation principals in one transaction. At 100,000 rows it probes the same cursor once more. A further row yields `truncated_unverifiable_history`. Integer overflow yields `overflow_unverifiable_history`. Both preserve the balance. An exact 100,000-row history remains eligible for the usual correction checks. A read error aborts reconciliation.
+
 ---
 
 ## 3. System Architecture & Core Go Modules
@@ -327,6 +329,8 @@ leanrein/
 ### 12.6 Serialized Merge Queue, Immutable Published Receipts & Auto-Yank Release Verification
 - `merge_queue` enforces at most one live entry per `(project_id, pr_ref)` (`merge_queue_one_live_entry`) and requires an approved `scm_merge` row before `status = 'merged'`.
 - Transitioning `release_ledgers` to `published` is blocked until all 5 Tier-1 platform binaries (`<= 30 MiB` each) reach `smoke_verified` in `release_asset_receipts`; once `published`, those 5 receipts become `UPDATE`/`DELETE`-immutable. Any subsequent failed `release_rechecks` row (`check_status != 'passed'`) fires `release_recheck_auto_yank` in the same transaction, automatically transitioning the release to `yanked`.
+
+Only a hash mismatch or failed download on a published release changes both its stage and smoke status to `yanked`. All other combinations preserve both columns. The API and automated rechecks roll back the evidence and parent update if the trigger disagrees with the generated Go decision. A single Lean definition generates the SQL, Go and 18 expected results across six stages and three outcomes.
 
 ### 12.7 Governed IDE Multi-LLM MCP Broker & Inbound Scheduler Contract (`leanrein mcp-serve` / `POST /api/v1/mcp`)
 1. **Toolset A (Governed Multi-LLM Broker for IDEs: `consult_peer` / `run_cross_family_review` / `list_models_and_quota`)**: `leanrein mcp-serve --project <id>` pins the billing and workspace project scope at launch, routing every outbound model call through `external_effects(target_kind='peer_dispatch')` 2-axis Egress triggers, member consent checks, and 6-tier budget reservations. Context files are read directly by the core from allowed workspace paths (excluding `.env`, `secrets/**`, and credentials), and responses return tagged as `trust = 'untrusted'` with `packet_sha256`.
