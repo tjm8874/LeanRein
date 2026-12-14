@@ -673,5 +673,17 @@
     {"stage":"yanked","status":"passed","next":"yanked","yank":false},
     {"stage":"yanked","status":"hash_mismatch","next":"yanked","yank":false},
     {"stage":"yanked","status":"download_failed","next":"yanked","yank":false}
+  ],
+  "statement_abort_vectors": [
+    {"mode":"ABORT","start":"scouting","rejected":false,"outer":"drafting","inner":"drafting","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"drafting","rejected":false,"outer":"drafting","inner":"drafting","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"parallel_review","rejected":false,"outer":"drafting","inner":"drafting","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"synthesizing","rejected":false,"outer":"drafting","inner":"drafting","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"gate_verifying","rejected":false,"outer":"drafting","inner":"drafting","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"waiting_human_checkpoint","rejected":false,"outer":"drafting","inner":"drafting","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"completed","rejected":true,"outer":"scouting","inner":"completed","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ABORT","start":"aborted","rejected":true,"outer":"scouting","inner":"aborted","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"FAIL","start":"completed","rejected":true,"outer":"drafting","inner":"completed","earlier":true,"active":true,"later":true,"committed":true},
+    {"mode":"ROLLBACK","start":"completed","rejected":true,"outer":"scouting","inner":"completed","earlier":false,"active":false,"later":false,"committed":false}
   ]
 }

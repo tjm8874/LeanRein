@@ -186,5 +186,8 @@
   "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent": "176dd4c2c699aa282ee84065119a5bc6496b1eb74deb84be1d04b6ebc92aadea",
   "LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm": "e19a566d33342ba508cf324c7cffe13947ce69ca3b60a193a1050bf95409a92f",
   "LeanRein.StatefulConformance.stateful_step_preserves_invariants": "5d377dfa57ba7f2091bac27c8b426a3be146414043a9c7b5d573e4d0bf3f0169",
-  "LeanRein.StatefulConformance.stateful_trace_preserves_invariants": "ea13043d3375a0646c9934121af2889a0e3ca624e2f244835758b7998ea0694e"
+  "LeanRein.StatefulConformance.stateful_trace_preserves_invariants": "ea13043d3375a0646c9934121af2889a0e3ca624e2f244835758b7998ea0694e",
+  "LeanRein.StatementAbort.allowed_writes_both": "27cec0c6d0fa668042b1d873d83d72714eace4d911995409e06dc26912a44c71",
+  "LeanRein.StatementAbort.rejected_can_continue": "89a91edfa296aa0d1e7b8bff60c90855f2fd0ad810d3eb46241654e28f42040a",
+  "LeanRein.StatementAbort.rejected_restores_statement": "0cd0621462bcc7136dbba8f48ec3197b171fbd6926b24c8c8fabe9ffdb1252c0"
 }
