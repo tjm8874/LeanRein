@@ -129,11 +129,20 @@ def snapshot(hub, cmd, run, step, paths, confirm):
 
 
 def perform(hub, cmd, target=None, *, session=None, key=None, mode="ask", text="", step=0,
-            paths=None, confirm=None, device=None, after=0, child=None, **unused):
+            paths=None, confirm=None, device=None, after=0, child=None, cursor="", limit=None, **unused):
     if mode not in ("ask","plan","act") or cmd not in COMMANDS:
         raise Failure(400,"Unknown mode or command")
     session = ident(session or "sess-"+hub.project)
-    if cmd in ("status","usage","sessions","approvals"):
+    if cmd == "sessions":
+        if not isinstance(cursor, str) or len(cursor)>2048:
+            raise Failure(400,"Invalid session cursor")
+        query = {"cursor":cursor} if cursor else {}
+        if limit is not None:
+            if type(limit) is not int or limit<=0:
+                raise Failure(400,"Invalid session page size")
+            query["limit"] = limit
+        return hub.call("sessions"+("?" + urlencode(query) if query else ""))
+    if cmd in ("status","usage","approvals"):
         return hub.call(cmd)
     if cmd == "search":
         return hub.call("search?"+urlencode({"q":text}))

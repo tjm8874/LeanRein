@@ -64,6 +64,13 @@ def exercise(tmp):
         assert call("events",SESSION,"--after",str(cursor))["events"]==[]
         call("fork",SESSION,"--after",str(cursor),"--child","branch")
         assert len(call("resume","branch")["events"])==4
+        first=perform(op,"sessions",limit=1)
+        assert first["has_more"] and first["next_cursor"]
+        second=perform(op,"sessions",limit=1,cursor=first["next_cursor"])
+        assert not second["has_more"] and not second["next_cursor"]
+        assert first["sessions"]+second["sessions"]==call("sessions")["sessions"]
+        expect(400,lambda:perform(op,"sessions",cursor="not-a-cursor&limit=2"))
+        expect(400,lambda:perform(op,"sessions",limit=True))
         assert call("search",prompt="Current")["results"]
         accepted=call("submit","--mode","act","--key","order42",prompt="ETA")
         rid=accepted["run_id"]
