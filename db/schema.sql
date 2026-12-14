@@ -175,7 +175,7 @@ ON space_members(session_id) WHERE collab_role = 'lead_editor';
 
 -- space_member_guard_ins / _upd & revoke_cascades_space_members emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#174)
 
--- 4. 協業チェーン（H6: lead_editor 一致＆交代時 epoch+1 強制、Astra P1: 未精算 reserved_micro_usd 合算上限）＆ ラウンド名簿固定
+-- 4. 協業チェーン（H6: lead_editor 一致＆交代時は epoch を1以上増加、同一責任者なら非減少。NULL への変更と NULL からの任命も交代、Astra P1: 未精算 reserved_micro_usd 合算上限）＆ ラウンド名簿固定
 CREATE TABLE collab_chains (
   chain_id                 TEXT PRIMARY KEY,
   session_id               TEXT NOT NULL,
@@ -197,34 +197,6 @@ CREATE TABLE collab_chains (
   FOREIGN KEY (session_id, project_id) REFERENCES sessions(id, project_id) ON DELETE CASCADE,
   CHECK (spent_micro_usd + reserved_micro_usd <= chain_budget_micro_usd)
 );
-
-CREATE TRIGGER chain_lead_editor_guard_ins
-BEFORE INSERT ON collab_chains
-WHEN (NEW.lead_editor_principal_id IS NOT NULL
-      AND (SELECT collab_role FROM space_members WHERE session_id = NEW.session_id AND principal_id = NEW.lead_editor_principal_id) IS NOT 'lead_editor')
-  OR (NEW.lead_editor_principal_id IS NOT NULL
-      AND (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id) IS NOT NULL
-      AND NEW.lead_model_family IS NOT (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id))
-BEGIN SELECT RAISE(ABORT, 'lead_editor_principal_id must be space lead_editor and lead_model_family must match connector'); END;
-
-CREATE TRIGGER chain_lead_editor_guard_upd
-BEFORE UPDATE OF lead_editor_principal_id, lead_model_family, editor_epoch ON collab_chains
-BEGIN
-  SELECT CASE
-    WHEN NEW.editor_epoch < OLD.editor_epoch
-    THEN RAISE(ABORT, 'collab_chains.editor_epoch must not decrease')
-    WHEN NEW.lead_editor_principal_id IS NOT NULL
-      AND (SELECT collab_role FROM space_members WHERE session_id = NEW.session_id AND principal_id = NEW.lead_editor_principal_id) IS NOT 'lead_editor'
-    THEN RAISE(ABORT, 'lead_editor_principal_id must hold collab_role=lead_editor in space_members')
-    WHEN NEW.lead_editor_principal_id IS NOT NULL
-      AND (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id) IS NOT NULL
-      AND NEW.lead_model_family IS NOT (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id)
-    THEN RAISE(ABORT, 'lead_model_family must match bound peer_connector model_family')
-    WHEN NEW.lead_editor_principal_id IS NOT OLD.lead_editor_principal_id
-      AND NEW.editor_epoch <= OLD.editor_epoch
-    THEN RAISE(ABORT, 'changing lead_editor_principal_id requires incrementing editor_epoch')
-  END;
-END;
 
 CREATE TABLE collab_rounds (
   chain_id                 TEXT NOT NULL REFERENCES collab_chains(chain_id) ON DELETE CASCADE,
@@ -1489,6 +1461,34 @@ WHEN OLD.role = 'owner' AND NEW.role IS NOT 'owner'
 BEGIN
   UPDATE merge_policies SET revoked = 1
    WHERE project_id = NEW.project_id AND approved_by_principal = NEW.principal_id;
+END;
+
+CREATE TRIGGER chain_lead_editor_guard_ins
+BEFORE INSERT ON collab_chains
+WHEN (NEW.lead_editor_principal_id IS NOT NULL
+      AND (SELECT collab_role FROM space_members WHERE session_id = NEW.session_id AND principal_id = NEW.lead_editor_principal_id) IS NOT 'lead_editor')
+  OR (NEW.lead_editor_principal_id IS NOT NULL
+      AND (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id) IS NOT NULL
+      AND NEW.lead_model_family IS NOT (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id))
+BEGIN SELECT RAISE(ABORT, 'lead_editor_principal_id must be space lead_editor and lead_model_family must match connector'); END;
+
+CREATE TRIGGER chain_lead_editor_guard_upd
+BEFORE UPDATE OF lead_editor_principal_id, lead_model_family, editor_epoch ON collab_chains
+BEGIN
+  SELECT CASE
+    WHEN NEW.editor_epoch < OLD.editor_epoch
+    THEN RAISE(ABORT, 'collab_chains.editor_epoch must not decrease')
+    WHEN NEW.lead_editor_principal_id IS NOT NULL
+      AND (SELECT collab_role FROM space_members WHERE session_id = NEW.session_id AND principal_id = NEW.lead_editor_principal_id) IS NOT 'lead_editor'
+    THEN RAISE(ABORT, 'lead_editor_principal_id must hold collab_role=lead_editor in space_members')
+    WHEN NEW.lead_editor_principal_id IS NOT NULL
+      AND (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id) IS NOT NULL
+      AND NEW.lead_model_family IS NOT (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_editor_principal_id)
+    THEN RAISE(ABORT, 'lead_model_family must match bound peer_connector model_family')
+    WHEN NEW.lead_editor_principal_id IS NOT OLD.lead_editor_principal_id
+      AND NEW.editor_epoch <= OLD.editor_epoch
+    THEN RAISE(ABORT, 'changing lead_editor_principal_id requires incrementing editor_epoch')
+  END;
 END;
 
 CREATE TRIGGER space_member_guard_ins

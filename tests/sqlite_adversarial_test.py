@@ -23,6 +23,7 @@ Loads `db/schema.sql` into SQLite 3 with `PRAGMA foreign_keys = ON` and verifies
 """
 from __future__ import annotations
 
+import json
 import pathlib
 import sqlite3
 import sys
@@ -38,6 +39,86 @@ def expect_abort(con: sqlite3.Connection, label: str, sql: str, params: tuple = 
     except sqlite3.IntegrityError:
         return
     raise AssertionError(f"Expected SQLite IntegrityError/ABORT for [{label}], but statement succeeded!")
+
+
+def check_editor_vectors(con: sqlite3.Connection) -> int:
+    """Replay the Lean oracle on the real triggers and kill two valid SQL mutations."""
+    rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["editor_vectors"]
+    old_ids = ("", "agent:qwen", "human:owner")
+    targets = (("", "qwen"), ("agent:qwen", "qwen"), ("agent:qwen", "other"),
+               ("agent:grok", "grok"), ("agent:claude", "claude"), ("human:owner", "local"))
+    cases = {(True, old, new, family, 2, epoch)
+             for old in old_ids for new, family in targets for epoch in (1, 2, 3, 4)}
+    cases.update((False, "", new, family, 0, 1) for new, family in targets)
+    assert len(rows) == len(cases) == 78
+    assert {(v["update"], v["oldID"], v["newID"], v["family"], v["prev"], v["next"])
+            for v in rows} == cases
+    insert = """INSERT INTO collab_chains(chain_id,session_id,project_id,stage,
+        lead_editor_principal_id,lead_model_family,editor_epoch,created_at,updated_at)
+        VALUES ('editor-probe','sess1','proj1','scouting',?,?,?,1,1)"""
+    update = """UPDATE collab_chains SET lead_editor_principal_id=?,lead_model_family=?,
+        editor_epoch=? WHERE chain_id='editor-probe'"""
+    errors = {
+        "lead_editor_principal_id must be space lead_editor and lead_model_family must match connector",
+        "collab_chains.editor_epoch must not decrease",
+        "lead_editor_principal_id must hold collab_role=lead_editor in space_members",
+        "lead_model_family must match bound peer_connector model_family",
+        "changing lead_editor_principal_id requires incrementing editor_epoch",
+    }
+
+    def designate(principal: str) -> None:
+        # Fixtures derive membership from the seeded DB, independently of the oracle's decision.
+        if principal in ("agent:qwen", "human:owner"):
+            con.execute("""UPDATE space_members SET collab_role='observer', editor_mode='none'
+                           WHERE session_id='sess1' AND collab_role='lead_editor'""")
+            con.execute("""UPDATE space_members SET collab_role='lead_editor', editor_mode='artifact_only'
+                           WHERE session_id='sess1' AND principal_id=?""", (principal,))
+
+    def probe(v: dict) -> bool:
+        con.execute("SAVEPOINT editor_case")
+        try:
+            old, new = v["oldID"], v["newID"]
+            assert (bool(old), bool(new)) == (v["had"], v["assigned"])
+            if v["update"]:
+                designate(old)
+                con.execute(insert, (old or None, "qwen" if old == "agent:qwen" else "local", v["prev"]))
+            designate(new)
+            role, model = con.execute("""SELECT
+                (SELECT collab_role FROM space_members WHERE session_id='sess1' AND principal_id=?),
+                (SELECT model_family FROM peer_connectors JOIN principals USING(connector_id)
+                 WHERE principal_id=?)""", (new or None, new or None)).fetchone()
+            assert (role or "", model or "", model is not None) == (v["role"], v["model"], v["bound"])
+            try:
+                changed = con.execute(update if v["update"] else insert, (new or None, v["family"], v["next"]))
+            except sqlite3.IntegrityError as exc:
+                if str(exc) not in errors:
+                    raise
+                return False
+            assert changed.rowcount == 1
+            return True
+        finally:
+            con.execute("ROLLBACK TO editor_case")
+            con.execute("RELEASE editor_case")
+
+    for v in rows:
+        assert probe(v) == v["allow"], v
+    ddl = con.execute("""SELECT sql FROM sqlite_master WHERE type='trigger'
+                         AND name='chain_lead_editor_guard_upd'""").fetchone()[0]
+    anchor = "AND NEW.editor_epoch <= OLD.editor_epoch"
+    assert ddl.count(anchor) == 1
+    for replacement, delta in (("AND 0", 0), (anchor + " + 1", 1)):
+        con.execute("SAVEPOINT editor_mutant")
+        try:
+            con.execute("DROP TRIGGER chain_lead_editor_guard_upd")
+            con.execute(ddl.replace(anchor, replacement))
+            mismatches = [v for v in rows if probe(v) != v["allow"]]
+            assert mismatches and all(v["update"] and v["oldID"] != v["newID"]
+                                      and v["next"] - v["prev"] == delta for v in mismatches)
+        finally:
+            con.execute("ROLLBACK TO editor_mutant")
+            con.execute("RELEASE editor_mutant")
+    print("[Gate 3] #179: 78 Lean/SQLite editor vectors passed, 2/2 SQL mutants killed")
+    return len(rows) + 2
 
 
 def main() -> int:
@@ -56,7 +137,6 @@ def main() -> int:
     triggers = con.execute(
         "SELECT count(*) FROM sqlite_master WHERE type='trigger'"
     ).fetchone()[0]
-    import json
     cc = json.loads((ROOT / "config/sql_schema_contract.leanrein.json").read_text(encoding="utf-8"))["canonical_counts"]
     want = (cc["regular_tables"], cc["total_tables"], cc["triggers"])
     assert (reg_tables, tot_tables, triggers) == want, (
@@ -160,6 +240,8 @@ def main() -> int:
         con.execute("INSERT INTO space_members VALUES ('sess1','proj1','human:alice','observer','none',1,1000)")
         con.execute("INSERT INTO space_members VALUES ('sess1','proj1','agent:grok','reviewer','none',1,1000)")
         con.execute("INSERT INTO space_members VALUES ('sess1','proj1','agent:astra','reviewer','none',1,1000)")
+
+    assertions += check_editor_vectors(con)
 
     # 3. Collab Chains, Budget Reservation Ceiling, Immutability of Collab Rounds & Model-Family Verdicts
     expect_abort(

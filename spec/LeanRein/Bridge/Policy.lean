@@ -352,4 +352,17 @@ theorem canJoinSpaceMember_refines (active : Bool) (tz tr inf ch ed : GoString) 
       Bool.not_eq_true', Bool.eq_false_iff, Ne, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
     exact h
 
+theorem chain_editor_guard : LeanRein.Policy.CanSetChainEditor.spec :=
+  LeanRein.Policy.CanSetChainEditor.correct
+
+/-- Extraction and the SSOT interpreter agree for every ID, role, family and signed epoch. -/
+theorem canSetChainEditor_refines (update had assigned bound : Bool)
+    (a b role model family : GoString) (prev next : Int64) :
+    LeanRein.Policy.CanSetChainEditor update had assigned bound a b role model family prev next =
+      pure (canSetChainEditorSpec peerWire update had assigned bound a b role model family prev next) := by
+  unfold LeanRein.Policy.CanSetChainEditor
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
 end LeanRein.Bridge

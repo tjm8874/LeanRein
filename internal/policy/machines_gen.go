@@ -520,3 +520,11 @@ func CanJoinSpaceMember(memberActive bool, trustZone, transport, inferenceEgress
 	}
 	return false
 }
+
+//lean:ensures result == !((((assigned && (role != "lead_editor")) || (assigned && (bound && (family != model)))) || (update && ((next < prev) || (((had != assigned) || (assigned && (oldID != newID))) && (next <= prev))))))
+func CanSetChainEditor(update, had, assigned, bound bool, oldID, newID, role, model, family string, prev, next int64) bool {
+	if !((((assigned && (role != "lead_editor")) || (assigned && (bound && (family != model)))) || (update && ((next < prev) || (((had != assigned) || (assigned && (oldID != newID))) && (next <= prev)))))) {
+		return true
+	}
+	return false
+}

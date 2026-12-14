@@ -1,0 +1,22 @@
+{
+  "issue": 179,
+  "base_commit": "979c8676fbb0f6f04c5b05b047852eb7c812cb68",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue179_test.go",
+  "repro_test": "TestIssue179GeneratedChainGuards",
+  "required_production_callsites": [
+    {
+      "file": "internal/api/collab_release.go",
+      "pattern": "store\\.CheckInitialChainEditor\\("
+    },
+    {
+      "file": "internal/run/collab.go",
+      "pattern": "store\\.CheckInitialChainEditor\\("
+    },
+    {
+      "file": "internal/store/chain_editor.go",
+      "pattern": "policy\\.CanSetChainEditor\\("
+    }
+  ],
+  "expected_failure": "ISSUE_179_HANDWRITTEN_EDITOR_GUARD"
+}

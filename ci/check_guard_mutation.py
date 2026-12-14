@@ -901,6 +901,17 @@ def check_go_behavioral_guard_mutations() -> None:
         ),
     ]
 
+    # Mutate only the executable branch, not its generated lean:ensures annotation.
+    editor_file = "internal/policy/machines_gen.go"
+    editor_line = (ROOT / editor_file).read_text().split("func CanSetChainEditor(", 1)[1].splitlines()[1]
+    for name, condition, replace in [
+        ("G18_editor_change", "((had != assigned) || (assigned && (oldID != newID)))", "false"),
+        ("G19_editor_boundary", "(next <= prev)", "(next <= prev+1)"),
+    ]:
+        assert editor_line.lstrip().startswith("if ") and editor_line.count(condition) == 1
+        mutants.append((name, editor_file, editor_line, editor_line.replace(condition, replace),
+                        "./internal/api", "TestIssue179EditorParity", "ISSUE_179_EDITOR_PARITY"))
+
     with tempfile.TemporaryDirectory(prefix="leanrein_gomut_") as td:
         tmp_root = pathlib.Path(td) / "repo"
         tmp_root.mkdir()

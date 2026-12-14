@@ -610,6 +610,101 @@ def canJoinSpaceMemberSpec {α β} (o : PeerOps α β)
     (o.neg (o.both (o.eq transport "official_harness_acp") isWorktree))
   o.both memberActive (o.both egressOk worktreeOk)
 
+/-! ## Chain lead editors (#179)
+
+The session lookup returns no role for a missing membership. An absent editor
+is allowed. An editor with no bound connector has no family constraint. On
+UPDATE an assignment, replacement or removal requires a strictly larger
+epoch. The same editor, including NULL → NULL, permits an unchanged epoch.
+Compare the two integers directly, without incrementing a possibly maximal epoch. -/
+
+structure EditorChecks (α : Type) where
+  wrongRole : α
+  wrongFamily : α
+  decreased : α
+  stale : α
+
+/-- Four rejection conditions shared by the SQLite, Go and value interpreters. -/
+def editorChecks {α β ν} (both : α → α → α) (wire : String → β)
+    (different : β → β → α) (lt le : ν → ν → α)
+    (assigned bound changed : α) (role model family : β) (prev next : ν) : EditorChecks α :=
+  { wrongRole := both assigned (different role (wire "lead_editor"))
+    wrongFamily := both assigned (both bound (different family model))
+    decreased := lt next prev
+    stale := both changed (le next prev) }
+
+def editorAllowed {α β} (o : PeerOps α β) (update : α) (bad : EditorChecks α) : α :=
+  o.neg (o.either (o.either bad.wrongRole bad.wrongFamily)
+    (o.both update (o.either bad.decreased bad.stale)))
+
+/-- A NULL and an empty ID are distinct. Contents of an absent ID are ignored. -/
+def editorChanged {β} [DecidableEq β] (had assigned : Bool) (oldId newId : β) : Bool :=
+  decide (had ≠ assigned) || (assigned && decide (oldId ≠ newId))
+
+def canSetChainEditorSpec {β ν} [DecidableEq β] [LT ν] [LE ν]
+    [DecidableLT ν] [DecidableLE ν] (wire : String → β)
+    (update had assigned bound : Bool) (oldId newId role model family : β) (prev next : ν) : Bool :=
+  editorAllowed (peerBool wire) update (editorChecks (· && ·) wire
+    (fun a b => decide (a ≠ b)) (fun a b => decide (a < b)) (fun a b => decide (a ≤ b))
+    assigned bound (editorChanged had assigned oldId newId) role model family prev next)
+
+theorem editor_changed_iff (had assigned : Bool) (a b : String) :
+    editorChanged had assigned a b = true ↔
+      (if had then some a else none) ≠ (if assigned then some b else none) := by
+  cases had <;> cases assigned <;> simp [editorChanged]
+
+theorem editor_epoch_increases (had assigned bound : Bool) (a b role model family : String)
+    (prev next : Nat) (changed : editorChanged had assigned a b = true)
+    (ok : canSetChainEditorSpec id true had assigned bound a b role model family prev next = true) :
+    prev < next := by
+  apply Nat.lt_of_not_ge
+  intro le
+  simp [canSetChainEditorSpec, editorAllowed, peerBool, editorChecks, changed, le] at ok
+
+theorem editor_epoch_nondecreasing (had assigned bound : Bool) (a b role model family : String)
+    (prev next : Nat)
+    (ok : canSetChainEditorSpec id true had assigned bound a b role model family prev next = true) :
+    prev ≤ next := by
+  apply Nat.le_of_not_gt
+  intro lt
+  simp [canSetChainEditorSpec, editorAllowed, peerBool, editorChecks, lt] at ok
+
+def renderEditorGo : String :=
+  let o := peerSyntax false
+  let bad := editorChecks o.both (fun s => "\"" ++ s ++ "\"")
+    (fun a b => "(" ++ a ++ " != " ++ b ++ ")")
+    (fun a b => "(" ++ a ++ " < " ++ b ++ ")")
+    (fun a b => "(" ++ a ++ " <= " ++ b ++ ")")
+    "assigned" "bound" "((had != assigned) || (assigned && (oldID != newID)))"
+    "role" "model" "family" "prev" "next"
+  peerGo "CanSetChainEditor"
+    "update, had, assigned, bound bool, oldID, newID, role, model, family string, prev, next int64"
+    (editorAllowed o "update" bad)
+
+/-- Preserve the previous sqlite_master definitions byte-for-byte on existing DBs. -/
+def renderEditorTrigger (update : Bool) : String :=
+  let lead := "NEW.lead_editor_principal_id"
+  let role := "(SELECT collab_role FROM space_members WHERE session_id = NEW.session_id AND principal_id = " ++ lead ++ ")"
+  let model := "(SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = " ++ lead ++ ")"
+  let bad := editorChecks (fun a b => a ++ "\n      AND " ++ b) (fun s => "'" ++ s ++ "'")
+    (fun a b => a ++ " IS NOT " ++ b) (fun a b => a ++ " < " ++ b) (fun a b => a ++ " <= " ++ b)
+    (lead ++ " IS NOT NULL") (model ++ " IS NOT NULL") (lead ++ " IS NOT OLD.lead_editor_principal_id")
+    role model "NEW.lead_model_family" "OLD.editor_epoch" "NEW.editor_epoch"
+  let header := "CREATE TRIGGER chain_lead_editor_guard_"
+  if update then
+    header ++ "upd\nBEFORE UPDATE OF lead_editor_principal_id, lead_model_family, editor_epoch ON collab_chains\n" ++
+    "BEGIN\n  SELECT CASE\n    WHEN " ++ bad.decreased ++ "\n" ++
+    "    THEN RAISE(ABORT, 'collab_chains.editor_epoch must not decrease')\n" ++
+    "    WHEN " ++ bad.wrongRole ++ "\n" ++
+    "    THEN RAISE(ABORT, 'lead_editor_principal_id must hold collab_role=lead_editor in space_members')\n" ++
+    "    WHEN " ++ bad.wrongFamily ++ "\n" ++
+    "    THEN RAISE(ABORT, 'lead_model_family must match bound peer_connector model_family')\n" ++
+    "    WHEN " ++ bad.stale ++ "\n" ++
+    "    THEN RAISE(ABORT, 'changing lead_editor_principal_id requires incrementing editor_epoch')\n  END;\nEND;"
+  else
+    header ++ "ins\nBEFORE INSERT ON collab_chains\nWHEN (" ++ bad.wrongRole ++ ")\n  OR (" ++ bad.wrongFamily ++ ")\n" ++
+    "BEGIN SELECT RAISE(ABORT, 'lead_editor_principal_id must be space lead_editor and lead_model_family must match connector'); END;"
+
 def renderSpaceGo : String :=
   let o := peerSyntax false
   let extExpr := canAllowExternalSpaceEgressSpec o "inferenceEgress" "channelEgress"
@@ -816,6 +911,8 @@ def renderAllSQLTriggersBlock : String :=
     , renderMergePolicyOwnerTrigger false
     , renderMergePolicyOwnerTrigger true
     , renderOwnerChangeRevokesMergePoliciesTrigger
+    , renderEditorTrigger false
+    , renderEditorTrigger true
     , renderSpaceMemberGuardTrigger false
     , renderSpaceMemberGuardTrigger true
     , renderRevokeCascadesSpaceMembersTrigger
@@ -1005,7 +1102,7 @@ def renderGoMachines : String :=
   "\t\treturn \"approved_completed\"\n" ++
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
-  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo
+  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1286,6 +1383,15 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/api/egress_outbox.go", method := "handleAddSpaceMember"
       requiredCall := "policy.CanJoinSpaceMember"
       reason := "#174 handleAddSpaceMember must enforce Lean SSOT active membership, 2-axis egress, and workspace_worktree isolation" }
+  , { file := "internal/store/chain_editor.go", method := "CheckInitialChainEditor"
+      requiredCall := "policy.CanSetChainEditor"
+      reason := "#179 Check role and model inside the chain creation transaction" }
+  , { file := "internal/api/collab_release.go", method := "handleCreateChain"
+      requiredCall := "store.CheckInitialChainEditor"
+      reason := "#179 Validate the HTTP caller's editor before inserting the chain" }
+  , { file := "internal/run/collab.go", method := "RunCrossFamilyReview"
+      requiredCall := "store.CheckInitialChainEditor"
+      reason := "#179 Validate the cross-family review editor in the same transaction" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :

@@ -84,6 +84,34 @@ private def allInf : List InferenceEgress := [.loopbackOnly, .trustedLanOnly, .c
 private def allChan : List ChannelEgress := [.none, .allowlisted, .standard]
 private def allBools : List Bool := [false, true]
 
+/-- Session membership and optional connector facts in the SQLite parity fixture.
+    The expected decision is evaluated here by the same IR that emits the guards. -/
+private def editorRows : List String := Id.run do
+  let mut rows := []
+  let targets : List (Option String × String × Option String × String) :=
+    [(none, "", none, "qwen"),
+     (some "agent:qwen", "lead_editor", some "qwen", "qwen"),
+     (some "agent:qwen", "lead_editor", some "qwen", "other"),
+     (some "agent:grok", "reviewer", some "grok", "grok"),
+     (some "agent:claude", "", some "claude", "claude"),
+     (some "human:owner", "lead_editor", none, "local")]
+  for update in allBools do
+    for old in (if update then [none, some "agent:qwen", some "human:owner"] else [none]) do
+      for (lead, role, model, family) in targets do
+        for next in (if update then [1, 2, 3, 4] else [1] : List Nat) do
+          let prev := if update then 2 else 0
+          let ok := LeanRein.SSOTIr.canSetChainEditorSpec id update old.isSome lead.isSome model.isSome
+            (old.getD "") (lead.getD "") role (model.getD "") family prev next
+          let str := fun s => "\"" ++ escapeJsonString s ++ "\""
+          rows := rows ++ ["    {\"update\":" ++ renderBool update ++
+            ",\"had\":" ++ renderBool old.isSome ++ ",\"assigned\":" ++ renderBool lead.isSome ++
+            ",\"bound\":" ++ renderBool model.isSome ++ ",\"oldID\":" ++ str (old.getD "") ++
+            ",\"newID\":" ++ str (lead.getD "") ++ ",\"role\":" ++ str role ++
+            ",\"model\":" ++ str (model.getD "") ++ ",\"family\":" ++ str family ++
+            ",\"prev\":" ++ toString prev ++ ",\"next\":" ++ toString next ++
+            ",\"allow\":" ++ renderBool ok ++ "}"]
+  return rows
+
 def renderOracleVectorsJson : String :=
   let riskRows : List String := Id.run do
     let mut acc : List String := []
@@ -129,6 +157,8 @@ def renderOracleVectorsJson : String :=
   String.intercalate ",\n" riskRows ++
   "\n  ],\n  \"external_egress_vectors\": [\n" ++
   String.intercalate ",\n" egressRows ++
+  "\n  ],\n  \"editor_vectors\": [\n" ++
+  String.intercalate ",\n" editorRows ++
   "\n  ]\n}\n"
 
 def renderGoConstants : String :=
@@ -289,7 +319,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderOracleVectorsJson
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.ApprovalAcl & CapabilityRouter SSOT (480 risk + 36 egress vectors)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.ApprovalAcl, CapabilityRouter & SSOTIr (480 risk + 36 egress + 78 editor vectors)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] ORACLE DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-oracle {targetPath}`"
