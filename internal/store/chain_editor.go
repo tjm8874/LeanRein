@@ -25,3 +25,21 @@ func CheckInitialChainEditor(ctx context.Context, tx *sql.Tx, session, lead, fam
 	}
 	return nil
 }
+
+// CheckCollabRound reads the bindings in the same transaction as the insert.
+// A missing binding and a recorded empty family have different meanings.
+func CheckCollabRound(ctx context.Context, tx *sql.Tx, chain, lead, family string) error {
+	var editor, chainFamily, model, prior sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT lead_editor_principal_id FROM collab_chains WHERE chain_id = ?1),
+		(SELECT lead_model_family FROM collab_chains WHERE chain_id = ?1),
+		(SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id
+		 WHERE p.principal_id = ?2),
+		(SELECT model_family FROM run_model_families WHERE chain_id = ?1 AND principal_id = ?2)`,
+		chain, lead).Scan(&editor, &chainFamily, &model, &prior)
+	if err == nil && !policy.CanWriteCollabRound(false, editor.Valid, model.Valid, prior.Valid,
+		lead, editor.String, family, chainFamily.String, model.String, prior.String) {
+		return errors.New("collab_rounds lead_principal_id and lead_model_family must match chain lead and bound model family")
+	}
+	return err
+}

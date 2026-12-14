@@ -59,6 +59,9 @@
     {"file": "internal/api/egress_outbox.go", "method": "handleAddSpaceMember", "required_call": "policy.CanJoinSpaceMember", "reason": "#174 handleAddSpaceMember must enforce Lean SSOT active membership, 2-axis egress, and workspace_worktree isolation"},
     {"file": "internal/store/chain_editor.go", "method": "CheckInitialChainEditor", "required_call": "policy.CanSetChainEditor", "reason": "#179 Check role and model inside the chain creation transaction"},
     {"file": "internal/api/collab_release.go", "method": "handleCreateChain", "required_call": "store.CheckInitialChainEditor", "reason": "#179 Validate the HTTP caller's editor before inserting the chain"},
-    {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckInitialChainEditor", "reason": "#179 Validate the cross-family review editor in the same transaction"}
+    {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckInitialChainEditor", "reason": "#179 Validate the cross-family review editor in the same transaction"},
+    {"file": "internal/store/chain_editor.go", "method": "CheckCollabRound", "required_call": "policy.CanWriteCollabRound", "reason": "#183 Use the generated rule with chain, connector and recorded family facts"},
+    {"file": "internal/api/collab_release.go", "method": "handleCreateCollabRound", "required_call": "store.CheckCollabRound", "reason": "#183 Check the submitted round in the insertion transaction"},
+    {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckCollabRound", "reason": "#183 Check the review round before dispatching reviewers"}
   ]
 }

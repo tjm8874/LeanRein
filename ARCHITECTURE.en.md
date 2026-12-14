@@ -77,6 +77,8 @@ This control plane delivers **two decisive user liberations**:
 
 An assigned editor must hold the space’s `lead_editor` role and match the connector’s model family when bound. Appointment (NULL to an editor), replacement and removal (an editor to NULL) require an increase of at least one in the integer `editor_epoch`. A jump of two is valid. With the same editor or two NULLs, the epoch may stay constant or increase. Lean’s `SSOTIr.editorChecks` supplies the Go predicate and both SQLite triggers.
 
+A round must match the chain’s assigned editor and model family. The connector family takes precedence. If absent, the family recorded in `run_model_families` for that chain and editor applies. With neither binding, the chain match suffices. An empty string counts as a recorded value. Existing rounds reject all updates. Open a new round with the next number for any change. Lean’s `SSOTIr.roundRejected` supplies the Go decision, SQLite triggers and expected test outcomes.
+
 ---
 
 ## 3. System Architecture & Core Go Modules

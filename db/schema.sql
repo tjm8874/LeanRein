@@ -219,25 +219,7 @@ CREATE TABLE run_model_families (
   PRIMARY KEY (chain_id, principal_id)
 );
 
--- J5 & Astra §4: collab_rounds の lead / lead_model_family 拘束と不変行強制
-CREATE TRIGGER collab_round_guard_ins
-BEFORE INSERT ON collab_rounds
-WHEN NEW.lead_principal_id IS NOT (SELECT lead_editor_principal_id FROM collab_chains WHERE chain_id = NEW.chain_id)
-  OR NEW.lead_model_family IS NOT (SELECT lead_model_family FROM collab_chains WHERE chain_id = NEW.chain_id)
-  OR (
-       (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_principal_id) IS NOT NULL
-       AND NEW.lead_model_family IS NOT (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_principal_id)
-     )
-  OR (
-       (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_principal_id) IS NULL
-       AND EXISTS (SELECT 1 FROM run_model_families WHERE chain_id = NEW.chain_id AND principal_id = NEW.lead_principal_id)
-       AND NEW.lead_model_family IS NOT (SELECT model_family FROM run_model_families WHERE chain_id = NEW.chain_id AND principal_id = NEW.lead_principal_id)
-     )
-BEGIN SELECT RAISE(ABORT, 'collab_rounds lead_principal_id and lead_model_family must match chain lead and bound model family'); END;
-
-CREATE TRIGGER collab_round_immutable
-BEFORE UPDATE ON collab_rounds
-BEGIN SELECT RAISE(ABORT, 'collab_rounds rows are immutable; open round_no + 1'); END;
+-- Round creation and immutability are checked in the generated trigger block (#183).
 
 -- 5. Run（taint_class 分離［H3］）＆ Step スナップショット巻き戻し（H14）＆ ホップ台帳・モデル系列拘束査読票（H5）
 CREATE TABLE runs (
@@ -1490,6 +1472,25 @@ BEGIN
     THEN RAISE(ABORT, 'changing lead_editor_principal_id requires incrementing editor_epoch')
   END;
 END;
+
+CREATE TRIGGER collab_round_guard_ins
+BEFORE INSERT ON collab_rounds
+WHEN NEW.lead_principal_id IS NOT (SELECT lead_editor_principal_id FROM collab_chains WHERE chain_id = NEW.chain_id)
+  OR NEW.lead_model_family IS NOT (SELECT lead_model_family FROM collab_chains WHERE chain_id = NEW.chain_id)
+  OR (
+       (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_principal_id) IS NOT NULL
+       AND NEW.lead_model_family IS NOT (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_principal_id)
+     )
+  OR (
+       (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.lead_principal_id) IS NULL
+       AND EXISTS (SELECT 1 FROM run_model_families WHERE chain_id = NEW.chain_id AND principal_id = NEW.lead_principal_id)
+       AND NEW.lead_model_family IS NOT (SELECT model_family FROM run_model_families WHERE chain_id = NEW.chain_id AND principal_id = NEW.lead_principal_id)
+     )
+BEGIN SELECT RAISE(ABORT, 'collab_rounds lead_principal_id and lead_model_family must match chain lead and bound model family'); END;
+
+CREATE TRIGGER collab_round_immutable
+BEFORE UPDATE ON collab_rounds
+BEGIN SELECT RAISE(ABORT, 'collab_rounds rows are immutable; open round_no + 1'); END;
 
 CREATE TRIGGER space_member_guard_ins
 BEFORE INSERT ON space_members

@@ -41,6 +41,14 @@ def expect_abort(con: sqlite3.Connection, label: str, sql: str, params: tuple = 
     raise AssertionError(f"Expected SQLite IntegrityError/ABORT for [{label}], but statement succeeded!")
 
 
+def designate(con: sqlite3.Connection, principal: str | None) -> None:
+    if principal in ("agent:qwen", "human:owner"):
+        con.execute("""UPDATE space_members SET collab_role='observer', editor_mode='none'
+                       WHERE session_id='sess1' AND collab_role='lead_editor'""")
+        con.execute("""UPDATE space_members SET collab_role='lead_editor', editor_mode='artifact_only'
+                       WHERE session_id='sess1' AND principal_id=?""", (principal,))
+
+
 def check_editor_vectors(con: sqlite3.Connection) -> int:
     """Replay the Lean oracle on the real triggers and kill two valid SQL mutations."""
     rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["editor_vectors"]
@@ -66,23 +74,15 @@ def check_editor_vectors(con: sqlite3.Connection) -> int:
         "changing lead_editor_principal_id requires incrementing editor_epoch",
     }
 
-    def designate(principal: str) -> None:
-        # Fixtures derive membership from the seeded DB, independently of the oracle's decision.
-        if principal in ("agent:qwen", "human:owner"):
-            con.execute("""UPDATE space_members SET collab_role='observer', editor_mode='none'
-                           WHERE session_id='sess1' AND collab_role='lead_editor'""")
-            con.execute("""UPDATE space_members SET collab_role='lead_editor', editor_mode='artifact_only'
-                           WHERE session_id='sess1' AND principal_id=?""", (principal,))
-
     def probe(v: dict) -> bool:
         con.execute("SAVEPOINT editor_case")
         try:
             old, new = v["oldID"], v["newID"]
             assert (bool(old), bool(new)) == (v["had"], v["assigned"])
             if v["update"]:
-                designate(old)
+                designate(con, old)
                 con.execute(insert, (old or None, "qwen" if old == "agent:qwen" else "local", v["prev"]))
-            designate(new)
+            designate(con, new)
             role, model = con.execute("""SELECT
                 (SELECT collab_role FROM space_members WHERE session_id='sess1' AND principal_id=?),
                 (SELECT model_family FROM peer_connectors JOIN principals USING(connector_id)
@@ -118,6 +118,84 @@ def check_editor_vectors(con: sqlite3.Connection) -> int:
             con.execute("ROLLBACK TO editor_mutant")
             con.execute("RELEASE editor_mutant")
     print("[Gate 3] #179: 78 Lean/SQLite editor vectors passed, 2/2 SQL mutants killed")
+    return len(rows) + 2
+
+
+def check_round_vectors(con: sqlite3.Connection) -> int:
+    """Replay #183 against the installed triggers. Only the intended ABORT counts."""
+    rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["round_vectors"]
+    agent, owner = "agent:qwen", "human:owner"
+    cases = {(False, editor, lead, family, "qwen", model, prior)
+             for editor, lead, model in [(agent, agent, "qwen"), (agent, agent, "other"),
+                                         (owner, owner, None), (owner, "human:alice", None),
+                                         (None, owner, None), (None, "", None)]
+             for family in ("qwen", "other") for prior in (None, "qwen", "other", "")}
+    cases.update({(False, owner, owner, "", "", None, ""),
+                  (False, owner, owner, "", "", None, "qwen"),
+                  (True, owner, owner, "qwen", "qwen", None, "qwen"),
+                  (True, agent, agent, "qwen", "qwen", "qwen", "other")})
+    fields = ("update", "chainLead", "lead", "family", "chainFamily", "model", "prior")
+    assert len(rows) == len(cases) == 52 and {tuple(v[k] for k in fields) for v in rows} == cases
+    insert = """INSERT INTO collab_rounds VALUES ('round-probe',1,'sha',?,?,'["human:alice"]',2,1000)"""
+    mismatch = "collab_rounds lead_principal_id and lead_model_family must match chain lead and bound model family"
+    immutable = "collab_rounds rows are immutable; open round_no + 1"
+
+    def probe(v: dict) -> bool:
+        con.execute("SAVEPOINT round_case")
+        try:
+            if v["lead"] == "":
+                con.execute("INSERT INTO principals VALUES ('','human','Empty',NULL,'loopback',1)")
+            designate(con, v["chainLead"])
+            con.execute("""INSERT INTO collab_chains(chain_id,session_id,project_id,stage,
+                         lead_editor_principal_id,lead_model_family,created_at,updated_at)
+                         VALUES ('round-probe','sess1','proj1','parallel_review',?,?,1,1)""",
+                        (v["chainLead"], v["chainFamily"]))
+            if v["model"] is not None:
+                con.execute("UPDATE peer_connectors SET model_family=? WHERE connector_id='c_local'", (v["model"],))
+            if v["prior"] is not None:
+                con.execute("INSERT INTO run_model_families VALUES ('round-probe',?,?,'ep')", (v["lead"], v["prior"]))
+            args = (v["lead"], v["family"])
+            if v["update"]:
+                con.execute(insert, args)
+            try:
+                if v["update"]:
+                    # Both values satisfy the column CHECK. Exercise a no-op and a real change.
+                    changed = con.execute("UPDATE collab_rounds SET min_distinct_families=? WHERE chain_id='round-probe'",
+                                          (2 if v["lead"] == owner else 3,))
+                else:
+                    changed = con.execute(insert, args)
+            except sqlite3.IntegrityError as exc:
+                if str(exc) != (immutable if v["update"] else mismatch):
+                    raise
+                return False
+            assert changed.rowcount == 1
+            return True
+        finally:
+            con.execute("ROLLBACK TO round_case")
+            con.execute("RELEASE round_case")
+
+    for v in rows:
+        assert probe(v) == v["allow"], v
+    for trigger, anchor, replacement, expected in [
+        ("collab_round_guard_ins", "AND EXISTS (SELECT 1 FROM run_model_families",
+         "AND 0 AND EXISTS (SELECT 1 FROM run_model_families",
+         [v for v in rows if not v["update"] and v["lead"] == v["chainLead"] == owner
+          and v["family"] == v["chainFamily"] and v["prior"] not in (None, v["family"])]),
+        ("collab_round_immutable", "BEFORE UPDATE ON collab_rounds",
+         "BEFORE UPDATE ON collab_rounds WHEN 0", [v for v in rows if v["update"]]),
+    ]:
+        ddl = con.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (trigger,)).fetchone()[0]
+        assert ddl.count(anchor) == 1
+        con.execute("SAVEPOINT round_mutant")
+        try:
+            con.execute("DROP TRIGGER " + trigger)
+            con.execute(ddl.replace(anchor, replacement))
+            mismatches = [v for v in rows if probe(v) != v["allow"]]
+            assert mismatches and mismatches == expected, (trigger, mismatches)
+        finally:
+            con.execute("ROLLBACK TO round_mutant")
+            con.execute("RELEASE round_mutant")
+    print("[Gate 3] #183: 52 Lean/SQLite round vectors passed, 2/2 SQL mutants killed")
     return len(rows) + 2
 
 
@@ -242,6 +320,7 @@ def main() -> int:
         con.execute("INSERT INTO space_members VALUES ('sess1','proj1','agent:astra','reviewer','none',1,1000)")
 
     assertions += check_editor_vectors(con)
+    assertions += check_round_vectors(con)
 
     # 3. Collab Chains, Budget Reservation Ceiling, Immutability of Collab Rounds & Model-Family Verdicts
     expect_abort(

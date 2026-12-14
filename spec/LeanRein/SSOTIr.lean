@@ -705,6 +705,82 @@ def renderEditorTrigger (update : Bool) : String :=
     header ++ "ins\nBEFORE INSERT ON collab_chains\nWHEN (" ++ bad.wrongRole ++ ")\n  OR (" ++ bad.wrongFamily ++ ")\n" ++
     "BEGIN SELECT RAISE(ABORT, 'lead_editor_principal_id must be space lead_editor and lead_model_family must match connector'); END;"
 
+/-! ## Collaboration round snapshots (#183)
+
+The four insertion checks and unconditional update rejection share one expression.
+SQLite's IS NOT treats a missing chain editor as unequal to any NOT NULL round
+editor. The value and Go interpreters carry presence bits, including for "". -/
+
+def roundRejected {α β} (both either : α → α → α) (group : α → α)
+    (different : β → β → α) (update wrongLead bound unbound recorded : α)
+    (family chainFamily model prior : β) : α :=
+  either update (either wrongLead (either (different family chainFamily)
+    (either (group (both bound (different family model)))
+      (group (both unbound (both recorded (different family prior)))))))
+
+def canWriteRoundSpec {β} [DecidableEq β] (update assigned bound recorded : Bool)
+    (lead chainLead family chainFamily model prior : β) : Bool :=
+  !roundRejected (· && ·) (· || ·) id (fun a b => decide (a ≠ b))
+    update (!assigned || decide (lead ≠ chainLead)) bound (!bound) recorded
+    family chainFamily model prior
+
+theorem round_insert_iff (assigned bound recorded : Bool)
+    (lead chainLead family chainFamily model prior : String) :
+    canWriteRoundSpec false assigned bound recorded lead chainLead family chainFamily model prior = true ↔
+      assigned = true ∧ lead = chainLead ∧ family = chainFamily ∧
+        (if bound then family = model else if recorded then family = prior else True) := by
+  cases bound <;> cases recorded <;> simp [canWriteRoundSpec, roundRejected, and_assoc]
+
+theorem round_connector_priority (recorded : Bool) (lead family model prior : String) :
+    canWriteRoundSpec false true true recorded lead lead family family model prior = true ↔
+      family = model := by
+  simp [round_insert_iff]
+
+theorem round_recorded_fallback (lead family model prior : String) :
+    canWriteRoundSpec false true false true lead lead family family model prior = true ↔
+      family = prior := by
+  simp [round_insert_iff]
+
+theorem round_without_binding (lead family model prior : String) :
+    canWriteRoundSpec false true false false lead lead family family model prior = true := by
+  simp [round_insert_iff]
+
+theorem round_immutable (assigned bound recorded : Bool)
+    (lead chainLead family chainFamily model prior : String) :
+    canWriteRoundSpec true assigned bound recorded lead chainLead family chainFamily model prior = false := by
+  simp [canWriteRoundSpec, roundRejected]
+
+def renderRoundGo : String :=
+  let o := peerSyntax false
+  let bad := roundRejected o.both o.either id (fun a b => "(" ++ a ++ " != " ++ b ++ ")")
+    "update" "(!assigned || (lead != chainLead))" "bound" "!bound" "recorded"
+    "family" "chainFamily" "model" "prior"
+  peerGo "CanWriteCollabRound"
+    "update, assigned, bound, recorded bool, lead, chainLead, family, chainFamily, model, prior string"
+    (o.neg bad)
+
+def renderRoundTrigger (update : Bool) : String :=
+  let lead := "NEW.lead_principal_id"
+  let chain := fun key => "(SELECT " ++ key ++ " FROM collab_chains WHERE chain_id = NEW.chain_id)"
+  let model := "(SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = " ++ lead ++ ")"
+  let prior := fun key => "(SELECT " ++ key ++ " FROM run_model_families WHERE chain_id = NEW.chain_id AND principal_id = " ++ lead ++ ")"
+  -- Specialize the operation at generation time. Preserve sqlite_master.sql
+  -- byte-for-byte for databases that already have the two triggers.
+  let either := fun (a b : String) =>
+    if a == "1" then a else if a == "0" then b else a ++ "\n  OR " ++ b
+  let diff := fun a b => a ++ " IS NOT " ++ b
+  let bad := roundRejected (fun a b => a ++ "\n       AND " ++ b) either
+    (fun a => "(\n       " ++ a ++ "\n     )") diff (if update then "1" else "0")
+    (diff lead (chain "lead_editor_principal_id")) (model ++ " IS NOT NULL")
+    (model ++ " IS NULL") ("EXISTS " ++ prior "1") "NEW.lead_model_family"
+    (chain "lead_model_family") model (prior "model_family")
+  let (name, op, msg) := if update then
+      ("collab_round_immutable", "UPDATE", "collab_rounds rows are immutable; open round_no + 1")
+    else ("collab_round_guard_ins", "INSERT", "collab_rounds lead_principal_id and lead_model_family must match chain lead and bound model family")
+  "CREATE TRIGGER " ++ name ++ "\nBEFORE " ++ op ++ " ON collab_rounds\n" ++
+    (if bad == "1" then "" else "WHEN " ++ bad ++ "\n") ++
+    "BEGIN SELECT RAISE(ABORT, '" ++ msg ++ "'); END;"
+
 def renderSpaceGo : String :=
   let o := peerSyntax false
   let extExpr := canAllowExternalSpaceEgressSpec o "inferenceEgress" "channelEgress"
@@ -913,6 +989,8 @@ def renderAllSQLTriggersBlock : String :=
     , renderOwnerChangeRevokesMergePoliciesTrigger
     , renderEditorTrigger false
     , renderEditorTrigger true
+    , renderRoundTrigger false
+    , renderRoundTrigger true
     , renderSpaceMemberGuardTrigger false
     , renderSpaceMemberGuardTrigger true
     , renderRevokeCascadesSpaceMembersTrigger
@@ -1102,7 +1180,7 @@ def renderGoMachines : String :=
   "\t\treturn \"approved_completed\"\n" ++
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
-  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo
+  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderRoundGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1392,6 +1470,15 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/run/collab.go", method := "RunCrossFamilyReview"
       requiredCall := "store.CheckInitialChainEditor"
       reason := "#179 Validate the cross-family review editor in the same transaction" }
+  , { file := "internal/store/chain_editor.go", method := "CheckCollabRound"
+      requiredCall := "policy.CanWriteCollabRound"
+      reason := "#183 Use the generated rule with chain, connector and recorded family facts" }
+  , { file := "internal/api/collab_release.go", method := "handleCreateCollabRound"
+      requiredCall := "store.CheckCollabRound"
+      reason := "#183 Check the submitted round in the insertion transaction" }
+  , { file := "internal/run/collab.go", method := "RunCrossFamilyReview"
+      requiredCall := "store.CheckCollabRound"
+      reason := "#183 Check the review round before dispatching reviewers" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
