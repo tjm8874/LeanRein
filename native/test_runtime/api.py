@@ -54,9 +54,15 @@ class Model(BaseHTTPRequestHandler):
         if not self.server.replies:
             self.send_error(500)
             return
-        value = json.dumps(self.server.replies.pop(0), ensure_ascii=False).encode()
+        reply = self.server.replies.pop(0)
+        stream = isinstance(reply, list)
+        if stream:
+            value = b"".join(b"data: " + json.dumps(event).encode() + b"\n\n"
+                             for event in reply) + b"data: [DONE]\n\n"
+        else:
+            value = json.dumps(reply, ensure_ascii=False).encode()
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
         self.send_header("Content-Length", str(len(value)))
         self.end_headers()
         self.wfile.write(value)
@@ -254,6 +260,27 @@ def boundaries(binary, root, model):
     return [row[0] for row in variants]
 
 
+def usage_gap(binary, root, model):
+    state = root / "usage-gap"
+    model.replies = [[
+        {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost_micro_usd": 100}},
+        {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 2}},
+        {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 3, "cost_micro_usd": 1}},
+    ]]
+    with service(binary, state, model) as (api, _):
+        path, run, _ = run_to_end(api, {"prompt": "sample", "idempotency_key": "gap"})
+        equal((run["status"], run["reason"], run["billing_state"], run["spent_micro_usd"],
+               run["reserved_micro_usd"]), ("failed", "invalid_usage", "reconcile_required", 0, 100),
+              "contradictory cumulative cost")
+        equal(api.call("/budget")["available_micro_usd"], 50, "no new credit")
+    with service(binary, state, model) as (api, _):
+        equal(api.call(path), run, "hold survives restart")
+        equal(api.call("/runs?pending=1")["runs"][0]["run_id"], run["run_id"], "pending ledger")
+    equal(len(model.seen), 1, "no retry")
+    return {"reason": run["reason"], "reserved_micro_usd": run["reserved_micro_usd"]}
+
+
 def storage(binary, root, model):
     state = root / "state"
     model.replies = [answer("final")]
@@ -310,7 +337,7 @@ def main():
         thread = threading.Thread(target=model.serve_forever, daemon=True)
         thread.start()
         try:
-            for check in (protocol, tools, boundaries, storage):
+            for check in (protocol, tools, boundaries, usage_gap, storage):
                 model.seen, model.replies = [], []
                 result[check.__name__] = check(binary, Path(folder).resolve(), model)
                 equal(model.replies, [], "all responses consumed")

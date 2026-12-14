@@ -260,6 +260,25 @@ def check_success(d):
            text="test-only-credential-abxtest-")
 
 
+def check_cumulative_cost(d):
+    def sample(n, **bill):
+        return frame({"choices": [], "usage": dict(prompt_tokens=1, completion_tokens=n, **bill)})
+
+    first = delta("OK", "stop") + sample(1, cost_micro_usd=100)
+    gap = first + sample(2)
+    for start in (first, gap, gap + sample(3) + sample(4, cost=None)):
+        d.case("decreasing bill", fixed(start + sample(5, cost_micro_usd=1) + DONE),
+               "unknown", error="invalid_usage")
+    d.case("rollback across units", fixed(gap + sample(3, cost=0.000099) + DONE),
+           "unknown", error="invalid_usage")
+    for cost in (100, 101, None):
+        last = sample(3) if cost is None else sample(3, cost_micro_usd=cost)
+        d.case("final usage after a gap", fixed(gap + last + DONE), text="OK",
+               usage={"prompt": 1, "completion": 3, "cost": cost})
+    d.case("same counters without a price", fixed(first + sample(1) + DONE),
+           usage={"prompt": 1, "completion": 1, "cost": None})
+
+
 def check_tools(d):
     first = {"id": "call_1", "type": "function",
              "function": {"name": "read_file", "arguments": '{"path":"README"}'}}
@@ -475,6 +494,7 @@ def main():
             boundaries = driver.read()["boundaries"]
             assert boundaries > 100
             check_success(driver)
+            check_cumulative_cost(driver)
             check_tools(driver)
             check_failures(driver)
             check_run_guard(driver)
