@@ -653,5 +653,25 @@
     {"update":false,"chainLead":"human:owner","lead":"human:owner","family":"","chainFamily":"","model":null,"prior":"qwen","allow":false},
     {"update":true,"chainLead":"human:owner","lead":"human:owner","family":"qwen","chainFamily":"qwen","model":null,"prior":"qwen","allow":false},
     {"update":true,"chainLead":"agent:qwen","lead":"agent:qwen","family":"qwen","chainFamily":"qwen","model":"qwen","prior":"other","allow":false}
+  ],
+  "recheck_vectors": [
+    {"stage":"merged","status":"passed","next":"merged","yank":false},
+    {"stage":"merged","status":"hash_mismatch","next":"merged","yank":false},
+    {"stage":"merged","status":"download_failed","next":"merged","yank":false},
+    {"stage":"tagged","status":"passed","next":"tagged","yank":false},
+    {"stage":"tagged","status":"hash_mismatch","next":"tagged","yank":false},
+    {"stage":"tagged","status":"download_failed","next":"tagged","yank":false},
+    {"stage":"assets_uploading","status":"passed","next":"assets_uploading","yank":false},
+    {"stage":"assets_uploading","status":"hash_mismatch","next":"assets_uploading","yank":false},
+    {"stage":"assets_uploading","status":"download_failed","next":"assets_uploading","yank":false},
+    {"stage":"smoke_verifying","status":"passed","next":"smoke_verifying","yank":false},
+    {"stage":"smoke_verifying","status":"hash_mismatch","next":"smoke_verifying","yank":false},
+    {"stage":"smoke_verifying","status":"download_failed","next":"smoke_verifying","yank":false},
+    {"stage":"published","status":"passed","next":"published","yank":false},
+    {"stage":"published","status":"hash_mismatch","next":"yanked","yank":true},
+    {"stage":"published","status":"download_failed","next":"yanked","yank":true},
+    {"stage":"yanked","status":"passed","next":"yanked","yank":false},
+    {"stage":"yanked","status":"hash_mismatch","next":"yanked","yank":false},
+    {"stage":"yanked","status":"download_failed","next":"yanked","yank":false}
   ]
 }

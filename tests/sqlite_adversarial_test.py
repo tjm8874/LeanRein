@@ -121,6 +121,63 @@ def check_editor_vectors(con: sqlite3.Connection) -> int:
     return len(rows) + 2
 
 
+def check_recheck_vectors(con: sqlite3.Connection) -> int:
+    """#187: keep rel_095 published as a witness against cross-release updates."""
+    rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["recheck_vectors"]
+    stages = ("merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked")
+    statuses = ("passed", "hash_mismatch", "download_failed")
+    assert len(rows) == 18 and {(v["stage"], v["status"]) for v in rows} == {
+        (stage, status) for stage in stages for status in statuses}
+    sibling = con.execute("SELECT * FROM release_ledgers WHERE release_id='rel_095'").fetchone()
+    assert sibling and sibling[15:17] == ("published", "passed")
+    con.execute("SAVEPOINT recheck_fixture")
+    try:
+        con.execute("""INSERT INTO approval_challenges VALUES
+            ('ch187','ap187','proj1','dev_charm','scm_release','tag:v1.8.7','args187','sum187',1100,1500,NULL)""")
+        con.execute("""INSERT INTO approvals VALUES ('ap187','proj1','run1','run1',NULL,'human:owner','owner',
+            'scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v1.8.7','args187',
+            'release v1.8.7','sum187',7500,2000,5000,'approved','dev_charm','ch187','biometric_sig_release_187',
+            'hardware_biometric','human:owner',1210,NULL)""")
+        con.execute("""INSERT INTO release_ledgers VALUES ('r187','proj1','v1.8.7','#187','task',NULL,'1.8.7',
+            '{"g0":"passed"}','sha','sha','sha','tree','{"go":"1.27"}','{}','ap187','merged','pending',NULL,NULL,NULL)""")
+        con.execute("""INSERT INTO release_asset_receipts SELECT 'r187',target_platform,asset_sha256,byte_size,
+            upload_status,verified_at FROM release_asset_receipts WHERE release_id='rel_095'""")
+
+        def probe(v: dict) -> bool:
+            con.execute("SAVEPOINT recheck_case")
+            try:
+                stage, status = v["stage"], v["status"]
+                smoke = "passed" if stage == "published" else "failed"
+                con.execute("""UPDATE release_ledgers SET release_stage=?,post_release_smoke_status=?,published_at=1300
+                    WHERE release_id='r187'""", (stage, smoke))
+                con.execute("INSERT INTO release_rechecks VALUES ('rc187','r187','linux/amd64','hash',?,1400)", (status,))
+                actual = con.execute("""SELECT release_stage,post_release_smoke_status
+                    FROM release_ledgers WHERE release_id='r187'""").fetchone()
+                assert con.execute("SELECT * FROM release_ledgers WHERE release_id='rel_095'").fetchone() == sibling
+                assert v["yank"] == (stage == "published" and status != "passed")
+                return actual == (v["next"], "yanked" if v["yank"] else smoke)
+            finally:
+                con.execute("ROLLBACK TO recheck_case")
+                con.execute("RELEASE recheck_case")
+
+        for v in rows:
+            assert probe(v), v
+        ddl = con.execute("""SELECT sql FROM sqlite_master WHERE type='trigger'
+            AND name='release_recheck_auto_yank'""").fetchone()[0]
+        anchor = "NEW.check_status != 'passed'"
+        assert ddl.count(anchor) == 1
+        for keep, missing in (("hash_mismatch", "download_failed"), ("download_failed", "hash_mismatch")):
+            con.execute("DROP TRIGGER release_recheck_auto_yank")
+            con.execute(ddl.replace(anchor, f"NEW.check_status = '{keep}'"))
+            mismatches = [(v["stage"], v["status"]) for v in rows if not probe(v)]
+            assert mismatches == [("published", missing)], mismatches
+    finally:
+        con.execute("ROLLBACK TO recheck_fixture")
+        con.execute("RELEASE recheck_fixture")
+    print("[Gate 3] #187: 18 Lean/SQLite recheck vectors passed, 2/2 SQL mutants killed")
+    return len(rows) + 2
+
+
 def check_round_vectors(con: sqlite3.Connection) -> int:
     """Replay #183 against the installed triggers. Only the intended ABORT counts."""
     rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["round_vectors"]
@@ -654,6 +711,7 @@ def main() -> int:
         "DELETE FROM release_asset_receipts WHERE release_id='rel_095' AND target_platform='darwin/arm64'",
     )
 
+    assertions += check_recheck_vectors(con)
     # Failed post-release recheck automatically transitions release_ledgers to yanked!
     with con:
         con.execute(

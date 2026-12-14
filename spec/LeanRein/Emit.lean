@@ -143,6 +143,14 @@ private def roundRows : List String := Id.run do
     roundRow true owner "human:owner" "qwen" "qwen" none (some "qwen"),
     roundRow true agent "agent:qwen" "qwen" "qwen" (some "qwen") (some "other")]
 
+private def recheckRows : List String :=
+  LeanRein.SSOTIr.releaseStagesFSM.states.flatMap fun stage =>
+    LeanRein.SSOTIr.releaseRechecks.map fun r =>
+      let next := LeanRein.SSOTIr.recheckNextStage stage r.wire
+      let yank := LeanRein.SSOTIr.shouldYankReleaseSpec (LeanRein.SSOTIr.peerBool id) stage r.wire
+      "    {\"stage\":\"" ++ escapeJsonString stage ++ "\",\"status\":\"" ++ escapeJsonString r.wire ++
+        "\",\"next\":\"" ++ escapeJsonString next ++ "\",\"yank\":" ++ renderBool yank ++ "}"
+
 def renderOracleVectorsJson : String :=
   let riskRows : List String := Id.run do
     let mut acc : List String := []
@@ -192,6 +200,8 @@ def renderOracleVectorsJson : String :=
   String.intercalate ",\n" editorRows ++
   "\n  ],\n  \"round_vectors\": [\n" ++
   String.intercalate ",\n" roundRows ++
+  "\n  ],\n  \"recheck_vectors\": [\n" ++
+  String.intercalate ",\n" recheckRows ++
   "\n  ]\n}\n"
 
 def renderGoConstants : String :=
@@ -352,7 +362,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderOracleVectorsJson
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.ApprovalAcl, CapabilityRouter & SSOTIr (480 risk + 36 egress + 78 editor + 52 round vectors)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.ApprovalAcl, CapabilityRouter & SSOTIr (480 risk + 36 egress + 78 editor + 52 round + 18 recheck vectors)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] ORACLE DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-oracle {targetPath}`"

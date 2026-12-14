@@ -25,7 +25,7 @@ def sha256(path):
 
 
 def compare(root, lean, include_release):
-    control = build_control(root / "build", REVISION if include_release else None)
+    control = build_control(root / "build", REVISION)
     report = {
         "schema": "leanrein.comparison.v1",
         "host": {"system": platform.system(), "machine": platform.machine()},

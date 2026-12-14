@@ -19,30 +19,22 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, env=env)
 
 
-def copy_control_source(dest, revision=None):
-    # Pin all production packages under internal/ plus the root package and its
-    # embeds. This works with a shallow clone or a plain source archive.
+def copy_control_source(dest, revision):
+    # The legacy service evolves independently of the comparison controls.
+    # Read the root package, embeds and production packages from the same pin.
     files = [
         "go.mod", "go.sum", "assets.go", "db/schema.sql", "ci/trust_core.paths",
         "config/default.leanrein.json", "config/oracle_vectors.leanrein.json",
         "web/index.html", "web/styles.css", "web/app.js", "web/manifest.json",
     ]
-    if revision:
+    try:
         internal = git("ls-tree", "-r", "--name-only", revision, "internal").decode().splitlines()
-    else:
-        internal = [p.relative_to(ROOT).as_posix() for p in (ROOT / "internal").rglob("*.go")]
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        raise RuntimeError(f"comparison requires Git and local history containing {revision}") from exc
     files += [name for name in internal if name.endswith(".go") and not name.endswith("_test.go")]
     digest = hashlib.sha256()
     for rel in sorted(files):
-        if revision:
-            data = git("cat-file", "blob", revision + ":" + rel)
-        else:
-            data = (ROOT / rel).read_bytes()
-            # v2 adds only this final line to the v1 embedded Gate 0 manifest.
-            # Reconstruct the old bytes in the temporary copy. All files must
-            # still match the complete digest before any code can be built.
-            if rel == "ci/trust_core.paths":
-                data = data.removesuffix(b"native/**\n")
+        data = git("cat-file", "blob", revision + ":" + rel)
         digest.update(rel.encode() + b"\0" + hashlib.sha256(data).digest())
         out = dest / rel
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -50,12 +42,11 @@ def copy_control_source(dest, revision=None):
     return digest.hexdigest()
 
 
-def build_control(dest, revision=None):
-    pin = revision or REVISION
-    expected = {REVISION: SOURCE_DIGEST, RELEASE: RELEASE_DIGEST}[pin]
+def build_control(dest, revision):
+    expected = {REVISION: SOURCE_DIGEST, RELEASE: RELEASE_DIGEST}[revision]
     digest = copy_control_source(dest, revision)
     if digest != expected:
-        raise RuntimeError(f"v1 source differs from {pin}: sha256={digest}")
+        raise RuntimeError(f"v1 source differs from {revision}: sha256={digest}")
     host = dest / "control" / "main.go"
     host.parent.mkdir()
     host.write_bytes((HERE / "go_control.go.txt").read_bytes())

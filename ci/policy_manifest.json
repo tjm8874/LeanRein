@@ -49,6 +49,7 @@
     { "go_func": "CanTransitionUsageState", "bridge_theorem": "LeanRein.Bridge.fsm_usage_ledger_reserved_only", "obligation": "LeanRein.Policy.CanTransitionUsageState.spec" },
     { "go_func": "CanRefundLedgerForEffect", "bridge_theorem": "LeanRein.Bridge.peer_joint_refund_guard_sound", "obligation": "LeanRein.Policy.CanRefundLedgerForEffect.spec" },
     { "go_func": "CanAutoReconcileChainBalance", "bridge_theorem": "LeanRein.Bridge.reconcile_chain_balance_safe", "obligation": "LeanRein.Policy.CanAutoReconcileChainBalance.spec" },
+    { "go_func": "CanUseFinalizedTotal", "bridge_theorem": "LeanRein.Bridge.finalized_total_guard", "obligation": "LeanRein.Policy.CanUseFinalizedTotal.spec" },
     { "go_func": "IsTerminalReleaseStage", "bridge_theorem": "LeanRein.Bridge.fsm_release_terminal_yanked", "obligation": "LeanRein.Policy.IsTerminalReleaseStage.spec" },
     { "go_func": "CanTransitionReleaseStage", "bridge_theorem": "LeanRein.Bridge.fsm_release_stage_monotonic", "obligation": "LeanRein.Policy.CanTransitionReleaseStage.spec" },
     { "go_func": "IsTerminalMergeQueueStatus", "bridge_theorem": "LeanRein.Bridge.fsm_merge_queue_terminal", "obligation": "LeanRein.Policy.IsTerminalMergeQueueStatus.spec" },
@@ -74,6 +75,8 @@
     { "go_func": "CanAllowExternalSpaceEgress", "bridge_theorem": "LeanRein.Bridge.space_external_egress_guard", "obligation": "LeanRein.Policy.CanAllowExternalSpaceEgress.spec" },
     { "go_func": "CanJoinSpaceMember", "bridge_theorem": "LeanRein.Bridge.space_join_member_guard", "obligation": "LeanRein.Policy.CanJoinSpaceMember.spec" },
     { "go_func": "CanSetChainEditor", "bridge_theorem": "LeanRein.Bridge.chain_editor_guard", "obligation": "LeanRein.Policy.CanSetChainEditor.spec" },
-    { "go_func": "CanWriteCollabRound", "bridge_theorem": "LeanRein.Bridge.collab_round_guard", "obligation": "LeanRein.Policy.CanWriteCollabRound.spec" }
+    { "go_func": "CanWriteCollabRound", "bridge_theorem": "LeanRein.Bridge.collab_round_guard", "obligation": "LeanRein.Policy.CanWriteCollabRound.spec" },
+    { "go_func": "ShouldYankRelease", "bridge_theorem": "LeanRein.Bridge.release_recheck_guard", "obligation": "LeanRein.Policy.ShouldYankRelease.spec" },
+    { "go_func": "MatchesReleaseRecheck", "bridge_theorem": "LeanRein.Bridge.release_recheck_result_guard", "obligation": "LeanRein.Policy.MatchesReleaseRecheck.spec" }
   ]
 }

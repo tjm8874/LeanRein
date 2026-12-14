@@ -387,22 +387,17 @@ func (s *Server) handleRecordReleaseRecheck(w http.ResponseWriter, r *http.Reque
 	if body.RecheckID == "" {
 		body.RecheckID = fmt.Sprintf("rchk-%d", time.Now().UnixNano())
 	}
+	var stage, smoke string
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-		_, e := tx.ExecContext(r.Context(),
-			`INSERT INTO release_rechecks(recheck_id, release_id, target_platform, observed_sha256, check_status, checked_at)
-			 VALUES (?, ?, ?, ?, ?, ?)`,
-			body.RecheckID, relID, body.TargetPlatform, body.ObservedSHA, body.CheckStatus, time.Now().Unix(),
-		)
+		var e error
+		stage, smoke, e = store.RecordReleaseRecheck(r.Context(), tx, body.RecheckID, relID,
+			body.TargetPlatform, body.ObservedSHA, body.CheckStatus, time.Now().Unix())
 		return e
 	})
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
 	}
-	var stage, smoke string
-	_ = s.Store.DB().QueryRowContext(r.Context(),
-		"SELECT release_stage, post_release_smoke_status FROM release_ledgers WHERE release_id = ?", relID,
-	).Scan(&stage, &smoke)
 	writeJSON(w, http.StatusCreated, map[string]any{"release_id": relID, "release_stage": stage, "post_release_smoke_status": smoke})
 }
 

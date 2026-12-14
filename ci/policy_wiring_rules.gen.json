@@ -49,6 +49,7 @@
     {"file": "internal/api/devices_approvals.go", "method": "handleDelegatedApproval", "required_call": "policy.CanAuthorizeApprovalDelegated", "reason": "#167 handleDelegatedApproval must enforce Lean SSOT delegated policy guard via policy.CanAuthorizeApprovalDelegated"},
     {"file": "internal/store/ledger_usage.go", "method": "RecoverStaleRunsAndLeases", "required_call": "policy.CanContinueBoundedScan", "reason": "#169 RecoverStaleRunsAndLeases cursor/slice scans must enforce Lean SSOT bounded scan guard"},
     {"file": "internal/store/ledger_usage.go", "method": "ReconcileChainBalances", "required_call": "policy.CanContinueProgressScan", "reason": "#169 ReconcileChainBalances overflow-checked scan must enforce Lean SSOT progress scan guard"},
+    {"file": "internal/store/ledger_usage.go", "method": "ReconcileChainBalances", "required_call": "policy.CanUseFinalizedTotal", "reason": "#189 verify cursor exhaustion and arithmetic before correcting a chain"},
     {"file": "internal/store/session_index.go", "method": "SessionIndex", "required_call": "policy.CanContinueBoundedScan", "reason": "#169 SessionIndex cursor scan must enforce Lean SSOT bounded scan guard"},
     {"file": "internal/run/loop.go", "method": "CanCompareReplayFingerprints", "required_call": "policy.CanCompareReplayRuns", "reason": "#168 Replay comparison must enforce Lean SSOT config-fingerprint equality gate"},
     {"file": "internal/run/loop.go", "method": "ClassifyReplayOutcome", "required_call": "policy.ClassifyReplayDecision", "reason": "#168 Replay decision classification must delegate to Lean SSOT ClassifyReplayDecision"},
@@ -62,6 +63,10 @@
     {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckInitialChainEditor", "reason": "#179 Validate the cross-family review editor in the same transaction"},
     {"file": "internal/store/chain_editor.go", "method": "CheckCollabRound", "required_call": "policy.CanWriteCollabRound", "reason": "#183 Use the generated rule with chain, connector and recorded family facts"},
     {"file": "internal/api/collab_release.go", "method": "handleCreateCollabRound", "required_call": "store.CheckCollabRound", "reason": "#183 Check the submitted round in the insertion transaction"},
-    {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckCollabRound", "reason": "#183 Check the review round before dispatching reviewers"}
+    {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckCollabRound", "reason": "#183 Check the review round before dispatching reviewers"},
+    {"file": "internal/store/release_recheck.go", "method": "RecordReleaseRecheck", "required_call": "policy.ShouldYankRelease", "reason": "#187 Verify both parent columns against the generated decision in the insert transaction"},
+    {"file": "internal/store/release_recheck.go", "method": "RecordReleaseRecheck", "required_call": "policy.MatchesReleaseRecheck", "reason": "#187 Roll back if a release stage or smoke result disagrees with the decision"},
+    {"file": "internal/api/collab_release.go", "method": "handleRecordReleaseRecheck", "required_call": "store.RecordReleaseRecheck", "reason": "#187 Apply the release recheck rule to API submissions"},
+    {"file": "internal/automation/release_factory.go", "method": "RecheckPublishedAssets", "required_call": "store.RecordReleaseRecheck", "reason": "#187 Apply the release recheck rule to automatically observed asset checks"}
   ]
 }

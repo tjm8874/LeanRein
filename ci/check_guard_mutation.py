@@ -921,6 +921,15 @@ def check_go_behavioral_guard_mutations() -> None:
         mutants.append((name, editor_file, round_line, round_line.replace(condition, "false"),
                         "./internal/api", "TestIssue183RoundParity", "ISSUE_183_ROUND_PARITY"))
 
+    recheck_line = (ROOT / editor_file).read_text().split("func ShouldYankRelease(", 1)[1].splitlines()[1]
+    for name, condition in [
+        ("G22_recheck_ignore_hash", 'status == "hash_mismatch"'),
+        ("G23_recheck_ignore_download", 'status == "download_failed"'),
+    ]:
+        assert recheck_line.lstrip().startswith("if ") and recheck_line.count(condition) == 1
+        mutants.append((name, editor_file, recheck_line, recheck_line.replace(condition, "false"),
+                        "./internal/api", "TestIssue187RecheckParity", "ISSUE_187_RECHECK_PARITY"))
+
     with tempfile.TemporaryDirectory(prefix="leanrein_gomut_") as td:
         tmp_root = pathlib.Path(td) / "repo"
         tmp_root.mkdir()

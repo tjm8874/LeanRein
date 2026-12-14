@@ -153,6 +153,11 @@ theorem CanAutoReconcileChainBalance.correct : CanAutoReconcileChainBalance.spec
   go_verify [CanAutoReconcileChainBalance]
 go_spec CanAutoReconcileChainBalance.correct
 
+theorem CanUseFinalizedTotal.correct : CanUseFinalizedTotal.spec := by
+  intro overflowed hasMore
+  go_verify [CanUseFinalizedTotal]
+go_spec CanUseFinalizedTotal.correct
+
 theorem IsTerminalReleaseStage.correct : IsTerminalReleaseStage.spec := by
   intro stage
   go_verify [IsTerminalReleaseStage]
@@ -409,5 +414,15 @@ theorem CanWriteCollabRound.correct : CanWriteCollabRound.spec := by
   intro update assigned bound recorded lead chainLead family chainFamily model prior
   go_verify [CanWriteCollabRound]
 go_spec CanWriteCollabRound.correct
+
+theorem ShouldYankRelease.correct : ShouldYankRelease.spec := by
+  intro stage status
+  go_verify [ShouldYankRelease]
+go_spec ShouldYankRelease.correct
+
+theorem MatchesReleaseRecheck.correct : MatchesReleaseRecheck.spec := by
+  intro yank prevStage prevSmoke stage smoke
+  go_verify [MatchesReleaseRecheck]
+go_spec MatchesReleaseRecheck.correct
 
 end LeanRein.Policy

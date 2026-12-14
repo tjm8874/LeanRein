@@ -10,6 +10,7 @@
 -/
 
 import LeanRein.LoopGuards
+import LeanRein.ApprovalAcl
 import LeanRein.ReplayAudit
 
 namespace LeanRein.SSOTIr
@@ -337,6 +338,83 @@ private def peerSyntax (sql : Bool) : PeerOps String String :=
 private def peerGo (name args expr : String) : String :=
   "//lean:ensures result == " ++ expr ++ "\nfunc " ++ name ++ "(" ++ args ++ ") bool {\n" ++
   "\tif " ++ expr ++ " {\n\t\treturn true\n\t}\n\treturn false\n}\n"
+
+/-! #187. A missing download fails the smoke check. A readable asset with a
+    different hash fails the checksum check. Both failures stop a published release. -/
+structure ReleaseRecheck where
+  wire : String
+  smokePassed : Bool
+  checksumMatch : Bool
+
+def releaseRechecks : List ReleaseRecheck :=
+  [ ⟨"passed", true, true⟩, ⟨"hash_mismatch", true, false⟩,
+    ⟨"download_failed", false, true⟩ ]
+
+def ReleaseRecheck.passed (r : ReleaseRecheck) := r.smokePassed && r.checksumMatch
+def recheckSource := "published"
+def recheckTarget := "yanked"
+
+def shouldYankReleaseSpec {α β} (o : PeerOps α β) (stage status : β) : α :=
+  let failures := (releaseRechecks.filter (fun r => !r.passed)).map (·.wire)
+  let failed := failures.tail.foldl (fun acc s => o.either acc (o.eq status s))
+    (o.eq status failures.head!)
+  o.both (o.eq stage recheckSource) failed
+
+def recheckNextStage (stage status : String) : String :=
+  if shouldYankReleaseSpec (peerBool id) stage status then recheckTarget else stage
+
+private def releaseStatus (stage : String) : ApprovalAcl.ReleaseStatus :=
+  match stage with
+  | "published" => .published
+  | "yanked" => .yanked
+  | "smoke_verifying" => .verifying
+  | _ => .draft
+
+theorem recheck_published_failures_only (stage status : String) :
+    shouldYankReleaseSpec (peerBool id) stage status = true ↔
+      stage = "published" ∧ (status = "hash_mismatch" ∨ status = "download_failed") := by
+  change (decide (stage = "published") && (decide (status = "hash_mismatch") ||
+    decide (status = "download_failed"))) = true ↔ _
+  simp
+
+/-- Check the exact wire transition, its FSM edge, and the original abstract
+    post-release rule, including all four pre-publication stages. -/
+theorem recheck_agrees_with_approval :
+    releaseStagesFSM.states.all (fun stage => releaseRechecks.all (fun r =>
+      let next := recheckNextStage stage r.wire
+      (next == if stage == "published" && !r.passed then "yanked" else stage) &&
+      (next == stage || releaseStagesFSM.canTransition stage next) &&
+      decide (releaseStatus next =
+        ApprovalAcl.applyPostReleaseRecheck (releaseStatus stage) r.smokePassed r.checksumMatch))) = true := by
+  decide
+
+/-- The trigger must update both columns or preserve both, including the smoke
+    status of an already withdrawn release. -/
+def recheckResultSpec {α β} (o : PeerOps α β) (yank : α)
+    (prevStage prevSmoke stage smoke : β) : α :=
+  o.either (o.both yank (o.both (o.eq stage recheckTarget) (o.eq smoke recheckTarget)))
+    (o.both (o.neg yank) (o.both (o.same stage prevStage) (o.same smoke prevSmoke)))
+
+theorem recheck_result_exact (yank : Bool) (prevStage prevSmoke stage smoke : String) :
+    recheckResultSpec (peerBool id) yank prevStage prevSmoke stage smoke = true ↔
+      (stage, smoke) = if yank then ("yanked", "yanked") else (prevStage, prevSmoke) := by
+  cases yank <;> simp [recheckResultSpec, peerBool, recheckTarget]
+
+def renderRecheckGo : String :=
+  peerGo "ShouldYankRelease" "stage, status string"
+    (shouldYankReleaseSpec (peerSyntax false) "stage" "status") ++ "\n" ++
+  peerGo "MatchesReleaseRecheck" "yank bool, prevStage, prevSmoke, stage, smoke string"
+    (recheckResultSpec (peerSyntax false) "yank" "prevStage" "prevSmoke" "stage" "smoke")
+
+/-- The closed NOT NULL CHECK domain lets SQL exclude successes. Keep the exact
+    sqlite_master text installed by previous releases, including whitespace. -/
+def renderRecheckTrigger : String :=
+  let failures := String.intercalate " AND " ((releaseRechecks.filter (·.passed)).map
+    (fun r => "NEW.check_status != '" ++ r.wire ++ "'"))
+  "CREATE TRIGGER release_recheck_auto_yank\nAFTER INSERT ON release_rechecks\n" ++
+  "WHEN " ++ failures ++ "\nBEGIN\n  UPDATE release_ledgers\n" ++
+  "     SET release_stage = '" ++ recheckTarget ++ "', post_release_smoke_status = '" ++ recheckTarget ++ "'\n" ++
+  "   WHERE release_id = NEW.release_id AND release_stage = '" ++ recheckSource ++ "';\nEND;"
 
 def renderPeerGo : String :=
   let o := peerSyntax false
@@ -930,7 +1008,7 @@ def allSchemaEnumDomains : List SchemaEnumDomain :=
   , { tableName := "release_asset_receipts", columnName := "target_platform", allowedValues := ["darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"] }
   , { tableName := "release_asset_receipts", columnName := "upload_status", allowedValues := ["uploaded", "smoke_verified", "hash_mismatch"] }
   , { tableName := "release_rechecks", columnName := "target_platform", allowedValues := ["darwin/arm64", "windows/arm64", "windows/amd64", "linux/arm64", "linux/amd64"] }
-  , { tableName := "release_rechecks", columnName := "check_status", allowedValues := ["passed", "hash_mismatch", "download_failed"] }
+  , { tableName := "release_rechecks", columnName := "check_status", allowedValues := releaseRechecks.map (·.wire) }
   , { tableName := "defect_gate_ledger", columnName := "discovered_by_kind", allowedValues := ["cross_family_peer", "surprise_qa", "planted_fault", "human_review", "post_release_smoke"] }
   , { tableName := "defect_gate_ledger", columnName := "distilled_kind", allowedValues := ["lean_theorem", "sqlite_constraint", "ci_gate_test"] }
   , { tableName := "usage_ledger", columnName := "unit_kind", allowedValues := ["tokens", "audio_sec", "image_count", "video_sec", "fixed_call", "gpu_ms"] }
@@ -991,6 +1069,7 @@ def renderAllSQLTriggersBlock : String :=
     , renderEditorTrigger true
     , renderRoundTrigger false
     , renderRoundTrigger true
+    , renderRecheckTrigger
     , renderSpaceMemberGuardTrigger false
     , renderSpaceMemberGuardTrigger true
     , renderRevokeCascadesSpaceMembersTrigger
@@ -1180,7 +1259,8 @@ def renderGoMachines : String :=
   "\t\treturn \"approved_completed\"\n" ++
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
-  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderRoundGo
+  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderRoundGo ++ "\n" ++
+  renderRecheckGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1437,6 +1517,9 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/store/ledger_usage.go", method := "ReconcileChainBalances"
       requiredCall := "policy.CanContinueProgressScan"
       reason := "#169 ReconcileChainBalances overflow-checked scan must enforce Lean SSOT progress scan guard" }
+  , { file := "internal/store/ledger_usage.go", method := "ReconcileChainBalances"
+      requiredCall := "policy.CanUseFinalizedTotal"
+      reason := "#189 verify cursor exhaustion and arithmetic before correcting a chain" }
   , { file := "internal/store/session_index.go", method := "SessionIndex"
       requiredCall := "policy.CanContinueBoundedScan"
       reason := "#169 SessionIndex cursor scan must enforce Lean SSOT bounded scan guard" }
@@ -1479,6 +1562,18 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/run/collab.go", method := "RunCrossFamilyReview"
       requiredCall := "store.CheckCollabRound"
       reason := "#183 Check the review round before dispatching reviewers" }
+  , { file := "internal/store/release_recheck.go", method := "RecordReleaseRecheck"
+      requiredCall := "policy.ShouldYankRelease"
+      reason := "#187 Verify both parent columns against the generated decision in the insert transaction" }
+  , { file := "internal/store/release_recheck.go", method := "RecordReleaseRecheck"
+      requiredCall := "policy.MatchesReleaseRecheck"
+      reason := "#187 Roll back if a release stage or smoke result disagrees with the decision" }
+  , { file := "internal/api/collab_release.go", method := "handleRecordReleaseRecheck"
+      requiredCall := "store.RecordReleaseRecheck"
+      reason := "#187 Apply the release recheck rule to API submissions" }
+  , { file := "internal/automation/release_factory.go", method := "RecheckPublishedAssets"
+      requiredCall := "store.RecordReleaseRecheck"
+      reason := "#187 Apply the release recheck rule to automatically observed asset checks" }
   ]
 
 theorem release_yanked_absorbing_and_published_yank_only :
