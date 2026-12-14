@@ -2,14 +2,14 @@
   "schema_version": 1,
   "status": "PASS",
   "repo_name": "LeanRein",
-  "files_scanned": 51,
+  "files_scanned": 52,
   "go_parser": "go_ast",
-  "go_files_parsed": 50,
+  "go_files_parsed": 51,
   "lean_spec": {
     "lean_files": 25,
-    "theorems_indexed": 238,
-    "ssot_exported_symbols": 89,
-    "extracted_model_defs": 111
+    "theorems_indexed": 244,
+    "ssot_exported_symbols": 90,
+    "extracted_model_defs": 113
   },
   "overall": {
     "constants": {
@@ -22,32 +22,32 @@
       "verified_pct": 16.34
     },
     "functions": {
-      "total": 441,
-      "l1_generated_or_extracted": 82,
-      "l2_ssot_wired": 60,
+      "total": 443,
+      "l1_generated_or_extracted": 85,
+      "l2_ssot_wired": 61,
       "l3_theorem_anchored": 11,
-      "unverified": 288,
-      "ssot_wired_pct": 32.2,
-      "verified_pct": 34.69,
-      "loc_total": 11683,
-      "ssot_wired_loc_pct": 32.84,
-      "verified_loc_pct": 38.3
+      "unverified": 286,
+      "ssot_wired_pct": 32.96,
+      "verified_pct": 35.44,
+      "loc_total": 11712,
+      "ssot_wired_loc_pct": 33.15,
+      "verified_loc_pct": 38.64
     },
     "decisions": {
-      "total": 1809,
-      "lean_guarded": 254,
-      "theorem_anchored": 191,
-      "unverified": 1364,
-      "lean_guarded_pct": 14.04,
-      "verified_pct": 24.6,
-      "unverified_magic_literals": 486,
+      "total": 1814,
+      "lean_guarded": 261,
+      "theorem_anchored": 192,
+      "unverified": 1361,
+      "lean_guarded_pct": 14.39,
+      "verified_pct": 24.97,
+      "unverified_magic_literals": 484,
       "branches": {
-        "total": 1670,
-        "lean_guarded": 245,
-        "theorem_anchored": 155,
-        "unverified": 1270,
-        "lean_guarded_pct": 14.67,
-        "verified_pct": 23.95
+        "total": 1675,
+        "lean_guarded": 252,
+        "theorem_anchored": 156,
+        "unverified": 1267,
+        "lean_guarded_pct": 15.04,
+        "verified_pct": 24.36
       },
       "loops": {
         "total": 139,
@@ -70,32 +70,32 @@
       "verified_pct": 21.02
     },
     "functions": {
-      "total": 172,
-      "l1_generated_or_extracted": 82,
-      "l2_ssot_wired": 30,
+      "total": 174,
+      "l1_generated_or_extracted": 85,
+      "l2_ssot_wired": 31,
       "l3_theorem_anchored": 3,
-      "unverified": 57,
-      "ssot_wired_pct": 65.12,
-      "verified_pct": 66.86,
-      "loc_total": 3553,
-      "ssot_wired_loc_pct": 81.85,
-      "verified_loc_pct": 84.72
+      "unverified": 55,
+      "ssot_wired_pct": 66.67,
+      "verified_pct": 68.39,
+      "loc_total": 3573,
+      "ssot_wired_loc_pct": 82.65,
+      "verified_loc_pct": 85.5
     },
     "decisions": {
-      "total": 607,
-      "lean_guarded": 232,
+      "total": 610,
+      "lean_guarded": 239,
       "theorem_anchored": 99,
-      "unverified": 276,
-      "lean_guarded_pct": 38.22,
-      "verified_pct": 54.53,
-      "unverified_magic_literals": 116,
+      "unverified": 272,
+      "lean_guarded_pct": 39.18,
+      "verified_pct": 55.41,
+      "unverified_magic_literals": 114,
       "branches": {
-        "total": 578,
-        "lean_guarded": 223,
+        "total": 581,
+        "lean_guarded": 230,
         "theorem_anchored": 79,
-        "unverified": 276,
-        "lean_guarded_pct": 38.58,
-        "verified_pct": 52.25
+        "unverified": 272,
+        "lean_guarded_pct": 39.59,
+        "verified_pct": 53.18
       },
       "loops": {
         "total": 29,
@@ -119,32 +119,32 @@
         "verified_pct": 40.74
       },
       "functions": {
-        "total": 382,
-        "l1_generated_or_extracted": 56,
-        "l2_ssot_wired": 60,
+        "total": 384,
+        "l1_generated_or_extracted": 57,
+        "l2_ssot_wired": 61,
         "l3_theorem_anchored": 11,
         "unverified": 255,
-        "ssot_wired_pct": 30.37,
-        "verified_pct": 33.25,
-        "loc_total": 10971,
-        "ssot_wired_loc_pct": 30.94,
-        "verified_loc_pct": 36.75
+        "ssot_wired_pct": 30.73,
+        "verified_pct": 33.59,
+        "loc_total": 11000,
+        "ssot_wired_loc_pct": 31.04,
+        "verified_loc_pct": 36.89
       },
       "decisions": {
-        "total": 1734,
-        "lean_guarded": 219,
-        "theorem_anchored": 191,
-        "unverified": 1324,
-        "lean_guarded_pct": 12.63,
-        "verified_pct": 23.64,
+        "total": 1739,
+        "lean_guarded": 221,
+        "theorem_anchored": 192,
+        "unverified": 1326,
+        "lean_guarded_pct": 12.71,
+        "verified_pct": 23.75,
         "unverified_magic_literals": 439,
         "branches": {
-          "total": 1595,
-          "lean_guarded": 210,
-          "theorem_anchored": 155,
-          "unverified": 1230,
-          "lean_guarded_pct": 13.17,
-          "verified_pct": 22.88
+          "total": 1600,
+          "lean_guarded": 212,
+          "theorem_anchored": 156,
+          "unverified": 1232,
+          "lean_guarded_pct": 13.25,
+          "verified_pct": 23.0
         },
         "loops": {
           "total": 139,
@@ -168,31 +168,31 @@
       },
       "functions": {
         "total": 59,
-        "l1_generated_or_extracted": 26,
+        "l1_generated_or_extracted": 28,
         "l2_ssot_wired": 0,
         "l3_theorem_anchored": 0,
-        "unverified": 33,
-        "ssot_wired_pct": 44.07,
-        "verified_pct": 44.07,
+        "unverified": 31,
+        "ssot_wired_pct": 47.46,
+        "verified_pct": 47.46,
         "loc_total": 712,
-        "ssot_wired_loc_pct": 62.22,
-        "verified_loc_pct": 62.22
+        "ssot_wired_loc_pct": 65.73,
+        "verified_loc_pct": 65.73
       },
       "decisions": {
         "total": 75,
-        "lean_guarded": 35,
+        "lean_guarded": 40,
         "theorem_anchored": 0,
-        "unverified": 40,
-        "lean_guarded_pct": 46.67,
-        "verified_pct": 46.67,
-        "unverified_magic_literals": 47,
+        "unverified": 35,
+        "lean_guarded_pct": 53.33,
+        "verified_pct": 53.33,
+        "unverified_magic_literals": 45,
         "branches": {
           "total": 75,
-          "lean_guarded": 35,
+          "lean_guarded": 40,
           "theorem_anchored": 0,
-          "unverified": 40,
-          "lean_guarded_pct": 46.67,
-          "verified_pct": 46.67
+          "unverified": 35,
+          "lean_guarded_pct": 53.33,
+          "verified_pct": 53.33
         },
         "loops": {
           "total": 0,
@@ -209,10 +209,10 @@
     {
       "file": "db/schema.sql",
       "unv_consts": 121,
-      "unv_funcs": 33,
-      "unv_decisions": 40,
+      "unv_funcs": 31,
+      "unv_decisions": 35,
       "unv_loops": 0,
-      "magic_literals": 47
+      "magic_literals": 45
     },
     {
       "file": "internal/automation/scm_proxy.go",
@@ -434,6 +434,16 @@
     },
     {
       "path": "internal/api/issue174_175_parity_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue179_test.go",
       "scanned": false,
       "critical": false,
       "generated": false,
@@ -953,6 +963,16 @@
       "generated_rule": null
     },
     {
+      "path": "internal/store/chain_editor.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
       "path": "internal/store/governance_ssot_parity_test.go",
       "scanned": false,
       "critical": false,
@@ -1104,6 +1124,16 @@
     },
     {
       "path": "internal/store/issue178_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue179_test.go",
       "scanned": false,
       "critical": false,
       "generated": false,
