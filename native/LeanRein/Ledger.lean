@@ -8,6 +8,14 @@ open Wire
   let next ← Policy.reserve b estimate
   return next.held - b.held
 
+/-- Exact agreement at the ledger boundary, including a positive reservation
+    that consumes the last available microdollar. -/
+theorem reservation_exact (b : Policy.Budget) (n : Nat) :
+    reservation b n = (Policy.reserve b n).map (fun next => next.held - b.held) ∧
+    reservation b n = (if 0 < n ∧ b.spent + b.held + n ≤ b.limit then some n else none) := by
+  by_cases h : 0 < n ∧ b.spent + b.held + n ≤ b.limit <;>
+    simp [reservation, Policy.reserve, Policy.canReserve, h]
+
 private def addCall (db : SQLite) (id : String) (step estimate : Nat) : IO Unit := do
   modifyOne db "INSERT INTO calls(run,step,phase,estimate,held,spent) VALUES(?1,?2,'reserved',?3,?3,0)"
     [.s id, .n step, .n estimate]
