@@ -10,6 +10,8 @@ module.exports=async function pagination(browser,url) {
     ({session_id,run_id,parent_session_id,title:session_id,status:run_id?"running":""});
   const head=[row("new","r1","parent"),row("old","r0")];
   const tail=[row("old","r2"),row("empty"),row("parent","rp")];
+  const last=[row("deep","r3")];
+  let hit="r2";
   let mode="ok", lastRun="", lastSession="";
   page.on("pageerror",e=>failures.push(e.message));
   await page.route("**/op",async route=>{
@@ -24,11 +26,11 @@ module.exports=async function pagination(browser,url) {
       if (cursor==="") result={sessions:head,has_more:true,next_cursor:"next_1"};
       else if (cursor==="next_1") result={sessions:mode==="deleted"?tail.slice(1):tail,
         has_more:true,next_cursor:mode==="cycle"?"next_1":"next_2"};
-      else if (cursor==="next_2") result={sessions:[row("deep","r3")],has_more:false,next_cursor:""};
+      else if (cursor==="next_2") result={sessions:last,has_more:false,next_cursor:""};
       else throw Error("unknown cursor");
       break;
     }
-    case "search": result={results:[{session_id:"old",run_id:"r2",text_content:"exact hit"}]}; break;
+    case "search": result={results:[{session_id:"old",run_id:hit,text_content:"exact hit"}]}; break;
     case "events": lastSession=op.target; result={events:[{event_id:1,kind:"user_msg",
       text_content:"history "+op.target,created_at:1}]}; break;
     case "run": lastRun=op.target; result={status:"running",run_id:op.target}; break;
@@ -41,6 +43,13 @@ module.exports=async function pagination(browser,url) {
   });
   const idle=()=>page.waitForFunction(()=>document.body.getAttribute("aria-busy")==="false");
   const click=async selector=>{await page.click(selector);await idle();};
+  async function search(id) {
+    hit=id;
+    await page.fill("#query","history");
+    await click("#find button");
+    cursors.length=0;
+    await click("#hits button");
+  }
   async function target(session,run) {
     assert.equal(await page.textContent("#session"),session);
     assert.equal(lastSession,session);
@@ -70,9 +79,7 @@ module.exports=async function pagination(browser,url) {
     await target("empty",null);
     await click("#refresh");
     await target("empty",null);
-    await page.fill("#query","history");
-    await click("#find button");
-    await click("#hits button");
+    await search("r2");
     await target("old","r2");
     await click("#more");
     await target("old","r2");
@@ -104,6 +111,42 @@ module.exports=async function pagination(browser,url) {
     mode="ok";
     await click("#refresh");
     await target("old","r2");
+    // #197: the first cursor and the old, exhausted last page are unchanged.
+    assert(await page.isHidden("#more"));
+    await click("#sessions button:has-text('new')");
+    await target("new","r1");
+    tail.push(row("old","fresh"));
+    await search("fresh");
+    assert.deepEqual(cursors,["","next_1"],"revisit the middle page for an uncached run");
+    await target("old","fresh");
+    await click("#more");
+    assert(await page.isHidden("#more"));
+    last.push(row("old","later"));
+    await search("later");
+    await unavailable();
+    assert.deepEqual(cursors,["","next_1"],"one continuation at a time");
+    assert(await page.isVisible("#more"));
+    await click("#more");
+    await target("old","later");
+    cursors.length=0;
+    await click("#refresh");
+    assert.deepEqual(cursors,["","next_2"],"known target needs only its page and the first");
+    await target("old","later");
+    // A failed or invalid continuation must not activate a different run.
+    mode="failed";
+    await search("missing");
+    await unavailable();
+    mode="cycle";
+    await click("#refresh");
+    await unavailable();
+    mode="ok";
+    await click("#refresh");
+    await click("#more");
+    await unavailable();
+    assert.equal(lastRun,"later");
+    await page.locator("#compose").dispatchEvent("submit");
+    await idle();
+    assert.deepEqual(mutations,[]);
     assert.deepEqual(failures,[]);
   } finally { await page.close(); }
   console.log("Chrome: pagination, exact search, parent, empty run, refresh and missing target passed");
