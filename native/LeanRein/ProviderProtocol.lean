@@ -45,9 +45,6 @@ private def readUsage (j : Json) (previous : Option Usage) : Except String (Opti
   if let some old := previous then
     if promptTokens < old.promptTokens || completionTokens < old.completionTokens then
       throw "invalid_usage"
-    if old.costMicroUsd.any (fun a => costMicroUsd.any (· < a)) then throw "invalid_usage"
-    if old.promptTokens == promptTokens && old.completionTokens == completionTokens then
-      costMicroUsd := costMicroUsd.orElse (fun _ => old.costMicroUsd)
   return some { promptTokens, completionTokens, costMicroUsd }
 
 private def strField (j : Json) (key : String) : Except String String := do
@@ -105,6 +102,8 @@ structure Reply where
   bytes : Nat := 0
   calls : Array ToolCall := #[]
   usage : Option Usage := none
+  /-- Lower bound for later reports, never a substitute for a missing final bill. -/
+  lastExplicitCost : Option Nat := none
   usageCurrent : Bool := false
   finishReason : String := ""
   sawChoice : Bool := false
@@ -115,9 +114,12 @@ def ingest (s : Reply) (payload : String) (stream : Bool) : Except String (Reply
   let j ← parseJson payload
   if !(j.getObjValD "error").isNull then throw "provider_error"
   let usage ← readUsage j s.usage
+  let price := usage.bind (·.costMicroUsd)
+  if s.lastExplicitCost.any (fun old => price.any (· < old)) then throw "invalid_usage"
+  let lastExplicitCost := price.orElse fun _ => s.lastExplicitCost
   let choices := j.getObjValD "choices"
   if stream && !(j.getObjValD "usage").isNull && (choices == .arr #[] || choices.isNull) then
-    return ({ s with usage, usageCurrent := true }, "")
+    return ({ s with usage, lastExplicitCost, usageCurrent := true }, "")
   let .arr #[choice] := choices | throw "invalid_choices"
   let index := choice.getObjValD "index"
   if !index.isNull && index != .num 0 then throw "invalid_choice_index"
@@ -148,7 +150,7 @@ def ingest (s : Reply) (payload : String) (stream : Bool) : Except String (Reply
       !v.isNull && v != .str "")
   let usageCurrent := !(j.getObjValD "usage").isNull || (s.usageCurrent && !generated)
   let parts := if delta.isEmpty then s.parts else s.parts.push delta
-  return ({ parts, bytes, calls, usage, usageCurrent, finishReason, sawChoice := true }, delta)
+  return ({ parts, bytes, calls, usage, lastExplicitCost, usageCurrent, finishReason, sawChoice := true }, delta)
 
 def finish (s : Reply) (allowed : Array String) (token : String) : Except String Result := do
   unless s.sawChoice do throw "missing_choice"

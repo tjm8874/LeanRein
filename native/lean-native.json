@@ -19,7 +19,7 @@
     {
       "rule": "LeanRein.Policy.reserve",
       "caller": "LeanRein.Store.reservation",
-      "theorems": ["LeanRein.Policy.reserve_safe"]
+      "theorems": ["LeanRein.Policy.reserve_safe", "LeanRein.Store.reservation_exact"]
     },
     {
       "rule": "LeanRein.Policy.dispatchable",
@@ -48,7 +48,7 @@
     }
   ],
   "probes": [
-    {"id": "version", "args": ["version"], "stdout": "LeanRein 2.0.0\n"},
+    {"id": "version", "args": ["version"], "stdout": "LeanRein 2.0.1\n"},
     {
       "id": "exact-limit",
       "args": ["check-budget", "150", "42", "8", "100"],

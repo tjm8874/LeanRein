@@ -21,6 +21,7 @@ import threading
 NATIVE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(NATIVE / "comparison"))
 from scenario import API, WAIT, equal, events, require
+import totals
 
 ROOT = "/api/v2"
 TOKEN = "synthetic-run-credential-123"
@@ -54,9 +55,15 @@ class Model(BaseHTTPRequestHandler):
         if not self.server.replies:
             self.send_error(500)
             return
-        value = json.dumps(self.server.replies.pop(0), ensure_ascii=False).encode()
+        reply = self.server.replies.pop(0)
+        stream = isinstance(reply, list)
+        if stream:
+            value = b"".join(b"data: " + json.dumps(event).encode() + b"\n\n"
+                             for event in reply) + b"data: [DONE]\n\n"
+        else:
+            value = json.dumps(reply, ensure_ascii=False).encode()
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
         self.send_header("Content-Length", str(len(value)))
         self.end_headers()
         self.wfile.write(value)
@@ -254,6 +261,76 @@ def boundaries(binary, root, model):
     return [row[0] for row in variants]
 
 
+def usage_gap(binary, root, model):
+    state = root / "usage-gap"
+    model.replies = [[
+        {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost_micro_usd": 100}},
+        {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 2}},
+        {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 3, "cost_micro_usd": 1}},
+    ]]
+    with service(binary, state, model) as (api, _):
+        path, run, _ = run_to_end(api, {"prompt": "sample", "idempotency_key": "gap"})
+        equal((run["status"], run["reason"], run["billing_state"], run["spent_micro_usd"],
+               run["reserved_micro_usd"]), ("failed", "invalid_usage", "reconcile_required", 0, 100),
+              "contradictory cumulative cost")
+        equal(api.call("/budget")["available_micro_usd"], 50, "no new credit")
+    with service(binary, state, model) as (api, _):
+        equal(api.call(path), run, "hold survives restart")
+        equal(api.call("/runs?pending=1")["runs"][0]["run_id"], run["run_id"], "pending ledger")
+    equal(len(model.seen), 1, "no retry")
+    return {"reason": run["reason"], "reserved_micro_usd": run["reserved_micro_usd"]}
+
+
+def budget_totals(binary, root, model):
+    state = root / "totals"
+    with service(binary, state, model) as (api, _):
+        equal(api.call("/budget")["available_micro_usd"], 150, "fresh ledger")
+    dbfile = "native-v2.sqlite3"
+    with closing(sqlite3.connect(state / dbfile)) as db:
+        totals.transitions(db)
+        metrics = totals.measure(db)
+    model.replies = [answer("paid", 50), answer("unknown", None)]
+    with service(binary, state, model) as (api, _):
+        run_to_end(api, {"prompt": "settle", "idempotency_key": "settle"})
+        _, pending, _ = run_to_end(api, {"prompt": "hold", "idempotency_key": "hold"})
+        equal(pending["reserved_micro_usd"], 100, "exact remaining amount")
+        before = api.call("/budget")
+    with closing(sqlite3.connect(state / dbfile)) as db:
+        totals.check(db, (50, 100))
+        totals.old_format(db)
+    # Force a DDL error midway through a migration. No partial install may survive.
+    broken = Path(shutil.copytree(state, root / "migration-failure"))
+    with closing(sqlite3.connect(broken / dbfile)) as db:
+        db.execute("CREATE INDEX active_runs ON runs(status)")
+    reject(binary, broken, model)
+    with closing(sqlite3.connect(broken / dbfile)) as db:
+        equal(totals.row(db, "PRAGMA user_version"), (1,), "revision rolled back")
+        equal(db.execute("SELECT name FROM sqlite_schema WHERE name='budget_totals'").fetchall(),
+              [], "no partial migration")
+        equal(totals.row(db, totals.HISTORY), (50, 100), "original history preserved")
+    for _ in range(2):
+        with service(binary, state, model) as (api, _):
+            equal(api.call("/budget"), before, "idempotent upgrade")
+    with closing(sqlite3.connect(state / dbfile)) as db:
+        equal(totals.row(db, "PRAGMA user_version"), (2,), "schema upgraded")
+        totals.check(db, (50, 100))
+    for name, sql in [("drift", "UPDATE budget_totals SET spent=0"),
+                      ("missing", "DROP TRIGGER calls_total_update")]:
+        clone = Path(shutil.copytree(state, root / name))
+        with closing(sqlite3.connect(clone / dbfile)) as db, db:
+            db.execute(sql)
+        reject(binary, clone, model)
+    model.replies = [answer("over", 201)]
+    with service(binary, root / "overrun", model) as (api, _):
+        run_to_end(api, {"prompt": "over", "idempotency_key": "over"})
+        info = api.call("/budget")
+        equal((info["available_micro_usd"], info["over_limit_micro_usd"]), (0, 51), "debt")
+    with closing(sqlite3.connect(root / "overrun" / dbfile)) as db:
+        totals.check(db, (201, 0))
+    return metrics
+
+
 def storage(binary, root, model):
     state = root / "state"
     model.replies = [answer("final")]
@@ -310,7 +387,7 @@ def main():
         thread = threading.Thread(target=model.serve_forever, daemon=True)
         thread.start()
         try:
-            for check in (protocol, tools, boundaries, storage):
+            for check in (protocol, tools, boundaries, usage_gap, budget_totals, storage):
                 model.seen, model.replies = [], []
                 result[check.__name__] = check(binary, Path(folder).resolve(), model)
                 equal(model.replies, [], "all responses consumed")

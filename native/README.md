@@ -1,10 +1,12 @@
-# LeanRein v2.0.0
+# LeanRein v2.0.1
 
-[日本語](README.ja.md) · [OpenAPI 3.1](openapi.v2.json) · [Linux amd64 release](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.0) · [Dependencies and evidence](DEPENDENCIES.md)
+[日本語](README.ja.md) · [OpenAPI 3.1](openapi.v2.json) · [Linux amd64 release](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.1) · [Dependencies and evidence](DEPENDENCIES.md)
 
 Start a model run from an application, stream its output, cancel work and recover accounting across restarts. The service runs as a single native executable. Lean 4 implements the application, HTTP server, outbound client, policy and tool loop. LeanSQLite provides the SQLite C binding.
 
 **Compatibility.** v2 uses a separate state directory and API. Keep [Go v1.19.0](https://github.com/tjm8874/LeanRein/releases/tag/v1.19.0) for the legacy 72 operations, GUI, MCP endpoint, v1 database and provider-specific adapters. Both versions can run on different ports with separate data.
+
+**Upgrading from v2.0.0.** Stop the service and back up the entire state directory. The first start migrates the database to revision 2 and initializes the spending and reservation totals from the call history. Each write updates the totals in the same transaction. Startup checks them against the full history. The old executable cannot open the upgraded database. Rolling back requires the original backup and separate reconciliation of any subsequent charges.
 
 ## Start on Linux amd64
 
@@ -13,8 +15,8 @@ Run an OpenAI-compatible service on the same host or VM. It must accept `POST /v
 ```sh
 set -eu
 umask 077
-base=https://github.com/tjm8874/LeanRein/releases/download/v2.0.0
-file=leanrein-v2.0.0-linux-amd64.tar.gz
+base=https://github.com/tjm8874/LeanRein/releases/download/v2.0.1
+file=leanrein-v2.0.1-linux-amd64.tar.gz
 curl -fLO "$base/$file"
 curl -fLO "$base/SHA256SUMS.txt"
 grep -F "  $file" SHA256SUMS.txt | sha256sum --check -
@@ -28,6 +30,8 @@ cd leanrein-v2
 ```
 
 Wait for `LISTEN 127.0.0.1:8080`. An ephemeral listener with `--port 0` prints the selected port. Both endpoints use IPv4 loopback. A trusted local gateway can handle remote routing, credentials and TLS when cloud access is needed. Pass a local provider bearer credential in `LEANREIN_PROVIDER_TOKEN` only if required. Model prompts cannot select a destination.
+
+When creating a new state directory, run `sync -f "$HOME/leanrein-v2-state"` in another terminal after the service starts and confirm success before the first request. Use the actual state path. An abrupt VM reset during initial setup can otherwise lose credential files.
 
 Use a dedicated empty directory or a new leaf in a trusted parent. The service sets directory permissions to 0700, creates separate `api.token` and `operator.token` files with mode 0600 and takes an exclusive process lock. Isolate each tenant with a separate service, data directory and OS account or VM. Keep application clients away from the state directory. Give each client only the credential for its role.
 
@@ -75,6 +79,7 @@ The budget covers the lifetime of the state directory. A microdollar is one mill
 
 - The service accepts a coherent final `usage` with integer `prompt_tokens` and `completion_tokens`. It reads integer `cost_micro_usd` or decimal `cost` in USD, rounded to the nearest microdollar with ties up. Both fields must agree if supplied. An explicit zero is known.
 - When only token counts are returned, supply both `--input-micro-usd-per-ktok` and `--output-micro-usd-per-ktok` to enable configured pricing. The service rounds the combined cost up once per call. Set both rates to zero only for a confirmed free service. Without a supported bill or a configured calculation, the reservation stays open. A completed answer can have an unresolved bill.
+- A decreasing cumulative cost within one response causes `invalid_usage` and leaves the reservation pending, even across unpriced usage records. An earlier partial price never serves as a missing final bill.
 - A known failure before send releases the hold. At restart, unfinished work becomes `interrupted`. Queued calls are refunded and possibly dispatched work keeps the original estimate until its cost is established. Partial text stays readable. Nothing is automatically resent. Cancellation stops new steps and requests connection closure. Pending OS writes may still finish. Neither disconnect nor cancellation proves the provider stopped billing.
 - Inspect `rein_api "$url/runs?pending=1"`. After verifying a receipt, replace the example amount, run ID and reference below. Only the operator credential can perform this operation. Give it to a separate operator, never to the model.
 
@@ -102,7 +107,7 @@ State includes plaintext prompts, context, output and local credentials. Protect
 
 ## Reproduce the build
 
-Use the v2.0.0 source tree with Python 3.11+, Git, elan and Lean 4.36.0. A normal build needs one pinned dependency. Run from the repository root.
+Use the v2.0.1 source tree with Python 3.11+, Git, elan and Lean 4.36.0. A normal build needs one pinned dependency. Run from the repository root.
 
 ```sh
 elan toolchain install leanprover/lean4:v4.36.0
@@ -120,7 +125,7 @@ go mod download
 python3 -B native/verify.py --factory "$work/factory" --out "$work/verified"
 ```
 
-[Comparison methodology](https://github.com/tjm8874/LeanRein/blob/v2.0.0/native/comparison/README.md) explains the deterministic loopback scenarios. To additionally exercise an installed CPU-capable `llama-server` with a local instruction model, run the following from the same shell. Use a model that can respond to `Return OK` within 16 tokens. The driver compares token counts and reports both raw strings. The Go control trims whitespace. Billing uses test prices. No weights or external credentials are needed by CI.
+[Comparison methodology](https://github.com/tjm8874/LeanRein/blob/v2.0.1/native/comparison/README.md) explains the deterministic loopback scenarios. To additionally exercise an installed CPU-capable `llama-server` with a local instruction model, run the following from the same shell. Use a model that can respond to `Return OK` within 16 tokens. The driver compares token counts and reports both raw strings. The Go control trims whitespace. Billing uses test prices. No weights or external credentials are needed by CI.
 
 ```sh
 python3 -B native/test_runtime/live.py --server "$(command -v llama-server)" \

@@ -1,8 +1,8 @@
 # LeanRein
 
-**[LeanRein v2.0.0](native/README.md)** is an AI agent harness written in Lean 4. Its [v2 API](native/openapi.v2.json) starts model calls, streams output, cancels work, accounts for usage and recovers durable state after a restart. The primary release target is Linux amd64.
+**[LeanRein v2.0.1](native/README.md)** is an AI agent harness written in Lean 4. Its [v2 API](native/openapi.v2.json) starts model calls, streams output, cancels work, accounts for usage and recovers durable state after a restart. The primary release target is Linux amd64.
 
-[Linux release](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.0) · [Start the service](native/README.md) · [日本語](native/README.ja.md) · [Go comparison](native/comparison/README.md)
+[Linux release](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.1) · [Start the service](native/README.md) · [日本語](native/README.ja.md) · [Go comparison](native/comparison/README.md)
 
 **Existing Go installations** can keep using [v1.19.0](https://github.com/tjm8874/LeanRein/releases/tag/v1.19.0). Pin v1 if you depend on its 72 operations, GUI or MCP endpoint. v2 uses a separate API and state directory. The six sections below describe the Go line.
 

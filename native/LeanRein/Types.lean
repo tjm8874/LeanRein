@@ -6,7 +6,7 @@ import Wire.Printer
 namespace LeanRein
 open Wire
 
-def version := "2.0.0"
+def version := "2.0.1"
 def maxAmount := 1000000000000
 
 structure Config where
