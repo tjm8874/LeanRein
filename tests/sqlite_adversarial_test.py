@@ -2,7 +2,7 @@
 """Gate 3 SQLite Kernel & Adversarial Trigger Suite for LeanRein v0.9.5.
 
 Loads `db/schema.sql` into SQLite 3 with `PRAGMA foreign_keys = ON` and verifies:
-  - Exact schema counts: 51 regular tables, 61 sqlite_master tables (2 trigram FTS5), 48 triggers
+  - Exact table and trigger counts from the Lean-generated SQL contract
   - Principals & peer_connectors transport x trust_zone & official_harness_acp human owner binding
   - Project last-owner protection, non-human admin block, and revocation cascades
   - Space members 2-axis egress & workspace_worktree prohibition for external_cloud / ACP
@@ -121,6 +121,125 @@ def check_editor_vectors(con: sqlite3.Connection) -> int:
     return len(rows) + 2
 
 
+def check_publication_history(con: sqlite3.Connection) -> int:
+    """#199: start with a draft, keep rel_095 as an unrelated release."""
+    rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["publication_vectors"]
+    frozen = {(v["stage"], v["stamped"]): v["frozen"] for v in rows}
+    stages = ("merged", "tagged", "assets_uploading", "smoke_verifying", "published", "yanked")
+    assert len(rows) == len(frozen) == 12
+    for stage in stages:
+        for stamped in (False, True):
+            assert frozen[stage, stamped] == (stage == "published" or stamped)
+
+    def snapshot():
+        return tuple(con.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
+                     for table in ("release_ledgers", "release_asset_receipts", "release_rechecks"))
+
+    count = 0
+
+    def probe(sql: str, reason: str | None, affected: int = 1):
+        nonlocal count
+        before = snapshot()
+        con.execute("SAVEPOINT receipt_write")
+        try:
+            try:
+                n = con.execute(sql).rowcount
+            except sqlite3.IntegrityError as exc:
+                assert reason and reason in str(exc), (sql, str(exc), reason)
+                assert snapshot() == before, sql
+            else:
+                assert reason is None and n == affected, (sql, n, reason)
+                assert snapshot() != before, sql
+            count += 1
+        finally:
+            con.execute("ROLLBACK TO receipt_write")
+            con.execute("RELEASE receipt_write")
+
+    draft = """INSERT OR REPLACE INTO release_ledgers VALUES ('r199','proj1','v1.9.9','#199','task',NULL,
+        '1.9.9','{"g0":"passed"}','sha','sha','sha','tree','{"go":"1.27"}','{}','ap199','merged','pending',NULL,NULL,NULL)"""
+    update = "UPDATE release_asset_receipts SET verified_at=verified_at+1 WHERE release_id='r199'"
+    delete = "DELETE FROM release_asset_receipts WHERE release_id='r199' AND target_platform='linux/amd64'"
+    reason = "published release_asset_receipts"
+    protected = "published release cannot be replaced"
+    initial = snapshot()
+    con.execute("SAVEPOINT history_fixture")
+    try:
+        con.execute("""INSERT INTO approval_challenges VALUES
+            ('ch199','ap199','proj1','dev_charm','scm_release','tag:v1.9.9','args199','sum199',1100,1500,NULL)""")
+        con.execute("""INSERT INTO approvals VALUES ('ap199','proj1','run1','run1',NULL,'human:owner','owner',
+            'scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v1.9.9','args199',
+            'release v1.9.9','sum199',7500,2000,5000,'approved','dev_charm','ch199','biometric_sig_release_199',
+            'hardware_biometric','human:owner',1210,NULL)""")
+        con.execute(draft)
+        con.execute("""INSERT INTO release_asset_receipts SELECT 'r199',target_platform,asset_sha256,byte_size,
+            upload_status,verified_at FROM release_asset_receipts WHERE release_id='rel_095'""")
+        receipts = "SELECT * FROM release_asset_receipts WHERE release_id='r199' ORDER BY target_platform"
+        original = con.execute(receipts).fetchall()
+        assert len(original) == 5
+        probe("UPDATE release_ledgers SET published_at=0 WHERE release_id='r199'", "first publication")
+        probe("""UPDATE release_ledgers SET release_stage='published',post_release_smoke_status='passed'
+            WHERE release_id='r199'""", "CHECK constraint failed")
+
+        for stage, status in [(s, None) for s in stages] + [("published", "hash_mismatch"), ("published", "download_failed")]:
+            con.execute("SAVEPOINT history_case")
+            try:
+                # Zero is a valid timestamp. Absence is represented only by NULL.
+                stamp = 0 if stage == "published" else None
+                con.execute("""UPDATE release_ledgers SET release_stage=?,post_release_smoke_status=?,published_at=?
+                    WHERE release_id='r199'""", (stage, "passed" if stamp is not None else "pending", stamp))
+                if status:
+                    con.execute("INSERT INTO release_rechecks VALUES ('rc199','r199','linux/amd64','bad',?,1350)", (status,))
+                observed = con.execute("SELECT release_stage,published_at FROM release_ledgers WHERE release_id='r199'").fetchone()
+                assert observed == ("yanked" if status else stage, stamp)
+                locked = frozen[observed[0], stamp is not None]
+                probe(update, reason if locked else None, 5)
+                probe(delete, reason if locked else None)
+                if locked:
+                    for value in ("NULL", "1"):
+                        probe(f"UPDATE release_ledgers SET published_at={value} WHERE release_id='r199'", "first publication")
+                    probe("UPDATE release_ledgers SET release_id='renamed' WHERE release_id='r199'", "identity is immutable")
+                    probe("DELETE FROM release_ledgers WHERE release_id='r199'", "published release cannot be deleted")
+                    probe(draft, protected)
+                    probe(draft.replace("'r199'", "'other'"), protected)
+                    probe("UPDATE OR REPLACE release_ledgers SET release_id='r199' WHERE release_id='rel_095'", protected)
+                    probe("""INSERT OR REPLACE INTO release_asset_receipts
+                        VALUES ('r199','linux/amd64','replaced',1,'smoke_verified',1)""", reason)
+                    probe("""UPDATE OR REPLACE release_asset_receipts SET release_id='r199'
+                        WHERE release_id='rel_095' AND target_platform='linux/amd64'""", reason)
+                    probe("""UPDATE OR REPLACE release_asset_receipts SET rowid=(SELECT rowid FROM release_asset_receipts
+                        WHERE release_id='r199' LIMIT 1) WHERE release_id='rel_095' AND target_platform='linux/amd64'""", reason)
+                    if not status:
+                        probe("""UPDATE release_ledgers SET release_stage='yanked',published_at=NULL
+                            WHERE release_id='r199'""", "first publication")
+                if status == "hash_mismatch":
+                    # Each original statement must now succeed with the corresponding
+                    # published-only mutation. A syntax error or wrong rejection fails the test.
+                    for name, sql, n in (("release_receipt_after_publish_guard", update, 5),
+                                         ("release_receipt_after_publish_del_guard", delete, 1)):
+                        ddl = con.execute("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name=?", (name,)).fetchone()[0]
+                        old = ddl.replace(" OR l.published_at IS NOT NULL", "")
+                        assert old != ddl
+                        con.execute("SAVEPOINT published_only")
+                        try:
+                            con.execute("DROP TRIGGER " + name)
+                            con.execute(old)
+                            probe(sql, None, n)
+                        finally:
+                            con.execute("ROLLBACK TO published_only")
+                            con.execute("RELEASE published_only")
+                        probe(sql, reason)
+                assert con.execute(receipts).fetchall() == original
+            finally:
+                con.execute("ROLLBACK TO history_case")
+                con.execute("RELEASE history_case")
+    finally:
+        con.execute("ROLLBACK TO history_fixture")
+        con.execute("RELEASE history_fixture")
+    assert snapshot() == initial
+    print(f"[Gate 3] #199: 12 publication vectors, 8 histories, {count} SQL writes, 2/2 published-only mutants killed")
+    return count
+
+
 def check_recheck_vectors(con: sqlite3.Connection) -> int:
     """#187: keep rel_095 published as a witness against cross-release updates."""
     rows = json.loads((ROOT / "config/oracle_vectors.leanrein.json").read_text())["recheck_vectors"]
@@ -148,8 +267,8 @@ def check_recheck_vectors(con: sqlite3.Connection) -> int:
             try:
                 stage, status = v["stage"], v["status"]
                 smoke = "passed" if stage == "published" else "failed"
-                con.execute("""UPDATE release_ledgers SET release_stage=?,post_release_smoke_status=?,published_at=1300
-                    WHERE release_id='r187'""", (stage, smoke))
+                con.execute("""UPDATE release_ledgers SET release_stage=?,post_release_smoke_status=?,published_at=?
+                    WHERE release_id='r187'""", (stage, smoke, 1300 if stage == "published" else None))
                 con.execute("INSERT INTO release_rechecks VALUES ('rc187','r187','linux/amd64','hash',?,1400)", (status,))
                 actual = con.execute("""SELECT release_stage,post_release_smoke_status
                     FROM release_ledgers WHERE release_id='r187'""").fetchone()
@@ -695,6 +814,7 @@ def main() -> int:
                 (platform, f"sha_{platform}"),
             )
 
+    assertions += check_publication_history(con)
     with con:
         con.execute(
             "UPDATE release_ledgers SET release_stage='published', post_release_smoke_status='passed', post_release_smoke_at=1290, published_at=1300 WHERE release_id='rel_095'"

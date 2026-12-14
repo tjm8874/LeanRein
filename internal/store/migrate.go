@@ -53,6 +53,15 @@ var legacyTriggerSHA = map[string]string{
 	"2cf9b73577f06543ab639a24b621765022d44aabf8968b60ea417cbbc2d880d4": "consent_revocation_cancels_prepared_peer_dispatch", // v1.19.0
 }
 
+// #199. All four old definitions must be present together. A current DB with
+// two missing guards must not be mistaken for a valid 59-trigger database.
+var legacyPublicationSHA = map[string]string{
+	"release_ledger_guard_ins":                "6f092d5cdc8f8cb136d65007ad0046b9b34ef9d2161c0debc9beafa06d9993f4",
+	"release_ledger_guard_upd":                "8c7bf54b091e714715cd0257b960806338d77064665f4e6b447a96c1d5bb4dec",
+	"release_receipt_after_publish_guard":     "857ad4fdcfadfe866ef6bb4222559c9cf1a40f3e2ab49980b802fcaf04ceca0d",
+	"release_receipt_after_publish_del_guard": "2b141b606bae86ac6e6d380ca3165ab745d0196d448a181718d544be46940b69",
+}
+
 type canonicalSchemaObjects struct {
 	tables        map[string]string
 	indexes       map[string]string
@@ -173,21 +182,24 @@ func rebuildTableCanonical(ctx context.Context, tx *sql.Tx, tbl string, canon *c
 	return nil
 }
 
-// migrateLegacyIfKnownUnlocked upgrades known legitimate v1.0.0–v1.8.0 SQLite DBs
-// transactionally to the current Lean-governed schema (52/62/53) and verifies kernel integrity
+// migrateLegacyIfKnownUnlocked upgrades known legacy SQLite DBs
+// transactionally to the current Lean-governed schema and verifies kernel integrity
 // INSIDE the transaction BEFORE committing (#48, #55, #71, #75, #92, #116, #117, #127; LeanRein.LoopGuards.bounded_scan_terminates).
 func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	reg, _, trg, err := s.schemaCountsUnlocked(ctx)
 	isLegacyV110 := reg == policy.LegacyV110RegularTables && trg == policy.LegacyV110Triggers
 	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
 	isLegacyV180To111 := reg == policy.CanonicalRegularTables && trg == policy.LegacyV180Triggers
-	isLegacyV1120 := reg == policy.CanonicalRegularTables && (trg == policy.LegacyV1120Triggers || trg == policy.LegacyV1140Triggers || trg == policy.CanonicalTriggers)
+	isLegacyV1120 := reg == policy.CanonicalRegularTables && (trg == policy.LegacyV1120Triggers || trg == policy.LegacyV1140Triggers ||
+		trg == policy.LegacyV1190Triggers || trg == policy.CanonicalTriggers)
 	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180To111 || isLegacyV1120) {
-		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, %d/%d, %d/%d, or %d/%d)",
+		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, %d/%d, %d/%d, %d/%d, %d/%d, or %d/%d)",
 			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
 			policy.LegacyV120RegularTables, policy.LegacyV120Triggers,
 			policy.CanonicalRegularTables, policy.LegacyV180Triggers,
 			policy.CanonicalRegularTables, policy.LegacyV1120Triggers,
+			policy.CanonicalRegularTables, policy.LegacyV1140Triggers,
+			policy.CanonicalRegularTables, policy.LegacyV1190Triggers,
 			policy.CanonicalRegularTables, policy.CanonicalTriggers)
 	}
 	var migVer string
@@ -205,6 +217,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	existingTrgs := map[string]string{}
 	var replace []string
+	oldPublication := 0
 	for rows.Next() {
 		var name, sqlText string
 		if err := rows.Scan(&name, &sqlText); err != nil {
@@ -212,12 +225,15 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			return err
 		}
 		want, ok := canon.triggers[name]
-		if !ok {
+		if !ok || trg < policy.CanonicalTriggers && (name == "release_receipt_after_publish_ins_guard" || name == "release_ledger_after_publish_del_guard") {
 			rows.Close()
 			return fmt.Errorf("unexpected legacy trigger %q", name)
 		}
 		if sqlText != want {
-			if legacyTriggerSHA[fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))] != name {
+			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
+			if trg < policy.CanonicalTriggers && legacyPublicationSHA[name] == digest {
+				oldPublication++
+			} else if legacyTriggerSHA[digest] != name {
 				rows.Close()
 				return fmt.Errorf("legacy trigger %q failed integrity verification prior to migration", name)
 			}
@@ -231,6 +247,10 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
+	if trg < policy.CanonicalTriggers && oldPublication != len(legacyPublicationSHA) {
+		return fmt.Errorf("incomplete legacy publication guards: got %d", oldPublication)
+	}
+
 	if isLegacyV120To170 || isLegacyV180To111 || isLegacyV1120 {
 		if isLegacyV120To170 && len(existingTrgs) != policy.LegacyV120Triggers {
 			return fmt.Errorf("v1.2.x-v1.7.x migration requires %d verified triggers, got %d", policy.LegacyV120Triggers, len(existingTrgs))
@@ -238,8 +258,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		if isLegacyV180To111 && len(existingTrgs) != policy.LegacyV180Triggers {
 			return fmt.Errorf("v1.8.0-v1.11.0 migration requires %d verified triggers, got %d", policy.LegacyV180Triggers, len(existingTrgs))
 		}
-		if isLegacyV1120 && len(existingTrgs) != policy.LegacyV1120Triggers && len(existingTrgs) != policy.LegacyV1140Triggers && len(existingTrgs) != policy.CanonicalTriggers {
-			return fmt.Errorf("v1.12.0-v1.15.0 migration requires %d, %d, or %d verified triggers, got %d", policy.LegacyV1120Triggers, policy.LegacyV1140Triggers, policy.CanonicalTriggers, len(existingTrgs))
+		if isLegacyV1120 && len(existingTrgs) != trg {
+			return fmt.Errorf("expected %d verified legacy triggers, got %d", trg, len(existingTrgs))
 		}
 		existingIdxs := map[string]bool{}
 		if idxRows, iErr := s.db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'"); iErr == nil {

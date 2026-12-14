@@ -332,6 +332,10 @@ leanrein/
 
 公開中のリリースでハッシュが一致しないか、ダウンロードに失敗した場合に限り、対象の公開状態と検査結果を同時に `yanked` に変更します。成功時や公開中以外の状態では両方の値を維持します。API と自動再検査は、トリガーの実行結果が Lean から生成した Go の判定と一致しなければ、再検査の記録を含めて更新を取り消します。SQL、Go、6状態と3結果を組み合わせた18件の期待値は同じ Lean 定義から生成します。
 
+公開時に `release_ledgers.published_at` を一度だけ記録します。公開後に配布を停止しても、公開時刻と5件の資産記録は変えられません。親レコードの削除や差し替えも拒否します。公開前に取りやめた場合は公開時刻が未設定のままなので、資産記録を編集できます。Go と SQLite は、現在の状態と公開時刻の有無から同じ Lean の規則で判定します。
+
+旧 Go 版を更新する前にサービスを止め、保存先全体をバックアップしてください。初回起動で既知のトリガー定義を移行します。旧版に戻すには更新前のバックアップが必要です。移行前に失われた記録や消された公開時刻は復元できないため、過去に配布を停止したリリースは公開時の控えと照合してください。
+
 ### 12.7 統制付き IDE マルチLLM MCP ブローカー ＆ 外部スケジューラ受信契約（`leanrein mcp-serve` / `POST /api/v1/mcp`）
 1. **Toolset A（既存IDE向けマルチLLMブローカー：`consult_peer` / `run_cross_family_review` / `list_models_and_quota`）**：`leanrein mcp-serve --project <id>` で案件・課金先スコープを固定し、すべての外部モデル呼び出しを `external_effects(target_kind='peer_dispatch')` の2軸 Egress トリガ・同意・6階層予算へ通す。添付ファイルはコア自身が `.env` / `secrets/**` を除外してワークスペースから読み取り、返却応答には `trust = 'untrusted'` と `packet_sha256` を付与する。
 2. **Toolset B（外部スケジューラ受信：`start_scheduled_task` / `get_run_status` / `collect_run_result`）**：`params` は常に `trust = 'untrusted'`（`taint_class = 'external'`）として扱い、`(automation_id, fire_slot_key)` に対する同一 `params_sha256` は冪等返却、異なる `params_sha256` は `409 Conflict` で拒否し、完了配信時も現役ロールを再照合する。

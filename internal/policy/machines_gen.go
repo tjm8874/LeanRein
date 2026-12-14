@@ -552,3 +552,11 @@ func MatchesReleaseRecheck(yank bool, prevStage, prevSmoke, stage, smoke string)
 	}
 	return false
 }
+
+//lean:ensures result == (stage == "published" || stamped)
+func ReleaseReceiptsFrozen(stage string, stamped bool) bool {
+	if (stage == "published" || stamped) {
+		return true
+	}
+	return false
+}

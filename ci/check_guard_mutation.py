@@ -930,6 +930,11 @@ def check_go_behavioral_guard_mutations() -> None:
         mutants.append((name, editor_file, recheck_line, recheck_line.replace(condition, "false"),
                         "./internal/api", "TestIssue187RecheckParity", "ISSUE_187_RECHECK_PARITY"))
 
+    freeze_line = (ROOT / editor_file).read_text().split("func ReleaseReceiptsFrozen(", 1)[1].splitlines()[1]
+    assert freeze_line.lstrip().startswith("if ") and freeze_line.count(" || stamped") == 1
+    mutants.append(("G24_forget_publication_history", editor_file, freeze_line, freeze_line.replace(" || stamped", ""),
+                    "./internal/api", "TestIssue199PublicationParity", "ISSUE_199_PUBLICATION_PARITY"))
+
     with tempfile.TemporaryDirectory(prefix="leanrein_gomut_") as td:
         tmp_root = pathlib.Path(td) / "repo"
         tmp_root.mkdir()

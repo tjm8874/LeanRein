@@ -26,7 +26,7 @@ const (
 	ApprovalHardTTLMaxSec   = 86400
 	CanonicalRegularTables  = 52
 	CanonicalTotalTables    = 62
-	CanonicalTriggers       = 59
+	CanonicalTriggers       = 61
 	LegacyV110RegularTables = 51
 	LegacyV110Triggers      = 48
 	LegacyV120RegularTables = 52
@@ -34,4 +34,5 @@ const (
 	LegacyV180Triggers      = 53
 	LegacyV1120Triggers     = 55
 	LegacyV1140Triggers     = 58
+	LegacyV1190Triggers     = 59
 )

@@ -656,6 +656,17 @@ abbrev MatchesReleaseRecheck.spec : Prop :=
   ∀ (yank : Bool) (prevStage : GoString) (prevSmoke : GoString) (stage : GoString) (smoke : GoString),
     ⦃ True ⦄ MatchesReleaseRecheck yank prevStage prevSmoke stage smoke ⦃ fun result => (result = true) ↔ (((yank = true) ∧ ((stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ∧ (smoke = (GoString.ofList [121, 97, 110, 107, 101, 100])))) ∨ ((¬ (yank = true)) ∧ ((stage = prevStage) ∧ (smoke = prevSmoke)))) ⦄
 
+/-- `func ReleaseReceiptsFrozen(stage string, stamped bool) bool` (machines_gen.go:557) -/
+def ReleaseReceiptsFrozen (stage : GoString) (stamped : Bool) : GoM Bool := do
+  if (decide (stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]))) || stamped then
+    return true
+  return false
+
+/-- The contract of `ReleaseReceiptsFrozen`. -/
+abbrev ReleaseReceiptsFrozen.spec : Prop :=
+  ∀ (stage : GoString) (stamped : Bool),
+    ⦃ True ⦄ ReleaseReceiptsFrozen stage stamped ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∨ (stamped = true)) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

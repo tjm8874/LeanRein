@@ -4,8 +4,8 @@
 -- Target Drivers : modernc.org/sqlite v1.64+ (default, CGO_ENABLED=0)
 --                  github.com/ncruces/go-sqlite3 v0.38+ (fallback build-tag;
 --                  call sqlite3.AutoExtension(fts5.Register) before open)
--- Counts         : 51 regular tables + 2 FTS5 virtual tables (61 sqlite_master)
---                  48 triggers
+-- Counts         : 52 regular tables + 2 FTS5 virtual tables (62 sqlite_master)
+--                  61 triggers
 -- Verification   : python3 tests/sqlite_adversarial_test.py
 -- ============================================================================
 
@@ -916,50 +916,7 @@ CREATE TABLE release_asset_receipts (
   PRIMARY KEY (release_id, target_platform)
 );
 
-CREATE TRIGGER release_ledger_guard_ins
-BEFORE INSERT ON release_ledgers
-BEGIN
-  SELECT CASE
-    WHEN NOT EXISTS (
-      SELECT 1 FROM approvals a
-       WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id
-         AND a.action_scope = 'scm_release' AND a.status = 'approved'
-         AND a.target_resource = 'tag:' || NEW.semver_tag
-    )
-    THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')
-    WHEN NEW.release_stage = 'published'
-      AND (SELECT COUNT(*) FROM release_asset_receipts WHERE release_id = NEW.release_id AND upload_status = 'smoke_verified') < 5
-    THEN RAISE(ABORT, 'cannot mark release published until all 5 Tier-1 target assets are smoke_verified')
-  END;
-END;
-
-CREATE TRIGGER release_ledger_guard_upd
-BEFORE UPDATE ON release_ledgers
-BEGIN
-  SELECT CASE
-    WHEN NOT EXISTS (
-      SELECT 1 FROM approvals a
-       WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id
-         AND a.action_scope = 'scm_release' AND a.status = 'approved'
-         AND a.target_resource = 'tag:' || NEW.semver_tag
-    )
-    THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')
-    WHEN NEW.release_stage = 'published'
-      AND (SELECT COUNT(*) FROM release_asset_receipts WHERE release_id = NEW.release_id AND upload_status = 'smoke_verified') < 5
-    THEN RAISE(ABORT, 'cannot mark release published until all 5 Tier-1 target assets are smoke_verified')
-  END;
-END;
-
--- Astra ③ & J14: 公開時点の5資産レシートは不変記録とし、公開後の再検査で不一致が出た場合は同一Txで親を yanked（配布停止）へ遷移
-CREATE TRIGGER release_receipt_after_publish_guard
-BEFORE UPDATE ON release_asset_receipts
-WHEN (SELECT release_stage FROM release_ledgers WHERE release_id = OLD.release_id) = 'published'
-BEGIN SELECT RAISE(ABORT, 'published release_asset_receipts are immutable; record post-publish checks in release_rechecks'); END;
-
-CREATE TRIGGER release_receipt_after_publish_del_guard
-BEFORE DELETE ON release_asset_receipts
-WHEN (SELECT release_stage FROM release_ledgers WHERE release_id = OLD.release_id) = 'published'
-BEGIN SELECT RAISE(ABORT, 'published release_asset_receipts cannot be deleted'); END;
+-- Release lineage and receipt guards are generated together below (#199).
 
 CREATE TABLE release_rechecks (
   recheck_id      TEXT PRIMARY KEY,
@@ -1491,6 +1448,80 @@ BEGIN
      SET release_stage = 'yanked', post_release_smoke_status = 'yanked'
    WHERE release_id = NEW.release_id AND release_stage = 'published';
 END;
+
+CREATE TRIGGER release_ledger_guard_ins
+BEFORE INSERT ON release_ledgers
+BEGIN
+  SELECT CASE
+    WHEN (NEW.published_at IS NOT NULL AND NOT (NEW.release_stage = 'published'))
+    THEN RAISE(ABORT, 'published_at must record the first publication')
+    WHEN EXISTS (SELECT 1 FROM release_ledgers l WHERE (l.release_stage = 'published' OR l.published_at IS NOT NULL)
+      AND (l.rowid = NEW.rowid OR l.release_id = NEW.release_id
+        OR (l.project_id = NEW.project_id AND l.semver_tag = NEW.semver_tag)))
+    THEN RAISE(ABORT, 'published release cannot be replaced')
+    WHEN NOT EXISTS (
+      SELECT 1 FROM approvals a
+       WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id
+         AND a.action_scope = 'scm_release' AND a.status = 'approved'
+         AND a.target_resource = 'tag:' || NEW.semver_tag
+    )
+    THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')
+    WHEN NEW.release_stage = 'published'
+      AND (SELECT COUNT(*) FROM release_asset_receipts WHERE release_id = NEW.release_id AND upload_status = 'smoke_verified') < 5
+    THEN RAISE(ABORT, 'cannot mark release published until all 5 Tier-1 target assets are smoke_verified')
+  END;
+END;
+
+CREATE TRIGGER release_ledger_guard_upd
+BEFORE UPDATE ON release_ledgers
+BEGIN
+  SELECT CASE
+    WHEN ((OLD.published_at IS NOT NULL AND NEW.published_at IS NOT OLD.published_at) OR (NOT (OLD.published_at IS NOT NULL) AND (NEW.published_at IS NOT NULL AND NOT (NEW.release_stage = 'published'))))
+    THEN RAISE(ABORT, 'published_at must record the first publication')
+    WHEN (OLD.release_stage = 'published' OR OLD.published_at IS NOT NULL) AND (NEW.release_id IS NOT OLD.release_id
+      OR NEW.project_id IS NOT OLD.project_id OR NEW.semver_tag IS NOT OLD.semver_tag)
+    THEN RAISE(ABORT, 'published release identity is immutable')
+    WHEN EXISTS (SELECT 1 FROM release_ledgers l WHERE (l.release_stage = 'published' OR l.published_at IS NOT NULL) AND l.rowid != OLD.rowid
+      AND (l.rowid = NEW.rowid OR l.release_id = NEW.release_id
+        OR (l.project_id = NEW.project_id AND l.semver_tag = NEW.semver_tag)))
+    THEN RAISE(ABORT, 'published release cannot be replaced')
+    WHEN NOT EXISTS (
+      SELECT 1 FROM approvals a
+       WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id
+         AND a.action_scope = 'scm_release' AND a.status = 'approved'
+         AND a.target_resource = 'tag:' || NEW.semver_tag
+    )
+    THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')
+    WHEN NEW.release_stage = 'published'
+      AND (SELECT COUNT(*) FROM release_asset_receipts WHERE release_id = NEW.release_id AND upload_status = 'smoke_verified') < 5
+    THEN RAISE(ABORT, 'cannot mark release published until all 5 Tier-1 target assets are smoke_verified')
+  END;
+END;
+
+CREATE TRIGGER release_ledger_after_publish_del_guard
+BEFORE DELETE ON release_ledgers
+WHEN (OLD.release_stage = 'published' OR OLD.published_at IS NOT NULL)
+BEGIN SELECT RAISE(ABORT, 'published release cannot be deleted'); END;
+
+CREATE TRIGGER release_receipt_after_publish_ins_guard
+BEFORE INSERT ON release_asset_receipts
+WHEN EXISTS (SELECT 1 FROM release_ledgers l WHERE l.release_id = NEW.release_id AND (l.release_stage = 'published' OR l.published_at IS NOT NULL))
+  OR EXISTS (SELECT 1 FROM release_asset_receipts r JOIN release_ledgers l ON l.release_id = r.release_id
+              WHERE r.rowid = NEW.rowid AND (l.release_stage = 'published' OR l.published_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'published release_asset_receipts are immutable; record post-publish checks in release_rechecks'); END;
+
+CREATE TRIGGER release_receipt_after_publish_guard
+BEFORE UPDATE ON release_asset_receipts
+WHEN EXISTS (SELECT 1 FROM release_ledgers l WHERE l.release_id = OLD.release_id AND (l.release_stage = 'published' OR l.published_at IS NOT NULL))
+  OR EXISTS (SELECT 1 FROM release_ledgers l WHERE l.release_id = NEW.release_id AND (l.release_stage = 'published' OR l.published_at IS NOT NULL))
+  OR EXISTS (SELECT 1 FROM release_asset_receipts r JOIN release_ledgers l ON l.release_id = r.release_id
+              WHERE r.rowid = NEW.rowid AND (l.release_stage = 'published' OR l.published_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'published release_asset_receipts are immutable; record post-publish checks in release_rechecks'); END;
+
+CREATE TRIGGER release_receipt_after_publish_del_guard
+BEFORE DELETE ON release_asset_receipts
+WHEN EXISTS (SELECT 1 FROM release_ledgers l WHERE l.release_id = OLD.release_id AND (l.release_stage = 'published' OR l.published_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'published release_asset_receipts cannot be deleted'); END;
 
 CREATE TRIGGER space_member_guard_ins
 BEFORE INSERT ON space_members

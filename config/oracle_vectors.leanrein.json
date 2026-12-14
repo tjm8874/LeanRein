@@ -685,5 +685,19 @@
     {"mode":"ABORT","start":"aborted","rejected":true,"outer":"scouting","inner":"aborted","earlier":true,"active":true,"later":true,"committed":true},
     {"mode":"FAIL","start":"completed","rejected":true,"outer":"drafting","inner":"completed","earlier":true,"active":true,"later":true,"committed":true},
     {"mode":"ROLLBACK","start":"completed","rejected":true,"outer":"scouting","inner":"completed","earlier":false,"active":false,"later":false,"committed":false}
+  ],
+  "publication_vectors": [
+    {"stage":"merged","stamped":false,"frozen":false},
+    {"stage":"merged","stamped":true,"frozen":true},
+    {"stage":"tagged","stamped":false,"frozen":false},
+    {"stage":"tagged","stamped":true,"frozen":true},
+    {"stage":"assets_uploading","stamped":false,"frozen":false},
+    {"stage":"assets_uploading","stamped":true,"frozen":true},
+    {"stage":"smoke_verifying","stamped":false,"frozen":false},
+    {"stage":"smoke_verifying","stamped":true,"frozen":true},
+    {"stage":"published","stamped":false,"frozen":true},
+    {"stage":"published","stamped":true,"frozen":true},
+    {"stage":"yanked","stamped":false,"frozen":false},
+    {"stage":"yanked","stamped":true,"frozen":true}
   ]
 }

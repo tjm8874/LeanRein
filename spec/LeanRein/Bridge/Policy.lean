@@ -421,4 +421,15 @@ theorem matchesReleaseRecheck_refines (yank : Bool) (prevStage prevSmoke stage s
       Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
     exact h
 
+theorem release_receipts_guard : LeanRein.Policy.ReleaseReceiptsFrozen.spec :=
+  LeanRein.Policy.ReleaseReceiptsFrozen.correct
+
+theorem releaseReceiptsFrozen_refines (stage : GoString) (stamped : Bool) :
+    LeanRein.Policy.ReleaseReceiptsFrozen stage stamped =
+      pure (receiptFrozenSpec (peerBool peerWire) stage stamped) := by
+  unfold LeanRein.Policy.ReleaseReceiptsFrozen
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
 end LeanRein.Bridge

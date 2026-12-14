@@ -77,6 +77,7 @@
     { "go_func": "CanSetChainEditor", "bridge_theorem": "LeanRein.Bridge.chain_editor_guard", "obligation": "LeanRein.Policy.CanSetChainEditor.spec" },
     { "go_func": "CanWriteCollabRound", "bridge_theorem": "LeanRein.Bridge.collab_round_guard", "obligation": "LeanRein.Policy.CanWriteCollabRound.spec" },
     { "go_func": "ShouldYankRelease", "bridge_theorem": "LeanRein.Bridge.release_recheck_guard", "obligation": "LeanRein.Policy.ShouldYankRelease.spec" },
-    { "go_func": "MatchesReleaseRecheck", "bridge_theorem": "LeanRein.Bridge.release_recheck_result_guard", "obligation": "LeanRein.Policy.MatchesReleaseRecheck.spec" }
+    { "go_func": "MatchesReleaseRecheck", "bridge_theorem": "LeanRein.Bridge.release_recheck_result_guard", "obligation": "LeanRein.Policy.MatchesReleaseRecheck.spec" },
+    { "go_func": "ReleaseReceiptsFrozen", "bridge_theorem": "LeanRein.Bridge.release_receipts_guard", "obligation": "LeanRein.Policy.ReleaseReceiptsFrozen.spec" }
   ]
 }

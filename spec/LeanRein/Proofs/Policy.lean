@@ -425,4 +425,9 @@ theorem MatchesReleaseRecheck.correct : MatchesReleaseRecheck.spec := by
   go_verify [MatchesReleaseRecheck]
 go_spec MatchesReleaseRecheck.correct
 
+theorem ReleaseReceiptsFrozen.correct : ReleaseReceiptsFrozen.spec := by
+  intro stage stamped
+  go_verify [ReleaseReceiptsFrozen]
+go_spec ReleaseReceiptsFrozen.correct
+
 end LeanRein.Policy

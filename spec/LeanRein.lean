@@ -179,7 +179,7 @@ def verifiedTheoremCatalog : List TheoremRef :=
       summary := "SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql" }
   , { file := "spec/LeanRein/SQLSchemaSSOT.lean"
       declName := "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty"
-      summary := "SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 9 security trigger contracts" }
+      summary := "SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 34 trigger contracts" }
   , { file := "spec/LeanRein/SSOTIr.lean"
       declName := "LeanRein.SSOTIr.all_fsms_well_formed"
       summary := "All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals" }
@@ -606,6 +606,21 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/StatementAbort.lean"
       declName := "LeanRein.StatementAbort.rejected_can_continue"
       summary := "The transaction can accept a later statement and commit after a rejection (#198)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.publication_timestamp_permanent"
+      summary := "Every permitted update preserves the first publication time and the receipt freeze (#199)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.first_publication_requires_stamp"
+      summary := "The first publication and its timestamp must be recorded together (#199)" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.withdrawn_receipts_follow_history"
+      summary := "After withdrawal the publication timestamp distinguishes published releases from abandoned drafts (#199)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.release_receipts_guard"
+      summary := "The extracted Go receipt guard satisfies its generated contract (#199)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.releaseReceiptsFrozen_refines"
+      summary := "Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199)" }
   ]
 
 end LeanRein
