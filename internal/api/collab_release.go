@@ -152,6 +152,10 @@ func (s *Server) handleCreateCollabRound(w http.ResponseWriter, r *http.Request)
 	}
 	reqJSON, _ := json.Marshal(body.RequiredReviewers)
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		// LeanRein.SSOTIr.round_insert_iff binds the caller's claims to the stored editor and effective family.
+		if err := store.CheckCollabRound(r.Context(), tx, body.ChainID, body.LeadPrincipalID, body.LeadModelFamily); err != nil {
+			return err
+		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO collab_rounds(chain_id, round_no, target_sha256, lead_principal_id, lead_model_family, required_reviewers_json, min_distinct_families, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

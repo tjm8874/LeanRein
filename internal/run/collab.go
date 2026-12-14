@@ -346,6 +346,10 @@ func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capabili
 		); err != nil {
 			return fmt.Errorf("create collab_chain: %w", err)
 		}
+		// LeanRein.SSOTIr.round_insert_iff also applies to a round opened by the review runner.
+		if err := store.CheckCollabRound(ctx, tx, chainID, editor, family); err != nil {
+			return fmt.Errorf("create immutable collab_round: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO collab_rounds(
 			   chain_id, round_no, target_sha256, lead_principal_id, lead_model_family,

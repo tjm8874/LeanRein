@@ -1,0 +1,22 @@
+{
+  "issue": 183,
+  "base_commit": "b012b1271e08e8a194d4bac51936dbbce6863a96",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue183_test.go",
+  "repro_test": "TestIssue183RoundGuardsGenerated",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/chain_editor.go",
+      "pattern": "policy\\.CanWriteCollabRound\\("
+    },
+    {
+      "file": "internal/api/collab_release.go",
+      "pattern": "store\\.CheckCollabRound\\("
+    },
+    {
+      "file": "internal/run/collab.go",
+      "pattern": "store\\.CheckCollabRound\\("
+    }
+  ],
+  "expected_failure": "ISSUE_183_HANDWRITTEN_ROUND_GUARD"
+}

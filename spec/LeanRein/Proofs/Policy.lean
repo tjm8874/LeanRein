@@ -405,4 +405,9 @@ theorem CanSetChainEditor.correct : CanSetChainEditor.spec := by
   go_verify [CanSetChainEditor]
 go_spec CanSetChainEditor.correct
 
+theorem CanWriteCollabRound.correct : CanWriteCollabRound.spec := by
+  intro update assigned bound recorded lead chainLead family chainFamily model prior
+  go_verify [CanWriteCollabRound]
+go_spec CanWriteCollabRound.correct
+
 end LeanRein.Policy

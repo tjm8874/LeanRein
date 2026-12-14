@@ -365,4 +365,16 @@ theorem canSetChainEditor_refines (update had assigned bound : Bool)
   · exact h
   · exact Bool.eq_false_iff.mpr h
 
+theorem collab_round_guard : LeanRein.Policy.CanWriteCollabRound.spec :=
+  LeanRein.Policy.CanWriteCollabRound.correct
+
+theorem canWriteCollabRound_refines (update assigned bound recorded : Bool)
+    (lead chainLead family chainFamily model prior : GoString) :
+    LeanRein.Policy.CanWriteCollabRound update assigned bound recorded lead chainLead family chainFamily model prior =
+      pure (canWriteRoundSpec update assigned bound recorded lead chainLead family chainFamily model prior) := by
+  unfold LeanRein.Policy.CanWriteCollabRound
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
 end LeanRein.Bridge

@@ -112,6 +112,37 @@ private def editorRows : List String := Id.run do
             ",\"allow\":" ++ renderBool ok ++ "}"]
   return rows
 
+private def roundRow (update : Bool) (chainLead : Option String) (lead family chainFamily : String)
+    (model prior : Option String) : String :=
+  let ok := LeanRein.SSOTIr.canWriteRoundSpec update chainLead.isSome model.isSome prior.isSome
+    lead (chainLead.getD "") family chainFamily (model.getD "") (prior.getD "")
+  let str := fun s => "\"" ++ escapeJsonString s ++ "\""
+  let opt := fun (s : Option String) => (s.map str).getD "null"
+  "    {\"update\":" ++ renderBool update ++ ",\"chainLead\":" ++ opt chainLead ++
+    ",\"lead\":" ++ str lead ++ ",\"family\":" ++ str family ++
+    ",\"chainFamily\":" ++ str chainFamily ++ ",\"model\":" ++ opt model ++
+    ",\"prior\":" ++ opt prior ++ ",\"allow\":" ++ renderBool ok ++ "}"
+
+/-- A connector can change after the chain was opened. A recorded empty string
+    still binds the family. Updates start from a valid, already stored round. -/
+private def roundRows : List String := Id.run do
+  let mut rows := []
+  let agent := some "agent:qwen"
+  let owner := some "human:owner"
+  let targets : List (Option String × String × Option String) :=
+    [(agent, "agent:qwen", some "qwen"), (agent, "agent:qwen", some "other"),
+     (owner, "human:owner", none), (owner, "human:alice", none),
+     (none, "human:owner", none), (none, "", none)]
+  for (chainLead, lead, model) in targets do
+    for family in ["qwen", "other"] do
+      for prior in [none, some "qwen", some "other", some ""] do
+        rows := rows ++ [roundRow false chainLead lead family "qwen" model prior]
+  return rows ++ [
+    roundRow false owner "human:owner" "" "" none (some ""),
+    roundRow false owner "human:owner" "" "" none (some "qwen"),
+    roundRow true owner "human:owner" "qwen" "qwen" none (some "qwen"),
+    roundRow true agent "agent:qwen" "qwen" "qwen" (some "qwen") (some "other")]
+
 def renderOracleVectorsJson : String :=
   let riskRows : List String := Id.run do
     let mut acc : List String := []
@@ -159,6 +190,8 @@ def renderOracleVectorsJson : String :=
   String.intercalate ",\n" egressRows ++
   "\n  ],\n  \"editor_vectors\": [\n" ++
   String.intercalate ",\n" editorRows ++
+  "\n  ],\n  \"round_vectors\": [\n" ++
+  String.intercalate ",\n" roundRows ++
   "\n  ]\n}\n"
 
 def renderGoConstants : String :=
@@ -319,7 +352,7 @@ def main (args : List String) : IO UInt32 := do
     let expected := LeanRein.Emit.renderOracleVectorsJson
     let actual ← IO.FS.readFile targetPath
     if actual == expected then
-      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.ApprovalAcl, CapabilityRouter & SSOTIr (480 risk + 36 egress + 78 editor vectors)"
+      IO.println s!"[leanrein-gen] OK: {targetPath} matches LeanRein.ApprovalAcl, CapabilityRouter & SSOTIr (480 risk + 36 egress + 78 editor + 52 round vectors)"
       return 0
     else
       IO.eprintln s!"[leanrein-gen] ORACLE DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-oracle {targetPath}`"

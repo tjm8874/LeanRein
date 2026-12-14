@@ -623,6 +623,17 @@ abbrev CanSetChainEditor.spec : Prop :=
   ∀ (update : Bool) (had : Bool) (assigned : Bool) (bound : Bool) (oldID : GoString) (newID : GoString) (role : GoString) (model : GoString) (family : GoString) (prev : Int64) (next : Int64),
     ⦃ True ⦄ CanSetChainEditor update had assigned bound oldID newID role model family prev next ⦃ fun result => (result = true) ↔ (¬ ((((assigned = true) ∧ (role ≠ (GoString.ofList [108, 101, 97, 100, 95, 101, 100, 105, 116, 111, 114]))) ∨ ((assigned = true) ∧ ((bound = true) ∧ (family ≠ model)))) ∨ ((update = true) ∧ ((next.toInt < prev.toInt) ∨ (((¬ ((had = true) ↔ (assigned = true))) ∨ ((assigned = true) ∧ (oldID ≠ newID))) ∧ (next.toInt ≤ prev.toInt)))))) ⦄
 
+/-- `func CanWriteCollabRound(update bool, assigned bool, bound bool, recorded bool, lead string, chainLead string, family string, chainFamily string, model string, prior string) bool` (machines_gen.go:533) -/
+def CanWriteCollabRound (update : Bool) (assigned : Bool) (bound : Bool) (recorded : Bool) (lead : GoString) (chainLead : GoString) (family : GoString) (chainFamily : GoString) (model : GoString) (prior : GoString) : GoM Bool := do
+  if !(update || (((!assigned) || (decide (lead ≠ chainLead))) || ((decide (family ≠ chainFamily)) || ((bound && (decide (family ≠ model))) || ((!bound) && (recorded && (decide (family ≠ prior)))))))) then
+    return true
+  return false
+
+/-- The contract of `CanWriteCollabRound`. -/
+abbrev CanWriteCollabRound.spec : Prop :=
+  ∀ (update : Bool) (assigned : Bool) (bound : Bool) (recorded : Bool) (lead : GoString) (chainLead : GoString) (family : GoString) (chainFamily : GoString) (model : GoString) (prior : GoString),
+    ⦃ True ⦄ CanWriteCollabRound update assigned bound recorded lead chainLead family chainFamily model prior ⦃ fun result => (result = true) ↔ (¬ ((update = true) ∨ (((¬ (assigned = true)) ∨ (lead ≠ chainLead)) ∨ ((family ≠ chainFamily) ∨ (((bound = true) ∧ (family ≠ model)) ∨ ((¬ (bound = true)) ∧ ((recorded = true) ∧ (family ≠ prior)))))))) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

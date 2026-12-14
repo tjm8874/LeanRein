@@ -912,6 +912,15 @@ def check_go_behavioral_guard_mutations() -> None:
         mutants.append((name, editor_file, editor_line, editor_line.replace(condition, replace),
                         "./internal/api", "TestIssue179EditorParity", "ISSUE_179_EDITOR_PARITY"))
 
+    round_line = (ROOT / editor_file).read_text().split("func CanWriteCollabRound(", 1)[1].splitlines()[1]
+    for name, condition in [
+        ("G20_round_ignore_recorded", "recorded && (family != prior)"),
+        ("G21_round_allow_update", "update"),
+    ]:
+        assert round_line.lstrip().startswith("if ") and round_line.count(condition) == 1
+        mutants.append((name, editor_file, round_line, round_line.replace(condition, "false"),
+                        "./internal/api", "TestIssue183RoundParity", "ISSUE_183_ROUND_PARITY"))
+
     with tempfile.TemporaryDirectory(prefix="leanrein_gomut_") as td:
         tmp_root = pathlib.Path(td) / "repo"
         tmp_root.mkdir()
