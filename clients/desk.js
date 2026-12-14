@@ -2,8 +2,8 @@
 const $ = id => document.getElementById(id);
 const access = location.hash.slice(1);
 history.replaceState(null,"","/");
-let session = "", run = "", rows = [], syncTimer, delay = 4000, connected = false, busy = false;
-let patch = null, replayKey = crypto.randomUUID();
+let session = "", run = "", pages = [], syncTimer, delay = 4000, connected = false, busy = false;
+let patch = null, replayKey = crypto.randomUUID(), selectedPage=0;
 const terminal = status => ["completed","failed","cancelled"].includes(status);
 const pretty = value => JSON.stringify(value,null,2);
 function notice(message="") {
@@ -33,9 +33,23 @@ async function api(cmd,fields={}) {
   $("sign").href=data.hub;
   return data.result;
 }
-function select(s,r="") {
+function disableTarget() {
+  connected=false;
+  for (const id of ["send","estimate","fork","takeover","give","cancel","diff","snapshot","rewind","parent"])
+    $(id).disabled=true;
+}
+function requireTarget() {
+  if (!connected || !session) throw Error("会話を確認してから操作してください");
+}
+// null means a session-only link. An explicit empty run ID is an exact row.
+function select(s,r=null) {
+  if (!s) throw Error("会話 ID がありません");
   if (s!==session || r!==run) {
-    session=s; run=r;
+    disableTarget();
+    session=s; run=r; selectedPage=0;
+    $("session").textContent=session;
+    $("title").textContent="会話を確認中";
+    $("parent").hidden=true;
     $("feed").replaceChildren();
     $("trace").textContent=$("response").textContent=$("run").textContent="";
     resetReview();
@@ -43,7 +57,12 @@ function select(s,r="") {
 }
 function paintIndex() {
   $("sessions").replaceChildren();
-  for (const row of rows) {
+  $("more").hidden=!pages.at(-1)?.next;
+  const seen=new Set();
+  for (const page of pages) for (const row of page.sessions) {
+    const key=JSON.stringify([row.session_id,row.run_id]);
+    if (seen.has(key)) continue;
+    seen.add(key);
     if ($("filter").value && terminal(row.status)!==($("filter").value==="end")) continue;
     const b=button(row.title+"\n"+(row.run_id || row.session_id)+"  "+row.status,
       ()=>select(row.session_id,row.run_id));
@@ -64,7 +83,6 @@ function showEvents(events) {
   if (!nodes.length) nodes.push(document.createTextNode("質問や計画から始めましょう。実行登録は Act で明示します。"));
   feed.replaceChildren(...nodes);
   if (last!==feed.lastElementChild?.dataset.id) feed.scrollTop=feed.scrollHeight;
-  $("fork").disabled=!events.length;
 }
 function showApprovals(data) {
   const pending=data.approvals.filter(a=>a.status==="pending");
@@ -81,13 +99,46 @@ function showApprovals(data) {
     $("approvals").append(card);
   }
 }
-async function refresh() {
-  const index=await api("sessions");
-  rows=index.sessions;
-  const row=rows.find(s=>s.session_id===session&&s.run_id===run) || rows.find(s=>s.session_id===session) || rows[0];
-  if (!row) throw Error("会話がありません");
-  select(row.session_id,row.run_id);
+const matches=row=>row.session_id===session && (run===null || row.run_id===run);
+async function readPage(i) {
+  const cursor=i ? pages[i-1].next : "";
+  const index=await api("sessions",{cursor,limit:100});
+  const next=index.has_more ? index.next_cursor : "";
+  if (!Array.isArray(index.sessions) || (index.has_more && (!next || typeof next!=="string" ||
+      !index.sessions.length || pages.slice(0,i).some(p=>p.next===next))))
+    throw Error("会話一覧の続きを確認できません");
+  // When the boundary moves, old continuation pages no longer follow it.
+  if (pages[i]?.next!==next) pages.length=i;
+  pages[i]={sessions:index.sessions,next};
+  return index.sessions.find(matches);
+}
+async function refresh(more=false) {
+  disableTarget();
+  let row=await readPage(0);
+  if (!session && pages[0].sessions.length) {
+    row=pages[0].sessions[0];
+    select(row.session_id,row.run_id);
+  }
+  // Recheck the selected page, never trust a cached row to authorize actions.
+  if (!row) {
+    const cached=pages.findIndex(page=>page.sessions.some(matches));
+    const i=cached>0 ? cached : selectedPage;
+    if (i>0 && i<pages.length) row=await readPage(i);
+  }
+  if (pages.at(-1).next && (more || (!row && pages.length===1))) {
+    const found=await readPage(pages.length);
+    row=row || found;
+  }
   paintIndex();
+  if (!row) {
+    $("title").textContent=session ? "選択した会話・実行を確認できません" : "会話がありません";
+    $("run").textContent=run || "";
+    $("parent").hidden=true;
+    $("feed").replaceChildren();
+    $("trace").textContent="";
+    throw Error($("more").hidden ? $("title").textContent : "「続きを表示」で選択先を確認してください");
+  }
+  selectedPage=pages.findIndex(page=>page.sessions.includes(row));
   $("title").textContent=row.title;
   $("session").textContent=session;
   $("parent").hidden=!row.parent_session_id;
@@ -100,23 +151,27 @@ async function refresh() {
     usd(usage.usage_report.reserved_micro_usd)+" · 残り "+usd(usage.remaining_micro_usd);
   showApprovals(approvals);
   const state=run ? await api("run",{target:run}) : null;
-  $("run").textContent=state?[run,state.status,state.stop_reason,state.human_takeover?"人間が操作中":""].filter(Boolean).join("\n"):"実行未登録";
+  $("run").textContent=state?[run,state.status,state.stop_reason,state.human_takeover?"人間が操作中":""].filter(Boolean).join("\n"):
+    run===null && row.run_id ? "一覧から実行を選択してください" : "実行未登録";
   const tests=events.events.filter(e=>e.run_id===run && e.kind==="tool_result");
   $("trace").textContent=run?pretty({tool_results:tests,trace:await api("trace",{target:run})}):"";
   for (const id of ["cancel","takeover","give"]) $(id).disabled=!run || terminal(state.status);
   for (const id of ["diff","snapshot"]) $(id).disabled=!run;
+  for (const id of ["send","estimate","parent"]) $(id).disabled=false;
+  $("fork").disabled=!events.events.length;
+  $("rewind").disabled=!patch;
   connected=true;
   $("sync").textContent="同期 "+new Date().toLocaleTimeString();
   delay=4000;
 }
 function disconnected() {
-  connected=false;
+  disableTarget();
   resetReview();
   $("approvals").replaceChildren();
   $("sync").textContent="未同期 · 再接続を待機中";
   delay=Math.min(30000,delay*2);
 }
-async function task(fn, automatic=false) {
+async function task(fn, automatic=false, more=false) {
   if (busy) {
     if (!automatic) notice("同期中です。完了後に再操作してください。");
     return;
@@ -128,7 +183,7 @@ async function task(fn, automatic=false) {
   if (!automatic) notice();
   try {
     if (fn) await fn();
-    await refresh();
+    await refresh(more);
     if (automatic && $("notice").dataset.disconnected) notice();
   } catch(e) {
     disconnected();
@@ -143,17 +198,19 @@ async function task(fn, automatic=false) {
 }
 $("filter").onchange=paintIndex;
 $("refresh").onclick=()=>task();
+$("more").onclick=()=>task(null,false,true);
 window.addEventListener("offline",disconnected);
 window.addEventListener("online",()=>task());
 $("find").onsubmit=e=>{
   e.preventDefault();
   task(async()=>{
     const result=await api("search",{text:$("query").value});
-    $("hits").replaceChildren(...(result.results||[]).map(h=>button(h.text_content||h.snippet||h.session_id,()=>select(h.session_id))));
+    $("hits").replaceChildren(...(result.results||[]).map(h=>button(h.text_content||h.snippet||h.session_id,()=>select(h.session_id,h.run_id||null))));
     if (!$("hits").children.length) $("hits").textContent="該当なし";
   });
 };
 $("fork").onclick=()=>task(async()=>{
+  requireTarget();
   const child=prompt("新しい会話 ID");
   if (!child) return;
   await api("fork",{target:session,after:Number($("feed").lastElementChild.dataset.id),child});
@@ -166,11 +223,13 @@ $("mode").onchange=()=>{
 };
 $("message").oninput=()=>{ replayKey=crypto.randomUUID(); };
 $("estimate").onclick=()=>task(async()=>{
+  requireTarget();
   $("response").textContent=pretty(await api("submit",{mode:"plan",session,key:replayKey,text:$("message").value}));
 });
 $("compose").onsubmit=e=>{
   e.preventDefault();
   task(async()=>{
+    requireTarget();
     const mode=$("mode").value, text=$("message").value;
     if (mode==="act" && !confirm(session+" に登録しますか？")) return;
     const result=await api(mode==="act"?"submit":"chat",{mode,session,text,key:replayKey});

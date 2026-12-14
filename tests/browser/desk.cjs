@@ -99,6 +99,7 @@ async function sign(browser) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await clients(browser);
+    await require("./pagination.cjs")(browser,input.url);
     await sign(browser);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});
