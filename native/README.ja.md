@@ -1,12 +1,14 @@
-# LeanRein v2.0.0
+# LeanRein v2.0.1
 
-[English](README.md) · [OpenAPI 3.1](openapi.v2.json) · [配布ファイル](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.0) · [依存コードと検証範囲](DEPENDENCIES.md)
+[English](README.md) · [OpenAPI 3.1](openapi.v2.json) · [配布ファイル](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.1) · [依存コードと検証範囲](DEPENDENCIES.md)
 
 LeanRein は、業務アプリから AI に仕事を依頼し、回答と費用を追跡するためのエージェントハーネスです。実行管理、HTTP、モデルとの通信、予算の判定を Lean 4 で実装しました。状態は LeanSQLite を通じて SQLite に保存します。
 
 初めて使う方は、起動して回答を受け取るところまで順に進めてください。以降は取消、再起動、請求の照合が必要になったときに参照できます。
 
 **Go 版から移行する方へ**　v2 は Linux amd64 向けの新しい API です。v1 の DB は読み込みません。従来の72操作、GUI、MCP、クラウド事業者別の接続機能が必要なアプリには [Go 版 v1.19.0](https://github.com/tjm8874/LeanRein/releases/tag/v1.19.0) を残しています。両版は別のポートと保存先で併用できます。
+
+**v2.0.0 から更新する方へ**　サービスを停止し、保存先をディレクトリごとバックアップしてください。初回起動時に台帳の支出と予約額を集計し、DB を形式2に移行します。以後は呼び出しの記録と集計を同時に更新し、起動時に全件の合計と照合します。移行後の DB は v2.0.0 では開けません。旧版に戻す場合は更新前のバックアップが必要です。更新後に発生した請求は別途確認してください。
 
 ## Linux で起動する
 
@@ -15,8 +17,8 @@ LeanRein は、業務アプリから AI に仕事を依頼し、回答と費用�
 ```sh
 set -eu
 umask 077
-base=https://github.com/tjm8874/LeanRein/releases/download/v2.0.0
-file=leanrein-v2.0.0-linux-amd64.tar.gz
+base=https://github.com/tjm8874/LeanRein/releases/download/v2.0.1
+file=leanrein-v2.0.1-linux-amd64.tar.gz
 curl -fLO "$base/$file"
 curl -fLO "$base/SHA256SUMS.txt"
 grep -F "  $file" SHA256SUMS.txt | sha256sum --check -
@@ -30,6 +32,8 @@ cd leanrein-v2
 ```
 
 `LISTEN 127.0.0.1:8080` が表示されると受付を開始します。ポートを自動で選ぶ場合は `--port 0` を使います。モデル側で認証が必要なら、起動環境から `LEANREIN_PROVIDER_TOKEN` を渡します。外部のクラウドに接続する場合は、運用者が管理するローカルの中継サービスで TLS と接続先を管理してください。
+
+初めて保存先を作ったときは、最初の依頼を送る前に別のターミナルで `sync -f "$HOME/leanrein-v2-state"` を実行し、成功を確認してください。保存先を変更した場合はそのパスを指定します。作成直後に VM が強制停止すると、認証ファイルが失われるおそれがあります。
 
 保存先は専用の空ディレクトリか、まだ存在しないディレクトリを指定します。権限はディレクトリが `0700`、認証ファイルが `0600` です。利用者ごとに隔離した環境を用意してください。1つの保存先につき起動できるのは1プロセスです。
 
@@ -98,6 +102,7 @@ flowchart TD
 
 - 支出と予約に次の予約額を加えた値が上限を超えると、送信を止めます。事業者の請求額が見積もりを超えたときは実額で精算し、超過分を `over_limit_micro_usd` に表示します。予約だけで事業者の請求額を制限することはできません。
 - 正常な最終応答の `usage.cost_micro_usd` または米ドル建ての `usage.cost` を使います。両方ある場合は換算額の一致が必要です。単価だけが分かる場合は `--input-micro-usd-per-ktok` と `--output-micro-usd-per-ktok` を両方指定します。各単価は1,000トークン当たりで、合計の端数は呼び出しごとに切り上げます。無料と確認できた場合は両方に `0` を指定できます。
+- 同じ応答の途中で金額が省略されても、次の累計額がそれ以前の報告額を下回ると `invalid_usage` として照合を待ちます。途中の金額を最終請求として使うことはありません。
 - 送信前の失敗では予約を戻します。送信後に請求額を確認できない場合は `reconcile_required` のまま予約を維持します。回答が完成していても請求だけが未確定のことがあります。
 - 再起動時は未完了の実行を `interrupted` とし、送信済みの可能性がある依頼を自動で再送しません。受信済みの部分は読み直せます。取消により接続を閉じても、事業者の処理や課金まで止まったとは限りません。
 
@@ -117,6 +122,6 @@ printf 'Authorization: Bearer %s\n' "$(cat "$state/operator.token")" |
 
 プロンプト、参照データ、出力、認証情報は保存先に平文で残ります。バックアップはサービスを止め、保存先全体を一緒に保護してください。一部のファイルが失われた場合は起動を拒否します。整合したバックアップから保存先全体を復元し、未確定分を照合してください。
 
-[ビルドと再現手順](https://github.com/tjm8874/LeanRein/blob/v2.0.0/native/README.md#reproduce-the-build) · [Go 版との比較](https://github.com/tjm8874/LeanRein/blob/v2.0.0/native/comparison/README.md) · [不具合の報告](https://github.com/tjm8874/LeanRein/issues)
+[ビルドと再現手順](https://github.com/tjm8874/LeanRein/blob/v2.0.1/native/README.md#reproduce-the-build) · [Go 版との比較](https://github.com/tjm8874/LeanRein/blob/v2.0.1/native/comparison/README.md) · [不具合の報告](https://github.com/tjm8874/LeanRein/issues)
 
 報告には版、OS、終了理由と、架空の入力で再現する手順を添えてください。認証情報、業務データ、実際の DB は添付しないでください。
