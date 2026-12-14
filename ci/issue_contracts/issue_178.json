@@ -1,0 +1,14 @@
+{
+  "issue": 178,
+  "base_commit": "979c8676fbb0f6f04c5b05b047852eb7c812cb68",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue178_test.go",
+  "repro_test": "TestIssue178SQLCoverageBoundary",
+  "required_production_callsites": [
+    {
+      "file": "ci/measure_lean_coverage.py",
+      "pattern": "count_human_sql_lines\\("
+    }
+  ],
+  "expected_failure": "ISSUE_178_WRONG_SQL_BOUNDARY"
+}
