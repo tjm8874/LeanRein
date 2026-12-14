@@ -1,0 +1,18 @@
+{
+  "issue": 184,
+  "base_commit": "de35ba913fcfe65a0b096c1f9e231f9d2089ed8b",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/issue184_test.go",
+  "repro_test": "TestIssue184GoTestBudget",
+  "required_production_callsites": [
+    {
+      "file": "scripts/check_go_gates.sh",
+      "pattern": "python3 ci/test_go_test_coverage\\.py"
+    },
+    {
+      "file": ".github/workflows/gates.yml",
+      "pattern": "python3 ci/go_test_coverage\\.py --base \"\\$BASE_SHA\""
+    }
+  ],
+  "expected_failure": "ISSUE_184_TEST_LOC_CAP"
+}
