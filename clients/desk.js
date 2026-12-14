@@ -42,6 +42,7 @@ function requireTarget() {
   if (!connected || !session) throw Error("会話を確認してから操作してください");
 }
 // null means a session-only link. An explicit empty run ID is an exact row.
+const matches=row=>row.session_id===session && (run===null || row.run_id===run);
 function select(s,r=null) {
   if (!s) throw Error("会話 ID がありません");
   if (s!==session || r!==run) {
@@ -53,6 +54,12 @@ function select(s,r=null) {
     $("feed").replaceChildren();
     $("trace").textContent=$("response").textContent=$("run").textContent="";
     resetReview();
+  }
+  // Search can see a new run behind an unchanged first cursor. Restart only
+  // on explicit selection, so "more" and periodic refresh keep their progress.
+  if (pages.length>1 && !pages.some(page=>page.sessions.some(matches))) {
+    pages.length=1;
+    selectedPage=0;
   }
 }
 function paintIndex() {
@@ -99,7 +106,6 @@ function showApprovals(data) {
     $("approvals").append(card);
   }
 }
-const matches=row=>row.session_id===session && (run===null || row.run_id===run);
 async function readPage(i) {
   const cursor=i ? pages[i-1].next : "";
   const index=await api("sessions",{cursor,limit:100});
