@@ -18,6 +18,7 @@ import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
+import LeanRein.StatementAbort
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy
 import LeanRein.Bridge.Policy
@@ -596,6 +597,15 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.finalized_total_complete"
       summary := "The Go guard admits only the complete principal sum from one chain snapshot (#189)" }
+  , { file := "spec/LeanRein/StatementAbort.lean"
+      declName := "LeanRein.StatementAbort.rejected_restores_statement"
+      summary := "A rejected cascade restores both stages and preserves earlier statements (#198)" }
+  , { file := "spec/LeanRein/StatementAbort.lean"
+      declName := "LeanRein.StatementAbort.allowed_writes_both"
+      summary := "A permitted cascade updates both stages (#198)" }
+  , { file := "spec/LeanRein/StatementAbort.lean"
+      declName := "LeanRein.StatementAbort.rejected_can_continue"
+      summary := "The transaction can accept a later statement and commit after a rejection (#198)" }
   ]
 
 end LeanRein

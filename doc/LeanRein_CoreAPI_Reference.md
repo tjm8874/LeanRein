@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**59 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **188 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **191 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1298,7 +1298,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (188 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (191 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1519,3 +1519,6 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 186 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows` | Counterexample proof that omitting the id tie-breaker on equal updated_at timestamps drops rows (#175) |
 | 187 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_guard` | A finalized total requires cursor exhaustion without arithmetic overflow (#189) |
 | 188 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_complete` | The Go guard admits only the complete principal sum from one chain snapshot (#189) |
+| 189 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_restores_statement` | A rejected cascade restores both stages and preserves earlier statements (#198) |
+| 190 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.allowed_writes_both` | A permitted cascade updates both stages (#198) |
+| 191 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_can_continue` | The transaction can accept a later statement and commit after a rejection (#198) |

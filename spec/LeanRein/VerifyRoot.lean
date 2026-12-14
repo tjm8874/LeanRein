@@ -21,6 +21,7 @@ import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
+import LeanRein.StatementAbort
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy
 import LeanRein.Bridge.Policy

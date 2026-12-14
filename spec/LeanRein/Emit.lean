@@ -12,6 +12,7 @@ import LeanRein.CapabilityRouter
 import LeanRein.Constants
 import LeanRein.SQLSchemaSSOT
 import LeanRein.SSOTIr
+import LeanRein.StatementAbort
 
 namespace LeanRein.Emit
 
@@ -151,6 +152,23 @@ private def recheckRows : List String :=
       "    {\"stage\":\"" ++ escapeJsonString stage ++ "\",\"status\":\"" ++ escapeJsonString r.wire ++
         "\",\"next\":\"" ++ escapeJsonString next ++ "\",\"yank\":" ++ renderBool yank ++ "}"
 
+open LeanRein.StatementAbort in
+private def cascadeRow (mode : String) (action : Conflict) (inner : String) : String :=
+  let initial : State := { outerStage := "scouting", innerStage := inner }
+  let result := cascade action { initial with earlier := true } "drafting"
+  let seen := result.pending.getD initial
+  let (final, committed) := finish initial result
+  "    {\"mode\":\"" ++ mode ++ "\",\"start\":\"" ++ escapeJsonString inner ++
+    "\",\"rejected\":" ++ renderBool result.rejected ++
+    ",\"outer\":\"" ++ escapeJsonString seen.outerStage ++
+    "\",\"inner\":\"" ++ escapeJsonString seen.innerStage ++
+    "\",\"earlier\":" ++ renderBool seen.earlier ++ ",\"active\":" ++ renderBool result.pending.isSome ++
+    ",\"later\":" ++ renderBool final.later ++ ",\"committed\":" ++ renderBool committed ++ "}"
+
+private def cascadeRows : List String :=
+  (LeanRein.SSOTIr.collabChainsFSM.states.map (cascadeRow "ABORT" .abortStatement)) ++
+    [cascadeRow "FAIL" .keepChanges "completed", cascadeRow "ROLLBACK" .rollbackTransaction "completed"]
+
 def renderOracleVectorsJson : String :=
   let riskRows : List String := Id.run do
     let mut acc : List String := []
@@ -202,6 +220,8 @@ def renderOracleVectorsJson : String :=
   String.intercalate ",\n" roundRows ++
   "\n  ],\n  \"recheck_vectors\": [\n" ++
   String.intercalate ",\n" recheckRows ++
+  "\n  ],\n  \"statement_abort_vectors\": [\n" ++
+  String.intercalate ",\n" cascadeRows ++
   "\n  ]\n}\n"
 
 def renderGoConstants : String :=

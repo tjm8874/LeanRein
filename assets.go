@@ -17,7 +17,7 @@ var SchemaSQL string
 //go:embed config/default.leanrein.json
 var DefaultConfigJSON []byte
 
-// OracleVectorsJSON contains 480 risk, 36 egress, 78 editor, 52 round and 18 recheck decisions
+// OracleVectorsJSON contains 480 risk, 36 egress, 78 editor, 52 round, 18 recheck and 10 cascade cases
 // emitted directly from Lean 4 (`lake exe leanrein-gen --emit-oracle`).
 //
 //go:embed config/oracle_vectors.leanrein.json
