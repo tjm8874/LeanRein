@@ -1,0 +1,14 @@
+{
+  "Basic": {
+    "original": "9027083aece2a809be88f27a46191aa54e16404985adc836d831c1aae042d025",
+    "local": "82891e39a731e7f6117fb401080c49ed63797f38dcbfaa7c10486b45a6cae298"
+  },
+  "Parser": {
+    "original": "84a606f3f8465ec6e9ed50a461655ba23664102f8103a242d36ddc692b03f6fd",
+    "local": "ca08edb3718844eaf1b1a82b1d4f027181f35f862c2c3fa453216b46db352ae2"
+  },
+  "Printer": {
+    "original": "9402526c6c73e54dfcfdb7c00b956fab8e13b5dabd201a1ede5341c7b4c9f2e3",
+    "local": "49eb2afbe36f93a5bc3b4b4e7227bf8c6f3333c681116166e94ccf3d38c5c1a8"
+  }
+}

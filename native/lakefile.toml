@@ -1,0 +1,21 @@
+name = "leanreinNative"
+version = "2.0.0"
+defaultTargets = ["leanrein"]
+
+[[require]]
+name = "leansqlite"
+path = "vendor/leansqlite"
+
+[[lean_lib]]
+name = "Wire"
+
+[[lean_lib]]
+name = "LeanRein"
+
+[[lean_exe]]
+name = "leanrein"
+root = "Main"
+
+[[lean_exe]]
+name = "provider_test"
+root = "test_provider.Main"

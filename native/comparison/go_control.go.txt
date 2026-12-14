@@ -1,0 +1,68 @@
+// Disposable test host. Build only in a private copy of the v1 source tree.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/tjm8874/LeanRein/internal/api"
+	"github.com/tjm8874/LeanRein/internal/capability"
+	"github.com/tjm8874/LeanRein/internal/config"
+	"github.com/tjm8874/LeanRein/internal/mcp"
+	"github.com/tjm8874/LeanRein/internal/run"
+	"github.com/tjm8874/LeanRein/internal/store"
+)
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func number(i int) int64 { return must(strconv.ParseInt(os.Args[i], 10, 64)) }
+
+func main() {
+	port, capUSD, reserve, epoch := number(1), number(2), number(3), number(4)
+	root := must(os.Getwd())
+	s := must(store.Open("control.sqlite"))
+	defer s.Close()
+	// Freeze the accounting day. The crash case advances this clock on reopen.
+	s.NowFunc = func() time.Time { return time.Unix(epoch, 0).UTC() }
+	if err := s.BootstrapProject(context.Background(), store.BootstrapParams{
+		ProjectID: "default", RootPath: root, OwnerID: "human:owner",
+		InferenceEgress: "loopback_only", ChannelEgress: "none", ProjectDailyBudget: &capUSD,
+	}); err != nil {
+		panic(err)
+	}
+	cfg := must(config.LoadDefault())
+	cfg.Security.DailyCloudBudgetMicroUSD.Setting = capUSD
+	client := capability.NewClient(time.Second, 20*time.Second)
+	peer := run.DefaultPeerRegistry()["local-qwen4"]
+	peer.Endpoint.BaseURL = fmt.Sprintf("http://127.0.0.1:%d/v1", port)
+	peer.Endpoint.CredentialRef = "none"
+	peer.ReserveMicroUSD = reserve
+	broker := &mcp.Broker{
+		ProjectID: "default", WorkspaceRoot: root, Cfg: cfg, Store: s,
+		Client: client, Peers: run.PeerRegistry{"local-qwen4": peer},
+	}
+	app := &api.Server{
+		ProjectID: "default", WorkspaceRoot: root, Cfg: cfg, Store: s,
+		Client: client, Broker: broker, Auth: api.NewAuthManager(""),
+	}
+	server := httptest.NewServer(app.Handler())
+	defer server.Close()
+	// Only the parent receives this throwaway credential through the pipe.
+	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{
+		"url": server.URL, "token": app.Auth.AdminToken(),
+	}); err != nil {
+		panic(err)
+	}
+	var b [1]byte
+	_, _ = os.Stdin.Read(b[:])
+}
