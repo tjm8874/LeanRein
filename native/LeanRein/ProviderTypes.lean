@@ -40,6 +40,8 @@ structure Result where
   /-- Final counters on success. On interruption they are only the last
       observation and must not be treated as a final bill. -/
   usage : Option Usage := none
+  /-- Cumulative lower bound for this reply only. Never a final bill by itself. -/
+  lastExplicitCost : Option Nat := none
   /-- True once we have attempted any write, even if that write fails. -/
   dispatched : Bool := false
   /-- Stable diagnostic code. Never contains response bodies or exception text. -/

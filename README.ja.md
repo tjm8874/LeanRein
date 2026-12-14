@@ -1,8 +1,8 @@
 # LeanRein
 
-**[LeanRein v2.0.1](native/README.ja.md)** は、実行管理を Lean 4 で実装した AI エージェントハーネスです。Linux amd64 を主な配布対象とし、AI 呼び出し、応答の逐次配信、途中取消、予算精算、再起動後の復旧を [v2 API](native/openapi.v2.json) から利用できます。
+**[LeanRein v2.0.2](native/README.ja.md)** は、実行管理を Lean 4 で実装した AI エージェントハーネスです。Linux amd64 を主な配布対象とし、AI 呼び出し、応答の逐次配信、途中取消、予算精算、再起動後の復旧を [v2 API](native/openapi.v2.json) から利用できます。
 
-[Linux 版の配布先](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.1) · [起動と API の使い方](native/README.ja.md) · [English](native/README.md) · [Go 版との比較試験](native/comparison/README.md)
+[Linux 版の配布先](https://github.com/tjm8874/LeanRein/releases/tag/v2.0.2) · [起動と API の使い方](native/README.ja.md) · [English](native/README.md) · [Go 版との比較試験](native/comparison/README.md)
 
 **Go 版を利用中の方へ**　[Go 版 v1.19.0](https://github.com/tjm8874/LeanRein/releases/tag/v1.19.0) は引き続き利用できます。v2 は別の API と専用の状態ディレクトリを使います。v1 の72操作、GUI、MCP を使うアプリは v1 のバージョンを固定してください。以下の6節は Go 版の説明です。
 

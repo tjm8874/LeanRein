@@ -2,7 +2,7 @@ import LeanRein.Api
 
 open LeanRein
 
-private def usage := "leanrein 2.0.1
+private def usage := "leanrein 2.0.2
   version
   check-budget LIMIT SPENT HELD ESTIMATE
   serve --state DIR --provider-port N --model MODEL --budget-micro-usd N --reserve-micro-usd N

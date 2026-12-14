@@ -37,6 +37,11 @@
       "theorems": ["LeanRein.Policy.tokenBill_rounding"]
     },
     {
+      "rule": "LeanRein.Policy.rateBill",
+      "caller": "LeanRein.Agent.price",
+      "theorems": ["LeanRein.Policy.rateBill_exact", "LeanRein.Policy.rateBill_hold"]
+    },
+    {
       "rule": "LeanRein.Policy.outcome",
       "caller": "LeanRein.Policy.post",
       "theorems": ["LeanRein.Policy.outcome_spec"]
@@ -48,7 +53,7 @@
     }
   ],
   "probes": [
-    {"id": "version", "args": ["version"], "stdout": "LeanRein 2.0.1\n"},
+    {"id": "version", "args": ["version"], "stdout": "LeanRein 2.0.2\n"},
     {
       "id": "exact-limit",
       "args": ["check-budget", "150", "42", "8", "100"],

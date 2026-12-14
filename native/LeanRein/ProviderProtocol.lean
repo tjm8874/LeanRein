@@ -172,6 +172,6 @@ def finish (s : Reply) (allowed : Array String) (token : String) : Except String
       throw "credential_echo"
   return { status := .completed, dispatched := true, text := String.join s.parts.toList,
            toolCalls := s.calls, usage := if s.usageCurrent then s.usage else none,
-           finishReason := s.finishReason }
+           lastExplicitCost := s.lastExplicitCost, finishReason := s.finishReason }
 
 end LeanRein.Provider.Protocol
