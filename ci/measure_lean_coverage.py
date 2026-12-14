@@ -47,6 +47,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .check_audit import count_human_sql_lines
+else:
+    from check_audit import count_human_sql_lines
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 
@@ -1235,17 +1240,9 @@ SQL_WHEN_RE = re.compile(r"\bWHEN\s+", re.IGNORECASE)
 
 
 def _sql_generated_line_set(lines: list[str]) -> set[int]:
-    gen_lines: set[int] = set()
-    in_gen = False
-    for idx, line in enumerate(lines, start=1):
-        upper = line.upper()
-        if "BEGIN LEAN-GENERATED" in upper or "BEGIN GENERATED" in upper:
-            in_gen = True
-        if in_gen:
-            gen_lines.add(idx)
-        if "END LEAN-GENERATED" in upper or "END GENERATED" in upper:
-            in_gen = False
-    return gen_lines
+    """Gate 2A validates one terminal block. Line numbers here are one-based."""
+    first = count_human_sql_lines("\n".join(lines) + "\n") + 1
+    return set(range(first, len(lines) + 1))
 
 
 def _mask_sql_comments(text: str) -> str:
@@ -1278,7 +1275,12 @@ def parse_sql_file(
     rel_path: str, text: str, is_generated: bool
 ) -> tuple[list[ConstRecord], list[FuncRecord], list[DecisionRecord]]:
     raw_lines = text.splitlines()
-    gen_lines = _sql_generated_line_set(raw_lines)
+    # Only the canonical schema has an independently regenerated suffix.
+    if rel_path == "db/schema.sql":
+        gen_lines = _sql_generated_line_set(raw_lines)
+        is_generated = False
+    else:
+        gen_lines = set()
     masked = _mask_sql_comments(text)
     offs = _line_offsets(masked)
 
@@ -1566,7 +1568,7 @@ def measure_repository(
                 go_entries.append((rel, fp, cfg_gen))
             else:
                 text = fp.read_text(encoding="utf-8", errors="replace")
-                hdr_gen = _is_generated_header(text)
+                hdr_gen = rel != "db/schema.sql" and _is_generated_header(text)
                 cls = _classify_candidate_file(rel, hdr_gen, excl, crit_globs, gen_globs)
                 scope_manifest.append(cls)
                 is_gen = cls["generated"]
@@ -1963,7 +1965,7 @@ def main() -> int:
             use_go_ast=not args.no_go_ast,
             require_go_ast=args.require_go_ast,
         )
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
 
