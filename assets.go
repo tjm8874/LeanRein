@@ -17,7 +17,7 @@ var SchemaSQL string
 //go:embed config/default.leanrein.json
 var DefaultConfigJSON []byte
 
-// OracleVectorsJSON is the exhaustive 480-row risk & 36-row egress oracle table
+// OracleVectorsJSON contains 480 risk, 36 egress and 78 editor decisions
 // emitted directly from Lean 4 (`lake exe leanrein-gen --emit-oracle`).
 //
 //go:embed config/oracle_vectors.leanrein.json

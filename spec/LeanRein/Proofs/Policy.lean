@@ -400,4 +400,9 @@ theorem space_cloud_and_acp_forbid_worktree (active : Bool) (tr inf ch tz : Stri
     canJoinSpaceMemberSpec (peerBool id) active tz "official_harness_acp" inf ch "workspace_worktree" = false := by
   simp [canJoinSpaceMemberSpec, canAllowExternalSpaceEgressSpec, peerCloud, peerBool]
 
+theorem CanSetChainEditor.correct : CanSetChainEditor.spec := by
+  intro update had assigned bound oldID newID role model family prev next
+  go_verify [CanSetChainEditor]
+go_spec CanSetChainEditor.correct
+
 end LeanRein.Policy

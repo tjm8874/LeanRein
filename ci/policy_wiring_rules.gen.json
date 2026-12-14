@@ -56,6 +56,9 @@
     {"file": "internal/api/devices.go", "method": "validatePlaybookConfig", "required_call": "policy.CanConfigureOwnerPlaybook", "reason": "#171 Playbook configuration check must enforce Lean SSOT guard via policy.CanConfigureOwnerPlaybook"},
     {"file": "internal/api/devices.go", "method": "validateMergePolicyConfig", "required_call": "policy.CanConfigureMergePolicy", "reason": "#171 Merge policy configuration check must enforce Lean SSOT guard via policy.CanConfigureMergePolicy"},
     {"file": "internal/store/store.go", "method": "BootstrapProject", "required_call": "policy.CanAllowExternalSpaceEgress", "reason": "#174 BootstrapProject external reviewer seeding must enforce Lean SSOT 2-axis egress guard"},
-    {"file": "internal/api/egress_outbox.go", "method": "handleAddSpaceMember", "required_call": "policy.CanJoinSpaceMember", "reason": "#174 handleAddSpaceMember must enforce Lean SSOT active membership, 2-axis egress, and workspace_worktree isolation"}
+    {"file": "internal/api/egress_outbox.go", "method": "handleAddSpaceMember", "required_call": "policy.CanJoinSpaceMember", "reason": "#174 handleAddSpaceMember must enforce Lean SSOT active membership, 2-axis egress, and workspace_worktree isolation"},
+    {"file": "internal/store/chain_editor.go", "method": "CheckInitialChainEditor", "required_call": "policy.CanSetChainEditor", "reason": "#179 Check role and model inside the chain creation transaction"},
+    {"file": "internal/api/collab_release.go", "method": "handleCreateChain", "required_call": "store.CheckInitialChainEditor", "reason": "#179 Validate the HTTP caller's editor before inserting the chain"},
+    {"file": "internal/run/collab.go", "method": "RunCrossFamilyReview", "required_call": "store.CheckInitialChainEditor", "reason": "#179 Validate the cross-family review editor in the same transaction"}
   ]
 }

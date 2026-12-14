@@ -328,15 +328,21 @@ func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capabili
 		reqPrincipals = append(reqPrincipals, pt.PeerPrincipalID)
 	}
 	reqJSON, _ := json.Marshal(reqPrincipals)
+	// The round leader is the built-in local peer, independent of the reviewer registry.
+	lead := DefaultPeerRegistry()["local-qwen4"]
+	editor, family := lead.PeerPrincipalID, lead.Endpoint.ModelFamily
 
 	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		if err := store.CheckInitialChainEditor(ctx, tx, sessID, editor, family); err != nil {
+			return fmt.Errorf("create collab_chain: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO collab_chains(
 			   chain_id, session_id, project_id, stage, lead_editor_principal_id, lead_model_family,
 			   editor_epoch, current_round_no, target_ref, hop_count, max_collab_hops,
 			   chain_budget_micro_usd, reserved_micro_usd, spent_micro_usd, stop_reason, created_at, updated_at
-			 ) VALUES (?, ?, ?, 'parallel_review', 'agent:local-qwen4', 'qwen', 1, 1, 'HEAD', 1, 3, 1000000, 0, 0, NULL, ?, ?)`,
-			chainID, sessID, req.ProjectID, now, now,
+			 ) VALUES (?, ?, ?, 'parallel_review', ?, ?, 1, 1, 'HEAD', 1, 3, 1000000, 0, 0, NULL, ?, ?)`,
+			chainID, sessID, req.ProjectID, editor, family, now, now,
 		); err != nil {
 			return fmt.Errorf("create collab_chain: %w", err)
 		}
@@ -344,8 +350,8 @@ func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capabili
 			`INSERT INTO collab_rounds(
 			   chain_id, round_no, target_sha256, lead_principal_id, lead_model_family,
 			   required_reviewers_json, min_distinct_families, created_at
-			 ) VALUES (?, 1, ?, 'agent:local-qwen4', 'qwen', ?, ?, ?)`,
-			chainID, targetSHA, string(reqJSON), minFam, now,
+			 ) VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
+			chainID, targetSHA, editor, family, string(reqJSON), minFam, now,
 		); err != nil {
 			return fmt.Errorf("create immutable collab_round: %w", err)
 		}
@@ -403,7 +409,7 @@ func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capabili
 	reqChanges := 0
 	openP0P1 := 0
 	approves := 0
-	familySet := map[string]bool{"qwen": true} // lead_model_family
+	familySet := map[string]bool{family: true} // lead_model_family
 
 	for i, v := range votes {
 		pt := reg[v.PeerKey]
@@ -444,7 +450,7 @@ func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capabili
 		ChainID:          chainID,
 		RoundNo:          1,
 		TargetSHA256:     targetSHA,
-		LeadFamily:       "qwen",
+		LeadFamily:       family,
 		DistinctFamilies: fams,
 		QuorumMet:        quorum,
 		Votes:            votes,

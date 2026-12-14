@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/policy"
+	"github.com/tjm8874/LeanRein/internal/store"
 )
 
 func (s *Server) registerCollabAndReleaseRoutes(mux *http.ServeMux) {
@@ -62,6 +63,9 @@ func (s *Server) handleCreateChain(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().Unix()
 	if err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.CheckInitialChainEditor(r.Context(), tx, body.SessionID, body.LeadID, body.LeadFamily); err != nil {
+			return err
+		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO collab_chains(chain_id, session_id, project_id, stage, lead_editor_principal_id, lead_model_family, editor_epoch, current_round_no, target_ref, hop_count, max_collab_hops, chain_budget_micro_usd, reserved_micro_usd, spent_micro_usd, created_at, updated_at)
 			 VALUES (?, ?, ?, 'scouting', ?, ?, 1, 1, 'HEAD', 0, ?, ?, 0, 0, ?, ?)`,

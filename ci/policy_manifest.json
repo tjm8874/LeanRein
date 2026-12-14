@@ -72,6 +72,7 @@
     { "go_func": "CanConfigureOwnerPlaybook", "bridge_theorem": "LeanRein.Bridge.owner_playbook_guard", "obligation": "LeanRein.Policy.CanConfigureOwnerPlaybook.spec" },
     { "go_func": "CanConfigureMergePolicy", "bridge_theorem": "LeanRein.Bridge.merge_policy_guard", "obligation": "LeanRein.Policy.CanConfigureMergePolicy.spec" },
     { "go_func": "CanAllowExternalSpaceEgress", "bridge_theorem": "LeanRein.Bridge.space_external_egress_guard", "obligation": "LeanRein.Policy.CanAllowExternalSpaceEgress.spec" },
-    { "go_func": "CanJoinSpaceMember", "bridge_theorem": "LeanRein.Bridge.space_join_member_guard", "obligation": "LeanRein.Policy.CanJoinSpaceMember.spec" }
+    { "go_func": "CanJoinSpaceMember", "bridge_theorem": "LeanRein.Bridge.space_join_member_guard", "obligation": "LeanRein.Policy.CanJoinSpaceMember.spec" },
+    { "go_func": "CanSetChainEditor", "bridge_theorem": "LeanRein.Bridge.chain_editor_guard", "obligation": "LeanRein.Policy.CanSetChainEditor.spec" }
   ]
 }

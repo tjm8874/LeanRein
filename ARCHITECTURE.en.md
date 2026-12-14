@@ -75,6 +75,8 @@ This control plane delivers **two decisive user liberations**:
 - **`transport × trust_zone` Soundness & Official ACP**: `vendor_api`, `a2a`, and `official_harness_acp` are locked to `external_cloud` and barred from `workspace_worktree` access (`LeanRein.CapabilityRouter.transport_zone_sound`). `official_harness_acp` binds a single human `owner_principal_id`, never reads OAuth tokens, and blocks multi-user account pooling at the Outbox trigger.
 - **Six Collaboration Guards**: ① Safe transition to `waiting_human_checkpoint` on hop/budget limits (`LeanRein.AgentLoop.hop_limit_safe_checkpoint`), ② NULL-safe `NOT EXISTS` active human role checks + 1-time challenge consumption, ③ space-matched `lead_editor` with mandatory `editor_epoch` increment on handoff, ④ immutable `collab_rounds` + anti-spoofing `model_family` triggers (`LeanRein.ApprovalAcl.cross_family_quorum_sound`), ⑤ 5-target smoke-verified `release_ledgers` with post-publish auto-yank (`LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks`), ⑥ `(share_id, project_id)` composite-FK frozen shares with irreversible `[deleted_by_author]` tombstone scrubbing (`LeanRein.SessionRun.share_same_project_and_frozen`, `LeanRein.SessionRun.tombstone_irreversible`).
 
+An assigned editor must hold the space’s `lead_editor` role and match the connector’s model family when bound. Appointment (NULL to an editor), replacement and removal (an editor to NULL) require an increase of at least one in the integer `editor_epoch`. A jump of two is valid. With the same editor or two NULLs, the epoch may stay constant or increase. Lean’s `SSOTIr.editorChecks` supplies the Go predicate and both SQLite triggers.
+
 ---
 
 ## 3. System Architecture & Core Go Modules

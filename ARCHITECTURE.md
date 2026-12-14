@@ -75,6 +75,8 @@
 - **`transport × trust_zone` 拘束と公認ACP**：`vendor_api` / `a2a` / `official_harness_acp` は `external_cloud` に固定し `workspace_worktree` 編集を物理禁止する（`LeanRein.CapabilityRouter.transport_zone_sound`）。`official_harness_acp` は1人1垢人間 `owner_principal_id` 拘束・OAuthトークン非読取・相乗り禁止をトリガ強制する。
 - **6大協業ガード**：① チェーンホップ／予算上限時の `waiting_human_checkpoint` 安全遷移（`LeanRein.AgentLoop.hop_limit_safe_checkpoint`）、② 肯定形 `NOT EXISTS` 人間現役ロール確認と1回限りチャレンジ消費、③ `lead_editor` 一致と交代時 `editor_epoch` 増加強制、④ `collab_rounds` 不変固定と `model_family` 偽装遮断（`LeanRein.ApprovalAcl.cross_family_quorum_sound`）、⑤ 5ターゲット検収＋公開後自動Yankの `release_ledgers`（`LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks`）、⑥ `(share_id, project_id)` 複合FK抜粋共有と削除時墓標スクラブ不可逆化（`LeanRein.SessionRun.share_same_project_and_frozen`, `LeanRein.SessionRun.tombstone_irreversible`）。
 
+編集責任者には、そのスペースで `lead_editor` の役割を持つメンバーを指定します。コネクタがある場合はモデル系列も一致させます。任命（NULL → 担当者）、交代、解任（担当者 → NULL）では、整数の `editor_epoch` を1以上増やします。+2 も有効です。同じ担当者のまま、または未設定のままなら、同じ値かそれ以上を使えます。Lean の `SSOTIr.editorChecks` から Go の判定関数と SQLite の2つのトリガを生成します。
+
 ---
 
 ## 3. システム全体アーキテクチャと中核 Go モジュール構造

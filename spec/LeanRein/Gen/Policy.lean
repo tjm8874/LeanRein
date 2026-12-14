@@ -612,6 +612,17 @@ abbrev CanJoinSpaceMember.spec : Prop :=
   ∀ (memberActive : Bool) (trustZone : GoString) (transport : GoString) (inferenceEgress : GoString) (channelEgress : GoString) (editorMode : GoString),
     ⦃ True ⦄ CanJoinSpaceMember memberActive trustZone transport inferenceEgress channelEgress editorMode ⦃ fun result => (result = true) ↔ ((memberActive = true) ∧ (((¬ (trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))))) ∧ ((¬ ((trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101])))) ∧ (¬ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101]))))))) ⦄
 
+/-- `func CanSetChainEditor(update bool, had bool, assigned bool, bound bool, oldID string, newID string, role string, model string, family string, prev int64, next int64) bool` (machines_gen.go:525) -/
+def CanSetChainEditor (update : Bool) (had : Bool) (assigned : Bool) (bound : Bool) (oldID : GoString) (newID : GoString) (role : GoString) (model : GoString) (family : GoString) (prev : Int64) (next : Int64) : GoM Bool := do
+  if !(((assigned && (decide (role ≠ (GoString.ofList [108, 101, 97, 100, 95, 101, 100, 105, 116, 111, 114])))) || (assigned && (bound && (decide (family ≠ model))))) || (update && ((decide (next < prev)) || (((decide (had ≠ assigned)) || (assigned && (decide (oldID ≠ newID)))) && (decide (next ≤ prev)))))) then
+    return true
+  return false
+
+/-- The contract of `CanSetChainEditor`. -/
+abbrev CanSetChainEditor.spec : Prop :=
+  ∀ (update : Bool) (had : Bool) (assigned : Bool) (bound : Bool) (oldID : GoString) (newID : GoString) (role : GoString) (model : GoString) (family : GoString) (prev : Int64) (next : Int64),
+    ⦃ True ⦄ CanSetChainEditor update had assigned bound oldID newID role model family prev next ⦃ fun result => (result = true) ↔ (¬ ((((assigned = true) ∧ (role ≠ (GoString.ofList [108, 101, 97, 100, 95, 101, 100, 105, 116, 111, 114]))) ∨ ((assigned = true) ∧ ((bound = true) ∧ (family ≠ model)))) ∨ ((update = true) ∧ ((next.toInt < prev.toInt) ∨ (((¬ ((had = true) ↔ (assigned = true))) ∨ ((assigned = true) ∧ (oldID ≠ newID))) ∧ (next.toInt ≤ prev.toInt)))))) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then
