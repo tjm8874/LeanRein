@@ -48,38 +48,6 @@ CREATE TABLE peer_connectors (
   CHECK (trust_zone != 'loopback' OR auth_kind = 'none_loopback')
 );
 
-CREATE TRIGGER ai_peer_requires_connector_ins
-BEFORE INSERT ON principals
-WHEN NEW.principal_kind = 'ai_peer'
-  AND (
-    NEW.connector_id IS NULL
-    OR (SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS NOT 1
-    OR NEW.trust_zone IS NOT (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id)
-  )
-BEGIN SELECT RAISE(ABORT, 'ai_peer must bind an enabled peer_connector and inherit its trust_zone'); END;
-
-CREATE TRIGGER ai_peer_requires_connector_upd
-BEFORE UPDATE ON principals
-WHEN NEW.principal_kind = 'ai_peer'
-  AND (
-    NEW.connector_id IS NULL
-    OR (SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS NOT 1
-    OR NEW.trust_zone IS NOT (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id)
-  )
-BEGIN SELECT RAISE(ABORT, 'ai_peer must bind an enabled peer_connector and inherit its trust_zone'); END;
-
-CREATE TRIGGER acp_owner_must_be_human_ins
-BEFORE INSERT ON peer_connectors
-WHEN NEW.transport = 'official_harness_acp'
-  AND (SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id) IS NOT 'human'
-BEGIN SELECT RAISE(ABORT, 'official_harness_acp connector must bind a single human owner_principal_id'); END;
-
-CREATE TRIGGER acp_owner_must_be_human_upd
-BEFORE UPDATE OF owner_principal_id, transport ON peer_connectors
-WHEN NEW.transport = 'official_harness_acp'
-  AND (SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id) IS NOT 'human'
-BEGIN SELECT RAISE(ABORT, 'official_harness_acp connector must bind a single human owner_principal_id'); END;
-
 -- 1. プロジェクト（H17: レビュー能力保護のPR上限付き）＆ メンバーシップ
 CREATE TABLE projects (
   id                             TEXT PRIMARY KEY,
@@ -102,30 +70,6 @@ CREATE TABLE project_members (
   revoked_at          INTEGER,
   PRIMARY KEY (project_id, principal_id)
 );
-
-CREATE TRIGGER ai_peer_no_admin_ins
-BEFORE INSERT ON project_members
-WHEN NEW.role IN ('owner','admin')
-  AND (SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id) IS NOT 'human'
-BEGIN SELECT RAISE(ABORT, 'non-human principal cannot hold owner or admin role'); END;
-
-CREATE TRIGGER ai_peer_no_admin_upd
-BEFORE UPDATE OF role, principal_id ON project_members
-WHEN NEW.role IN ('owner','admin')
-  AND (SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id) IS NOT 'human'
-BEGIN SELECT RAISE(ABORT, 'non-human principal cannot be promoted to owner or admin'); END;
-
-CREATE TRIGGER project_last_owner_guard_upd
-BEFORE UPDATE OF role ON project_members
-WHEN old.role = 'owner' AND new.role IS NOT 'owner'
-  AND (SELECT COUNT(*) FROM project_members WHERE project_id = old.project_id AND role = 'owner') <= 1
-BEGIN SELECT RAISE(ABORT, 'cannot demote or revoke last project owner'); END;
-
-CREATE TRIGGER project_last_owner_guard_del
-BEFORE DELETE ON project_members
-WHEN old.role = 'owner'
-  AND (SELECT COUNT(*) FROM project_members WHERE project_id = old.project_id AND role = 'owner') <= 1
-BEGIN SELECT RAISE(ABORT, 'cannot delete last project owner'); END;
 
 -- 2. AgentProfile ＆ セッション
 CREATE TABLE agent_profiles (
@@ -1205,6 +1149,46 @@ WHEN OLD.status != NEW.status
 BEGIN
   SELECT RAISE(ABORT, 'paired_devices.status illegal FSM transition');
 END;
+
+CREATE TRIGGER ai_peer_requires_connector_ins
+BEFORE INSERT ON principals
+WHEN NOT ((NOT (NEW.principal_kind IS 'ai_peer') OR (NEW.connector_id IS NOT NULL AND ((SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS 1 AND NEW.trust_zone IS (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id)))))
+BEGIN SELECT RAISE(ABORT, 'ai_peer must bind an enabled peer_connector and inherit its trust_zone'); END;
+
+CREATE TRIGGER acp_owner_must_be_human_ins
+BEFORE INSERT ON peer_connectors
+WHEN NOT ((NOT (NEW.transport IS 'official_harness_acp') OR (SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id) IS 'human'))
+BEGIN SELECT RAISE(ABORT, 'official_harness_acp connector must bind a single human owner_principal_id'); END;
+
+CREATE TRIGGER ai_peer_no_admin_ins
+BEFORE INSERT ON project_members
+WHEN NOT (((NOT ((NEW.role IS 'owner' OR NEW.role IS 'admin')) OR (SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id) IS 'human') AND (NOT (EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id AND role = 'owner')) OR ((NEW.role IS 'owner' AND 1) OR EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND role = 'owner' AND principal_id IS NOT NEW.principal_id)))))
+BEGIN SELECT RAISE(ABORT, 'non-human principal cannot hold owner or admin role'); END;
+
+CREATE TRIGGER project_last_owner_guard_del
+BEFORE DELETE ON project_members
+WHEN NOT ((NOT (OLD.role IS 'owner') OR ((0 AND 0) OR EXISTS (SELECT 1 FROM project_members WHERE project_id = OLD.project_id AND role = 'owner' AND principal_id IS NOT OLD.principal_id))))
+BEGIN SELECT RAISE(ABORT, 'cannot delete last project owner'); END;
+
+CREATE TRIGGER ai_peer_requires_connector_upd
+BEFORE UPDATE ON principals
+WHEN NOT ((NOT (NEW.principal_kind IS 'ai_peer') OR (NEW.connector_id IS NOT NULL AND ((SELECT enabled FROM peer_connectors WHERE connector_id = NEW.connector_id) IS 1 AND NEW.trust_zone IS (SELECT trust_zone FROM peer_connectors WHERE connector_id = NEW.connector_id)))))
+BEGIN SELECT RAISE(ABORT, 'ai_peer must bind an enabled peer_connector and inherit its trust_zone'); END;
+
+CREATE TRIGGER acp_owner_must_be_human_upd
+BEFORE UPDATE OF owner_principal_id, transport ON peer_connectors
+WHEN NOT ((NOT (NEW.transport IS 'official_harness_acp') OR (SELECT principal_kind FROM principals WHERE principal_id = NEW.owner_principal_id) IS 'human'))
+BEGIN SELECT RAISE(ABORT, 'official_harness_acp connector must bind a single human owner_principal_id'); END;
+
+CREATE TRIGGER ai_peer_no_admin_upd
+BEFORE UPDATE OF role, principal_id, project_id ON project_members
+WHEN NOT (((NOT ((NEW.role IS 'owner' OR NEW.role IS 'admin')) OR (SELECT principal_kind FROM principals WHERE principal_id = NEW.principal_id) IS 'human') AND (NOT (EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id AND role = 'owner')) OR ((NEW.role IS 'owner' AND 1) OR EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND role = 'owner' AND principal_id IS NOT NEW.principal_id)))))
+BEGIN SELECT RAISE(ABORT, 'non-human principal cannot be promoted to owner or admin'); END;
+
+CREATE TRIGGER project_last_owner_guard_upd
+BEFORE UPDATE OF role, project_id, principal_id ON project_members
+WHEN NOT ((NOT (OLD.role IS 'owner') OR ((NEW.role IS 'owner' AND NEW.project_id IS OLD.project_id) OR EXISTS (SELECT 1 FROM project_members WHERE project_id = OLD.project_id AND role = 'owner' AND principal_id IS NOT OLD.principal_id AND (NEW.project_id IS NOT OLD.project_id OR principal_id IS NOT NEW.principal_id)))))
+BEGIN SELECT RAISE(ABORT, 'cannot demote or revoke last project owner'); END;
 
 CREATE TRIGGER runs_initial_guard
 BEFORE INSERT ON runs

@@ -91,6 +91,38 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "runs"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["CASE NEW.taint_class", "CASE OLD.taint_class", "RAISE(ABORT"] }
+  , { triggerName := "ai_peer_requires_connector_upd"
+      tableName := "principals"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["peer_connectors", "enabled", "trust_zone", "RAISE(ABORT"] }
+  , { triggerName := "ai_peer_requires_connector_ins"
+      tableName := "principals"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["peer_connectors", "enabled", "trust_zone", "RAISE(ABORT"] }
+  , { triggerName := "acp_owner_must_be_human_upd"
+      tableName := "peer_connectors"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["owner_principal_id", "human", "RAISE(ABORT"] }
+  , { triggerName := "acp_owner_must_be_human_ins"
+      tableName := "peer_connectors"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["owner_principal_id", "human", "RAISE(ABORT"] }
+  , { triggerName := "ai_peer_no_admin_upd"
+      tableName := "project_members"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["admin", "human", "project_members", "RAISE(ABORT"] }
+  , { triggerName := "ai_peer_no_admin_ins"
+      tableName := "project_members"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["admin", "human", "project_members", "RAISE(ABORT"] }
+  , { triggerName := "project_last_owner_guard_upd"
+      tableName := "project_members"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["OLD.project_id", "owner", "RAISE(ABORT"] }
+  , { triggerName := "project_last_owner_guard_del"
+      tableName := "project_members"
+      timing := "BEFORE DELETE"
+      mustContainSQL := ["OLD.project_id", "owner", "RAISE(ABORT"] }
   , { triggerName := "external_effects_consume_approval"
       tableName := "external_effects"
       timing := "AFTER INSERT"
@@ -300,7 +332,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 47 ∧
+    criticalTriggerContracts.length = 55 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

@@ -218,6 +218,15 @@ def main (args : List String) : IO UInt32 := do
       let a := LeanRein.WebPilot.access (b 0) (b 1) (b 2) (b 3) (b 4)
       IO.println s!"{l} {p} {a}"
     return 0
+  | ["governance-table"] =>
+    for i in [:16] do
+      let b := fun (n : Nat) => i.testBit n
+      let cells := [LeanRein.SSOTIr.bindPeer (LeanRein.SSOTIr.peerBool id) (b 0) (b 1) (b 2) (b 3),
+                    LeanRein.SSOTIr.bindACP (LeanRein.SSOTIr.peerBool id) (b 0) (b 1),
+                    LeanRein.SSOTIr.assignRole (LeanRein.SSOTIr.peerBool id) (b 0) (b 1) (b 2),
+                    LeanRein.SSOTIr.mutateOwner (LeanRein.SSOTIr.peerBool id) (b 0) (b 1) (b 2) (b 3)]
+      IO.println (String.intercalate " " (cells.map toString))
+    return 0
   | ["verdict-table"] =>
     for i in [:64] do
       let bit := fun (n : Nat) => i.testBit n

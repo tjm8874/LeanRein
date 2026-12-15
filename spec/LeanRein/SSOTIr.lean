@@ -1302,10 +1302,87 @@ def reverseJointTrigger : String :=
   "       AND " ++ jointConflict "NEW" "u" ++ ")\n" ++
   "BEGIN SELECT RAISE(ABORT, 'external_effects joint invariant violation'); END;"
 
+/- #216. Both renderers consume total Boolean facts. SQL lookups use IS so
+   a missing connector or principal cannot turn a rejection into NULL. -/
+def bindPeer {α β} (o : PeerOps α β) (ai bound enabled sameZone : α) : α :=
+  o.either (o.neg ai) (o.both bound (o.both enabled sameZone))
+
+def bindACP {α β} (o : PeerOps α β) (acp human : α) : α :=
+  o.either (o.neg acp) human
+
+def assignRole {α β} (o : PeerOps α β) (owner admin human : α) : α :=
+  o.either (o.neg (o.either owner admin)) human
+
+def mutateOwner {α β} (o : PeerOps α β) (owner remains sameProject other : α) : α :=
+  o.either (o.neg owner) (o.either (o.both remains sameProject) other)
+
+theorem peer_binding_sound (b e z : Bool)
+    (h : bindPeer (peerBool id) true b e z = true) : b ∧ e ∧ z := by
+  simpa [bindPeer, peerBool] using h
+
+theorem acp_human_owner (h : Bool) (ok : bindACP (peerBool id) true h = true) : h := by
+  simpa [bindACP, peerBool] using ok
+
+theorem nonhuman_role (x y : Bool) (ok : assignRole (peerBool id) x y false = true) :
+    x = false ∧ y = false := by
+  simpa [assignRole, peerBool] using ok
+
+theorem last_owner_stays (r s : Bool)
+    (ok : mutateOwner (peerBool id) true r s false = true) : r ∧ s := by
+  simpa [mutateOwner, peerBool] using ok
+
+def renderPrincipalGuardsGo : String :=
+  let o := peerSyntax false
+  peerGo "CanBindAIPeerConnector" "ai, bound, enabled, sameZone bool"
+    (bindPeer o "ai" "bound" "enabled" "sameZone") ++ "\n" ++
+  peerGo "CanBindACPOwner" "acp, human bool" (bindACP o "acp" "human") ++ "\n" ++
+  peerGo "CanAssignProjectRole" "owner, admin, human bool"
+    (assignRole o "owner" "admin" "human") ++ "\n" ++
+  peerGo "CanMutateProjectOwner" "owner, remains, sameProject, other bool"
+    (mutateOwner o "owner" "remains" "sameProject" "other")
+
+private def principalGuard (name event tableName allowed msg : String) : String :=
+  "CREATE TRIGGER " ++ name ++ "\nBEFORE " ++ event ++ " ON " ++ tableName ++
+  "\nWHEN NOT (" ++ allowed ++ ")\nBEGIN SELECT RAISE(ABORT, '" ++ msg ++ "'); END;"
+
+def principalGuards (upd : Bool) : List String :=
+  let o := peerSyntax true
+  let suffix := if upd then "_upd" else "_ins"
+  let event := fun fields => if upd then "UPDATE" ++ fields else "INSERT"
+  let conn := fun field => "(SELECT " ++ field ++ " FROM peer_connectors WHERE connector_id = NEW.connector_id)"
+  let human := fun field => "(SELECT principal_kind FROM principals WHERE principal_id = NEW." ++ field ++ ") IS 'human'"
+  let owner := "NEW.role IS 'owner'"
+  -- REPLACE can delete a conflicting row without firing DELETE triggers.
+  let collision := "EXISTS (SELECT 1 FROM project_members WHERE project_id = NEW.project_id AND principal_id = NEW.principal_id AND role = 'owner')"
+  let another := fun project person =>
+    "EXISTS (SELECT 1 FROM project_members WHERE project_id = " ++ project ++
+    " AND role = 'owner' AND principal_id IS NOT " ++ person ++ ")"
+  let keepTarget := mutateOwner o collision owner "1" (another "NEW.project_id" "NEW.principal_id")
+  let role := assignRole o owner "NEW.role IS 'admin'" (human "principal_id")
+  [ principalGuard ("ai_peer_requires_connector" ++ suffix) (event "") "principals"
+      (bindPeer o "NEW.principal_kind IS 'ai_peer'" "NEW.connector_id IS NOT NULL"
+        (conn "enabled" ++ " IS 1") ("NEW.trust_zone IS " ++ conn "trust_zone"))
+      "ai_peer must bind an enabled peer_connector and inherit its trust_zone"
+  , principalGuard ("acp_owner_must_be_human" ++ suffix) (event " OF owner_principal_id, transport") "peer_connectors"
+      (bindACP o "NEW.transport IS 'official_harness_acp'" (human "owner_principal_id"))
+      "official_harness_acp connector must bind a single human owner_principal_id"
+  , principalGuard ("ai_peer_no_admin" ++ suffix) (event " OF role, principal_id, project_id") "project_members"
+      (o.both role keepTarget)
+      (if upd then "non-human principal cannot be promoted to owner or admin" else "non-human principal cannot hold owner or admin role")
+  , if upd then
+      principalGuard "project_last_owner_guard_upd" "UPDATE OF role, project_id, principal_id" "project_members"
+        (mutateOwner o "OLD.role IS 'owner'" owner "NEW.project_id IS OLD.project_id"
+          "EXISTS (SELECT 1 FROM project_members WHERE project_id = OLD.project_id AND role = 'owner' AND principal_id IS NOT OLD.principal_id AND (NEW.project_id IS NOT OLD.project_id OR principal_id IS NOT NEW.principal_id))")
+        "cannot demote or revoke last project owner"
+    else
+      principalGuard "project_last_owner_guard_del" "DELETE" "project_members"
+        (mutateOwner o "OLD.role IS 'owner'" "0" "0" (another "OLD.project_id" "OLD.principal_id"))
+        "cannot delete last project owner" ]
+
 def renderAllSQLTriggersBlock : String :=
   "-- BEGIN LEAN-GENERATED SSOT TRIGGERS (DO NOT EDIT; generated by `lake exe leanrein-gen --emit-sql-triggers`)\n" ++
   String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++
-    bindingGuards ++
+    principalGuards false ++ principalGuards true ++ bindingGuards ++
     [ renderUsageLedgerJointInvariantTrigger false, renderUsageLedgerJointInvariantTrigger true
     , reverseJointTrigger, renderMergeClaim false, renderMergeClaim true, releaseClaim
     , renderPeerTrigger false
@@ -1516,7 +1593,7 @@ def renderGoMachines : String :=
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
   "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderVerdictGo ++ "\n" ++ renderRoundGo ++ "\n" ++
-  renderRecheckGo ++ "\n" ++ renderReceiptGo
+  renderPrincipalGuardsGo ++ "\n" ++ renderRecheckGo ++ "\n" ++ renderReceiptGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
 
@@ -1659,6 +1736,27 @@ def astMethodWiringRules : List AstWiringRule :=
   [ { file := "internal/store/ledger.go", method := "preparePeerDispatchTx"
       requiredCall := "policy.IsValidPeerConnectorSpec"
       reason := "Validate transport, trust zone and authentication before dispatch" }
+  , { file := "internal/store/store.go", method := "BootstrapProject"
+      requiredCall := "policy.CanMutateProjectOwner"
+      reason := "#216 Check the previous membership before seeding a peer" }
+  , { file := "internal/store/store.go", method := "BootstrapProject"
+      requiredCall := "policy.CanBindAIPeerConnector"
+      reason := "#216 Validate principal and membership facts in the write transaction" }
+  , { file := "internal/store/store.go", method := "BootstrapProject"
+      requiredCall := "policy.CanBindACPOwner"
+      reason := "#216 Validate principal and membership facts in the write transaction" }
+  , { file := "internal/store/store.go", method := "BootstrapProject"
+      requiredCall := "policy.CanAssignProjectRole"
+      reason := "#216 Validate principal and membership facts in the write transaction" }
+  , { file := "internal/api/egress_outbox.go", method := "handleCreatePeerConnector"
+      requiredCall := "policy.CanBindAIPeerConnector"
+      reason := "#216 Validate principal and membership facts in the write transaction" }
+  , { file := "internal/api/egress_outbox.go", method := "handleCreatePeerConnector"
+      requiredCall := "policy.CanBindACPOwner"
+      reason := "#216 Validate principal and membership facts in the write transaction" }
+  , { file := "internal/api/egress_outbox.go", method := "handleCreatePeerConnector"
+      requiredCall := "policy.CanAssignProjectRole"
+      reason := "#216 Validate principal and membership facts in the write transaction" }
   , { file := "internal/store/ledger.go", method := "preparePeerDispatchTx"
       requiredCall := "policy.CanPreparePeerDispatchEgress"
       reason := "Check both project egress axes and ACP ownership before insertion" }

@@ -645,7 +645,51 @@ abbrev CanWriteCollabRound.spec : Prop :=
   ∀ (update : Bool) (assigned : Bool) (bound : Bool) (recorded : Bool) (lead : GoString) (chainLead : GoString) (family : GoString) (chainFamily : GoString) (model : GoString) (prior : GoString),
     ⦃ True ⦄ CanWriteCollabRound update assigned bound recorded lead chainLead family chainFamily model prior ⦃ fun result => (result = true) ↔ (¬ ((update = true) ∨ (((¬ (assigned = true)) ∨ (lead ≠ chainLead)) ∨ ((family ≠ chainFamily) ∨ (((bound = true) ∧ (family ≠ model)) ∨ ((¬ (bound = true)) ∧ ((recorded = true) ∧ (family ≠ prior)))))))) ⦄
 
-/-- `func ShouldYankRelease(stage string, status string) bool` (machines_gen.go:549) -/
+/-- `func CanBindAIPeerConnector(ai bool, bound bool, enabled bool, sameZone bool) bool` (machines_gen.go:549) -/
+def CanBindAIPeerConnector (ai : Bool) (bound : Bool) (enabled : Bool) (sameZone : Bool) : GoM Bool := do
+  if (!ai) || (bound && (enabled && sameZone)) then
+    return true
+  return false
+
+/-- The contract of `CanBindAIPeerConnector`. -/
+abbrev CanBindAIPeerConnector.spec : Prop :=
+  ∀ (ai : Bool) (bound : Bool) (enabled : Bool) (sameZone : Bool),
+    ⦃ True ⦄ CanBindAIPeerConnector ai bound enabled sameZone ⦃ fun result => (result = true) ↔ ((¬ (ai = true)) ∨ ((bound = true) ∧ ((enabled = true) ∧ (sameZone = true)))) ⦄
+
+/-- `func CanBindACPOwner(acp bool, human bool) bool` (machines_gen.go:557) -/
+def CanBindACPOwner (acp : Bool) (human : Bool) : GoM Bool := do
+  if (!acp) || human then
+    return true
+  return false
+
+/-- The contract of `CanBindACPOwner`. -/
+abbrev CanBindACPOwner.spec : Prop :=
+  ∀ (acp : Bool) (human : Bool),
+    ⦃ True ⦄ CanBindACPOwner acp human ⦃ fun result => (result = true) ↔ ((¬ (acp = true)) ∨ (human = true)) ⦄
+
+/-- `func CanAssignProjectRole(owner bool, admin bool, human bool) bool` (machines_gen.go:565) -/
+def CanAssignProjectRole (owner : Bool) (admin : Bool) (human : Bool) : GoM Bool := do
+  if (!(owner || admin)) || human then
+    return true
+  return false
+
+/-- The contract of `CanAssignProjectRole`. -/
+abbrev CanAssignProjectRole.spec : Prop :=
+  ∀ (owner : Bool) (admin : Bool) (human : Bool),
+    ⦃ True ⦄ CanAssignProjectRole owner admin human ⦃ fun result => (result = true) ↔ ((¬ ((owner = true) ∨ (admin = true))) ∨ (human = true)) ⦄
+
+/-- `func CanMutateProjectOwner(owner bool, remains bool, sameProject bool, other bool) bool` (machines_gen.go:573) -/
+def CanMutateProjectOwner (owner : Bool) (remains : Bool) (sameProject : Bool) (other : Bool) : GoM Bool := do
+  if (!owner) || ((remains && sameProject) || other) then
+    return true
+  return false
+
+/-- The contract of `CanMutateProjectOwner`. -/
+abbrev CanMutateProjectOwner.spec : Prop :=
+  ∀ (owner : Bool) (remains : Bool) (sameProject : Bool) (other : Bool),
+    ⦃ True ⦄ CanMutateProjectOwner owner remains sameProject other ⦃ fun result => (result = true) ↔ ((¬ (owner = true)) ∨ (((remains = true) ∧ (sameProject = true)) ∨ (other = true))) ⦄
+
+/-- `func ShouldYankRelease(stage string, status string) bool` (machines_gen.go:581) -/
 def ShouldYankRelease (stage : GoString) (status : GoString) : GoM Bool := do
   if (stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∧ ((status = (GoString.ofList [104, 97, 115, 104, 95, 109, 105, 115, 109, 97, 116, 99, 104])) ∨ (status = (GoString.ofList [100, 111, 119, 110, 108, 111, 97, 100, 95, 102, 97, 105, 108, 101, 100]))) then
     return true
@@ -656,7 +700,7 @@ abbrev ShouldYankRelease.spec : Prop :=
   ∀ (stage : GoString) (status : GoString),
     ⦃ True ⦄ ShouldYankRelease stage status ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∧ ((status = (GoString.ofList [104, 97, 115, 104, 95, 109, 105, 115, 109, 97, 116, 99, 104])) ∨ (status = (GoString.ofList [100, 111, 119, 110, 108, 111, 97, 100, 95, 102, 97, 105, 108, 101, 100])))) ⦄
 
-/-- `func MatchesReleaseRecheck(yank bool, prevStage string, prevSmoke string, stage string, smoke string) bool` (machines_gen.go:557) -/
+/-- `func MatchesReleaseRecheck(yank bool, prevStage string, prevSmoke string, stage string, smoke string) bool` (machines_gen.go:589) -/
 def MatchesReleaseRecheck (yank : Bool) (prevStage : GoString) (prevSmoke : GoString) (stage : GoString) (smoke : GoString) : GoM Bool := do
   if (yank && (decide ((stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ∧ (smoke = (GoString.ofList [121, 97, 110, 107, 101, 100]))))) || ((!yank) && (decide ((stage = prevStage) ∧ (smoke = prevSmoke)))) then
     return true
@@ -667,7 +711,7 @@ abbrev MatchesReleaseRecheck.spec : Prop :=
   ∀ (yank : Bool) (prevStage : GoString) (prevSmoke : GoString) (stage : GoString) (smoke : GoString),
     ⦃ True ⦄ MatchesReleaseRecheck yank prevStage prevSmoke stage smoke ⦃ fun result => (result = true) ↔ (((yank = true) ∧ ((stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ∧ (smoke = (GoString.ofList [121, 97, 110, 107, 101, 100])))) ∨ ((¬ (yank = true)) ∧ ((stage = prevStage) ∧ (smoke = prevSmoke)))) ⦄
 
-/-- `func ReleaseReceiptsFrozen(stage string, stamped bool) bool` (machines_gen.go:565) -/
+/-- `func ReleaseReceiptsFrozen(stage string, stamped bool) bool` (machines_gen.go:597) -/
 def ReleaseReceiptsFrozen (stage : GoString) (stamped : Bool) : GoM Bool := do
   if (decide (stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]))) || stamped then
     return true

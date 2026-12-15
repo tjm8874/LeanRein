@@ -1094,6 +1094,73 @@ def check_verdict_and_time() -> None:
     print("Verdict and deadline mutations: 7/7 killed")
 
 
+def check_governance() -> None:
+    """Exercise each #216 trigger independently against a single-trigger mutant."""
+    import json
+    import os
+    import subprocess
+    import tempfile
+
+    schema = (ROOT / "db/schema.sql").read_text()
+    seed = """
+        INSERT INTO principals VALUES ('h','human','Owner',NULL,'loopback',1);
+        INSERT INTO principals VALUES ('s','system','System',NULL,'loopback',1);
+        INSERT INTO peer_connectors VALUES
+          ('c','v','local','none_loopback','x',NULL,NULL,NULL,'m','loopback','r',1,1,0,1),
+          ('a','v','official_harness_acp','vendor_cli_login','x','h',NULL,NULL,'m','external_cloud','r',1,1,1,1);
+        INSERT INTO projects VALUES ('p','P','/p','loopback_only','none',1,1,1,'c',1),
+                                    ('q','Q','/q','loopback_only','none',1,1,1,'c',1);
+        INSERT INTO project_members VALUES ('p','h','owner',1,NULL), ('p','s','member',1,NULL);
+    """
+    cases = {
+        "ai_peer_requires_connector_ins": "INSERT INTO principals VALUES ('bot','ai_peer','Bot','c','loopback',1)",
+        "ai_peer_requires_connector_upd": "UPDATE principals SET principal_kind='ai_peer',connector_id='a' WHERE principal_id='s'",
+        "acp_owner_must_be_human_ins": "INSERT INTO peer_connectors VALUES ('b','v','official_harness_acp','vendor_cli_login','x','s',NULL,NULL,'m','external_cloud','r',1,1,1,1)",
+        "acp_owner_must_be_human_upd": "UPDATE peer_connectors SET owner_principal_id='s' WHERE connector_id='a'",
+        "ai_peer_no_admin_ins": "INSERT INTO project_members VALUES ('q','s','owner',1,NULL)",
+        "ai_peer_no_admin_upd": "UPDATE project_members SET role='admin' WHERE principal_id='s'",
+        "project_last_owner_guard_upd": "UPDATE project_members SET project_id='q' WHERE principal_id='h'",
+        "project_last_owner_guard_del": "DELETE FROM project_members WHERE principal_id='h'",
+    }
+    con = sqlite3.connect(":memory:")
+    con.executescript(schema + seed)
+    for name, sql in cases.items():
+        con.execute("SAVEPOINT guard")
+        try:
+            con.execute(sql)
+        except sqlite3.IntegrityError as e:
+            assert e.sqlite_errorname == "SQLITE_CONSTRAINT_TRIGGER", (name, e)
+        else:
+            raise AssertionError(f"invalid governance operation allowed: {name}")
+        con.execute("DROP TRIGGER " + name)
+        assert con.execute(sql).rowcount == 1, name
+        con.execute("ROLLBACK TO guard")
+        con.execute("RELEASE guard")
+    con.close()
+
+    # Use the same 16 truth vectors for the compiled Lean oracle and all Go mutants.
+    table = subprocess.check_output([ROOT / "spec/.lake/build/bin/leanrein-oracle", "governance-table"], text=True)
+    assert len(table.splitlines()) == 16 and len(table.split()) == 64
+    cmd = ["go", "test", "-count=1", "-run", "^TestGovernanceTable$"]
+    env = dict(os.environ, LEANREIN_GOVERNANCE_TABLE=table)
+    subprocess.run(cmd + ["./internal/policy"], cwd=ROOT, env=env, check=True)
+    path = ROOT / "internal/policy/machines_gen.go"
+    source = path.read_text()
+    with tempfile.TemporaryDirectory() as tmp:
+        mutant = pathlib.Path(tmp) / "machines_gen.go"
+        overlay = pathlib.Path(tmp) / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(path): str(mutant)}}))
+        for fn in ("CanBindAIPeerConnector", "CanBindACPOwner", "CanAssignProjectRole", "CanMutateProjectOwner"):
+            start = source.index("if ", source.index("func " + fn + "("))
+            end = source.index(" {", start)
+            mutant.write_text(source[:start] + "if true" + source[end:])
+            result = subprocess.run(cmd + ["-overlay", str(overlay), "./internal/policy"],
+                                    cwd=ROOT, env=env, capture_output=True, text=True)
+            if not result.returncode or "GOVERNANCE_MISMATCH" not in result.stdout:
+                raise RuntimeError(f"surviving or invalid mutant {fn}: {result.stdout} {result.stderr}")
+    print("Governance: 64 Lean/Go comparisons, 8 SQL and 4 Go mutants killed")
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
@@ -1101,6 +1168,7 @@ def main() -> int:
     check_go_sql_prepare()
     check_sql_schema_ssot_contract()
     check_l4_leanrein_oracle_diff()
+    check_governance()
     check_verdict_and_time()
     check_go_behavioral_guard_mutations()
     return 0

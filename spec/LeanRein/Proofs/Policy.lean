@@ -435,4 +435,24 @@ theorem CanSubmitReviewVerdict.correct : CanSubmitReviewVerdict.spec := by
   go_verify [CanSubmitReviewVerdict]
 go_spec CanSubmitReviewVerdict.correct
 
+theorem CanBindAIPeerConnector.correct : CanBindAIPeerConnector.spec := by
+  intro ai bound enabled sameZone
+  go_verify [CanBindAIPeerConnector]
+go_spec CanBindAIPeerConnector.correct
+
+theorem CanBindACPOwner.correct : CanBindACPOwner.spec := by
+  intro acp human
+  go_verify [CanBindACPOwner]
+go_spec CanBindACPOwner.correct
+
+theorem CanAssignProjectRole.correct : CanAssignProjectRole.spec := by
+  intro owner admin human
+  go_verify [CanAssignProjectRole]
+go_spec CanAssignProjectRole.correct
+
+theorem CanMutateProjectOwner.correct : CanMutateProjectOwner.spec := by
+  intro owner remains sameProject other
+  go_verify [CanMutateProjectOwner]
+go_spec CanMutateProjectOwner.correct
+
 end LeanRein.Policy
