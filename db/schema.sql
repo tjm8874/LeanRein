@@ -855,28 +855,7 @@ CREATE TABLE approvals (
 
 -- approvals_human_role_guard_ins / _upd emitted below in BEGIN LEAN-GENERATED SSOT TRIGGERS (#167)
 
-CREATE TRIGGER merge_queue_requires_approval_ins
-BEFORE INSERT ON merge_queue
-WHEN NEW.status = 'merged'
-  AND NOT EXISTS (
-    SELECT 1 FROM approvals a
-     WHERE a.project_id = NEW.project_id AND a.action_scope = 'scm_merge'
-       AND a.status = 'approved' AND a.target_resource = NEW.pr_ref
-       AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha)
-  )
-BEGIN SELECT RAISE(ABORT, 'merge_queue status=merged requires an approved scm_merge approval bound to pr_ref and target_ref@head_sha'); END;
-
-CREATE TRIGGER merge_queue_requires_approval_upd
-BEFORE UPDATE OF status, target_ref, pr_ref, head_sha ON merge_queue
-WHEN (OLD.status = 'merged' AND (NEW.target_ref IS NOT OLD.target_ref OR NEW.pr_ref IS NOT OLD.pr_ref OR NEW.head_sha IS NOT OLD.head_sha))
-  OR (NEW.status = 'merged'
-      AND NOT EXISTS (
-        SELECT 1 FROM approvals a
-         WHERE a.project_id = NEW.project_id AND a.action_scope = 'scm_merge'
-           AND a.status = 'approved' AND a.target_resource = NEW.pr_ref
-           AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha)
-      ))
-BEGIN SELECT RAISE(ABORT, 'merge_queue status=merged requires immutable binding to approved scm_merge pr_ref and target_ref@head_sha'); END;
+-- Merge approval consumption generated from SSOTIr (#210).
 
 -- 11. リリース系譜台帳（Astra P0-2 & H8 & Astra P1 #3：同一project複合FK・scm_release照合・5ターゲット個別資産＆再開ステージ）
 CREATE TABLE release_ledgers (
@@ -1263,18 +1242,154 @@ BEGIN
   SELECT RAISE(ABORT, 'paired_devices.status illegal FSM transition');
 END;
 
+CREATE TRIGGER runs_initial_guard
+BEFORE INSERT ON runs
+WHEN NEW.status != 'queued' OR NEW.run_id IS NULL
+  OR EXISTS (SELECT 1 FROM runs x WHERE x.rowid = NEW.rowid OR x.run_id = NEW.run_id
+    OR (x.requester_principal_id,x.session_id,x.idempotency_key) = (NEW.requester_principal_id,NEW.session_id,NEW.idempotency_key))
+BEGIN SELECT RAISE(ABORT, 'runs initial state or replacement'); END;
+
+CREATE TRIGGER approvals_initial_guard
+BEFORE INSERT ON approvals
+WHEN NEW.status != 'pending' OR NEW.approval_id IS NULL
+  OR EXISTS (SELECT 1 FROM approvals x WHERE x.rowid = NEW.rowid OR x.approval_id = NEW.approval_id
+    OR x.challenge_id = NEW.challenge_id) OR NEW.consumed_by_effect_id IS NOT NULL
+  OR (NEW.run_id IS NOT NULL AND NEW.run_id IS NOT NEW.run_id_audit)
+BEGIN SELECT RAISE(ABORT, 'approvals initial state or replacement'); END;
+
+CREATE TRIGGER external_effects_initial_guard
+BEFORE INSERT ON external_effects
+WHEN NEW.status != 'prepared' OR NEW.effect_id IS NULL
+  OR EXISTS (SELECT 1 FROM external_effects x WHERE x.rowid = NEW.rowid OR x.effect_id = NEW.effect_id OR x.effect_idempotency_key = NEW.effect_idempotency_key)
+BEGIN SELECT RAISE(ABORT, 'external_effects initial state or replacement'); END;
+
+CREATE TRIGGER runs_identity_guard
+BEFORE UPDATE ON runs
+WHEN NEW.rowid IS NOT OLD.rowid
+  OR NEW.run_id IS NOT OLD.run_id
+  OR NEW.requester_principal_id IS NOT OLD.requester_principal_id
+  OR NEW.session_id IS NOT OLD.session_id
+  OR NEW.idempotency_key IS NOT OLD.idempotency_key
+BEGIN SELECT RAISE(ABORT, 'immutable run identity'); END;
+
+CREATE TRIGGER approvals_binding_guard
+BEFORE UPDATE ON approvals
+WHEN NEW.rowid IS NOT OLD.rowid
+  OR NEW.approval_id IS NOT OLD.approval_id
+  OR NEW.project_id IS NOT OLD.project_id
+  OR NEW.run_id_audit IS NOT OLD.run_id_audit
+  OR NEW.requested_by_principal IS NOT OLD.requested_by_principal
+  OR NEW.required_role IS NOT OLD.required_role
+  OR NEW.action_scope IS NOT OLD.action_scope
+  OR NEW.decision_mode IS NOT OLD.decision_mode
+  OR NEW.merge_policy_id IS NOT OLD.merge_policy_id
+  OR NEW.connector_id IS NOT OLD.connector_id
+  OR NEW.tool_name IS NOT OLD.tool_name
+  OR NEW.side_effect_class IS NOT OLD.side_effect_class
+  OR NEW.taint_source_summary IS NOT OLD.taint_source_summary
+  OR NEW.target_resource IS NOT OLD.target_resource
+  OR NEW.canonical_args_hash IS NOT OLD.canonical_args_hash
+  OR NEW.command_preview IS NOT OLD.command_preview
+  OR NEW.summary_sha256 IS NOT OLD.summary_sha256
+  OR NEW.risk_score_bps IS NOT OLD.risk_score_bps
+  OR NEW.idle_expires_at IS NOT OLD.idle_expires_at
+  OR NEW.hard_expires_at IS NOT OLD.hard_expires_at
+  OR (OLD.run_id IS NOT NEW.run_id AND (NEW.run_id IS NOT NULL OR OLD.run_id_audit IN ('manual','delegated','')
+      OR EXISTS (SELECT 1 FROM runs WHERE run_id = OLD.run_id)))
+  OR (OLD.status != 'pending' AND (NEW.approved_via_device_id IS NOT OLD.approved_via_device_id
+  OR NEW.challenge_id IS NOT OLD.challenge_id
+  OR NEW.assurance_proof_sha256 IS NOT OLD.assurance_proof_sha256
+  OR NEW.auth_assurance IS NOT OLD.auth_assurance
+  OR NEW.decided_by_principal IS NOT OLD.decided_by_principal
+  OR NEW.decided_at IS NOT OLD.decided_at))
+  OR (NEW.consumed_by_effect_id IS NOT OLD.consumed_by_effect_id AND
+      (OLD.status != 'approved' OR OLD.consumed_by_effect_id IS NOT NULL))
+  OR EXISTS (SELECT 1 FROM approvals x WHERE x.rowid != OLD.rowid AND
+      (x.challenge_id = NEW.challenge_id OR x.consumed_by_effect_id = NEW.consumed_by_effect_id))
+BEGIN SELECT RAISE(ABORT, 'immutable approval binding or consumption'); END;
+
+CREATE TRIGGER external_effects_binding_guard
+BEFORE UPDATE ON external_effects
+WHEN NEW.rowid IS NOT OLD.rowid
+  OR NEW.effect_id IS NOT OLD.effect_id
+  OR NEW.effect_idempotency_key IS NOT OLD.effect_idempotency_key
+  OR NEW.project_id IS NOT OLD.project_id
+  OR NEW.run_id_audit IS NOT OLD.run_id_audit
+  OR NEW.session_id_audit IS NOT OLD.session_id_audit
+  OR NEW.connector_id IS NOT OLD.connector_id
+  OR NEW.target_kind IS NOT OLD.target_kind
+  OR NEW.approval_id IS NOT OLD.approval_id
+  OR NEW.canonical_req_sha256 IS NOT OLD.canonical_req_sha256
+  OR (OLD.target_kind != 'peer_dispatch' AND NEW.target_ref IS NOT OLD.target_ref)
+  OR (NEW.run_id IS NOT OLD.run_id AND NEW.run_id IS NOT NULL)
+  OR (OLD.status IN ('confirmed','failed','canceled_before_dispatch') AND (NEW.durable_payload_json IS NOT OLD.durable_payload_json
+  OR NEW.lease_owner IS NOT OLD.lease_owner
+  OR NEW.lease_expires_at IS NOT OLD.lease_expires_at))
+  OR (OLD.status IN ('confirmed','failed','canceled_before_dispatch') AND
+      (NEW.external_receipt_id IS NOT OLD.external_receipt_id AND (OLD.status != 'failed' OR OLD.external_receipt_id IS NOT NULL)))
+BEGIN SELECT RAISE(ABORT, 'immutable effect binding or receipt'); END;
+
 CREATE TRIGGER usage_ledger_joint_invariant_guard
 BEFORE UPDATE ON usage_ledger
 WHEN NEW.settled_micro_usd < 0
   OR NEW.settled_micro_usd > NEW.reserved_micro_usd
   OR (NEW.state = 'refunded' AND NEW.settled_micro_usd != 0)
-  OR (NEW.state = 'refunded' AND EXISTS (
-        SELECT 1 FROM external_effects e
-         WHERE e.external_receipt_id IN ('res:' || OLD.reservation_id, 'settled_unknown:' || OLD.reservation_id, 'reconciled:' || OLD.reservation_id)
-           AND e.status IN ('confirmed', 'reconcile_required')
-     ))
+  OR EXISTS (SELECT 1 FROM external_effects e WHERE NEW.state = 'refunded' AND e.external_receipt_id IN ('res:' || NEW.reservation_id, 'settled_unknown:' || NEW.reservation_id, 'reconciled:' || NEW.reservation_id)
+           AND e.status IN ('confirmed', 'reconcile_required'))
 BEGIN
   SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');
+END;
+
+CREATE TRIGGER usage_ledger_joint_invariant_guard_ins
+BEFORE INSERT ON usage_ledger
+WHEN NEW.settled_micro_usd < 0
+  OR NEW.settled_micro_usd > NEW.reserved_micro_usd
+  OR (NEW.state = 'refunded' AND NEW.settled_micro_usd != 0)
+  OR EXISTS (SELECT 1 FROM external_effects e WHERE NEW.state = 'refunded' AND e.external_receipt_id IN ('res:' || NEW.reservation_id, 'settled_unknown:' || NEW.reservation_id, 'reconciled:' || NEW.reservation_id)
+           AND e.status IN ('confirmed', 'reconcile_required'))
+BEGIN
+  SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');
+END;
+
+CREATE TRIGGER external_effects_joint_guard
+BEFORE UPDATE OF status,external_receipt_id ON external_effects
+WHEN EXISTS (SELECT 1 FROM usage_ledger u WHERE u.reservation_id = substr(NEW.external_receipt_id, instr(NEW.external_receipt_id, ':')+1)
+       AND u.state = 'refunded' AND NEW.external_receipt_id IN ('res:' || u.reservation_id, 'settled_unknown:' || u.reservation_id, 'reconciled:' || u.reservation_id)
+           AND NEW.status IN ('confirmed', 'reconcile_required'))
+BEGIN SELECT RAISE(ABORT, 'external_effects joint invariant violation'); END;
+
+CREATE TRIGGER merge_queue_requires_approval_ins
+AFTER INSERT ON merge_queue
+WHEN NEW.status = 'merged'
+BEGIN
+  UPDATE approvals SET consumed_by_effect_id = 'merge:' || approval_id
+   WHERE approval_id = (SELECT a.approval_id FROM approvals a WHERE (a.status = 'approved' AND (a.hard_expires_at > unixepoch() AND a.consumed_by_effect_id IS NULL))
+     AND a.project_id = NEW.project_id AND a.action_scope = 'scm_merge' AND a.target_resource = NEW.pr_ref
+     AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha) ORDER BY a.hard_expires_at,a.approval_id LIMIT 1);
+  SELECT CASE WHEN changes() != 1 THEN RAISE(ABORT, 'merge_queue requires unused scm_merge approval') END;
+END;
+
+CREATE TRIGGER merge_queue_requires_approval_upd
+AFTER UPDATE ON merge_queue
+WHEN NEW.status = 'merged'
+BEGIN
+  SELECT CASE WHEN OLD.status = 'merged' AND (NEW.project_id IS NOT OLD.project_id
+  OR NEW.position IS NOT OLD.position
+  OR NEW.target_ref IS NOT OLD.target_ref
+  OR NEW.pr_ref IS NOT OLD.pr_ref
+  OR NEW.head_sha IS NOT OLD.head_sha) THEN RAISE(ABORT, 'immutable merged binding') END;
+  UPDATE approvals SET consumed_by_effect_id = 'merge:' || approval_id
+   WHERE OLD.status != 'merged' AND approval_id = (SELECT a.approval_id FROM approvals a WHERE (a.status = 'approved' AND (a.hard_expires_at > unixepoch() AND a.consumed_by_effect_id IS NULL))
+     AND a.project_id = NEW.project_id AND a.action_scope = 'scm_merge' AND a.target_resource = NEW.pr_ref
+     AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha) ORDER BY a.hard_expires_at,a.approval_id LIMIT 1);
+  SELECT CASE WHEN OLD.status != 'merged' AND changes() != 1 THEN RAISE(ABORT, 'merge_queue requires unused scm_merge approval') END;
+END;
+
+CREATE TRIGGER release_claim_approval
+AFTER INSERT ON release_ledgers
+BEGIN
+  UPDATE approvals SET consumed_by_effect_id = 'release:' || NEW.release_id WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;
+  SELECT CASE WHEN changes() != 1 THEN RAISE(ABORT, 'release approval already consumed') END;
 END;
 
 CREATE TRIGGER peer_dispatch_egress_guard_ins
@@ -1462,7 +1577,7 @@ BEGIN
     WHEN NOT EXISTS (
       SELECT 1 FROM approvals a
        WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id
-         AND a.action_scope = 'scm_release' AND a.status = 'approved'
+         AND a.action_scope = 'scm_release' AND (a.status = 'approved' AND (a.hard_expires_at > unixepoch() AND a.consumed_by_effect_id IS NULL))
          AND a.target_resource = 'tag:' || NEW.semver_tag
     )
     THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')
@@ -1488,7 +1603,11 @@ BEGIN
     WHEN NOT EXISTS (
       SELECT 1 FROM approvals a
        WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id
-         AND a.action_scope = 'scm_release' AND a.status = 'approved'
+         AND a.action_scope = 'scm_release' AND a.status = 'approved' AND a.consumed_by_effect_id = 'release:' || OLD.release_id
+         AND NEW.release_id IS OLD.release_id AND NEW.approval_id IS OLD.approval_id AND NEW.project_id IS OLD.project_id
+         AND NEW.semver_tag IS OLD.semver_tag AND NEW.tag_target_commit_sha IS OLD.tag_target_commit_sha
+         AND NEW.merge_commit_sha IS OLD.merge_commit_sha AND NEW.pr_verified_commit_sha IS OLD.pr_verified_commit_sha
+         AND (NEW.release_stage IN ('yanked',OLD.release_stage) OR a.hard_expires_at > unixepoch())
          AND a.target_resource = 'tag:' || NEW.semver_tag
     )
     THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')
@@ -1563,7 +1682,7 @@ BEGIN
          AND a.status = 'approved'
          AND a.consumed_by_effect_id IS NULL
          AND a.hard_expires_at > unixepoch()
-         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)
+         AND ((a.run_id IS NULL AND a.run_id_audit IN ('manual','delegated','')) OR (a.run_id = NEW.run_id AND a.run_id_audit = NEW.run_id))
          AND a.canonical_args_hash != ''
          AND a.canonical_args_hash = NEW.canonical_req_sha256
     )

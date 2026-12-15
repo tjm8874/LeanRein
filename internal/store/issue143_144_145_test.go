@@ -40,7 +40,7 @@ func TestIssue143_LegacyChainBalanceReconciliationOnOpen(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, max_budget_micro_usd, started_at)
-		 VALUES ('run-143', 'sess-proj-143', 'human:owner', 'proj-143', 'ik-run-143', 'sha-143', 'default', 1, 0, 'none', 'running', 10000, 1000)`,
+		 VALUES ('run-143', 'sess-proj-143', 'human:owner', 'proj-143', 'ik-run-143', 'sha-143', 'default', 1, 0, 'none', 'queued', 10000, 1000)`,
 	); err != nil {
 		t.Fatalf("seed run: %v", err)
 	}
@@ -394,7 +394,7 @@ func TestIssue145_ITFTraceDirectReplayAndDST(t *testing.T) {
 	)
 	_, _ = stC.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, max_budget_micro_usd, started_at)
-		 VALUES ('run-dst', 'sess-p-dst', 'human:owner', 'p-dst', 'ik-dst', 'sha-dst', 'default', 1, 0, 'none', 'running', 100, 1000)`,
+		 VALUES ('run-dst', 'sess-p-dst', 'human:owner', 'p-dst', 'ik-dst', 'sha-dst', 'default', 1, 0, 'none', 'queued', 100, 1000)`,
 	)
 	var wg sync.WaitGroup
 	for w := 0; w < 6; w++ {

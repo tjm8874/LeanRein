@@ -53,7 +53,10 @@ func TestClientSurface(t *testing.T) {
 			s, want, exit := fields[0], fields[1], fields[2]
 			id := "check-" + s
 			_, err := r.st.DB().Exec(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,max_budget_micro_usd,started_at)
- SELECT ?,session_id,requester_principal_id,billing_project_id,?,request_sha256,profile_id,profile_version,tainted,taint_class,?,max_budget_micro_usd,started_at FROM runs WHERE run_id='seed'`, id, id, s)
+ SELECT ?,session_id,requester_principal_id,billing_project_id,?,request_sha256,profile_id,profile_version,tainted,taint_class,'queued',max_budget_micro_usd,started_at FROM runs WHERE run_id='seed'`, id, id)
+			if err == nil {
+				_, err = r.st.DB().Exec("UPDATE runs SET status=? WHERE run_id=?", s, id)
+			}
 			if err != nil {
 				t.Fatal(s, err)
 			}

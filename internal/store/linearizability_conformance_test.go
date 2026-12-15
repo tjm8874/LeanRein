@@ -159,7 +159,7 @@ func TestIssue175_ConcurrentWALLocalLinearizability(t *testing.T) {
 		if _, err := st.DB().Exec(`INSERT INTO peer_connectors(connector_id,vendor,transport,auth_kind,credential_ref,model_family,trust_zone,tos_review_ref,enabled,created_at) VALUES ('pc-lin','t','local','none_loopback','r','l','loopback','tos',1,1)`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.DB().Exec(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-lin','sess-p','human:owner','p','ik-lin','sha-lin','default',1,0,'none','running',1)`); err != nil {
+		if _, err := st.DB().Exec(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-lin','sess-p','human:owner','p','ik-lin','sha-lin','default',1,0,'none','queued',1)`); err != nil {
 			t.Fatal(err)
 		}
 

@@ -29,5 +29,5 @@ func fileLinkCountFile(f *os.File) uint64 {
 	if err := syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &info); err == nil && info.NumberOfLinks > 0 {
 		return uint64(info.NumberOfLinks)
 	}
-	return 1
+	return 0
 }

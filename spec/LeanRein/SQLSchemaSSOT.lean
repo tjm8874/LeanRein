@@ -156,6 +156,50 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "usage_ledger"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"] }
+  , { triggerName := "runs_initial_guard"
+      tableName := "runs"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["queued", "RAISE(ABORT"] }
+  , { triggerName := "approvals_initial_guard"
+      tableName := "approvals"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["pending", "RAISE(ABORT"] }
+  , { triggerName := "external_effects_initial_guard"
+      tableName := "external_effects"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["prepared", "RAISE(ABORT"] }
+  , { triggerName := "runs_identity_guard"
+      tableName := "runs"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["idempotency_key", "RAISE(ABORT"] }
+  , { triggerName := "approvals_binding_guard"
+      tableName := "approvals"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["consumed_by_effect_id", "RAISE(ABORT"] }
+  , { triggerName := "external_effects_binding_guard"
+      tableName := "external_effects"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["external_receipt_id", "RAISE(ABORT"] }
+  , { triggerName := "release_claim_approval"
+      tableName := "release_ledgers"
+      timing := "AFTER INSERT"
+      mustContainSQL := ["consumed_by_effect_id", "RAISE(ABORT"] }
+  , { triggerName := "merge_queue_requires_approval_ins"
+      tableName := "merge_queue"
+      timing := "AFTER INSERT"
+      mustContainSQL := ["a.hard_expires_at > unixepoch()", "RAISE(ABORT"] }
+  , { triggerName := "merge_queue_requires_approval_upd"
+      tableName := "merge_queue"
+      timing := "AFTER UPDATE"
+      mustContainSQL := ["a.hard_expires_at > unixepoch()", "RAISE(ABORT"] }
+  , { triggerName := "external_effects_joint_guard"
+      tableName := "external_effects"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["external_receipt_id","reconcile_required","refunded","RAISE(ABORT"] }
+  , { triggerName := "usage_ledger_joint_invariant_guard_ins"
+      tableName := "usage_ledger"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["settled_unknown:", "reconciled:", "reconcile_required", "RAISE(ABORT"] }
   , { triggerName := "usage_ledger_joint_invariant_guard"
       tableName := "usage_ledger"
       timing := "BEFORE UPDATE"
@@ -248,7 +292,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 34 ∧
+    criticalTriggerContracts.length = 45 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

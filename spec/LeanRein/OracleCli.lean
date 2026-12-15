@@ -203,6 +203,12 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       IO.eprintln "usage: leanrein-oracle compact-pending <count>"
       return 2
+  | ["fsm-insert", machine, status, replace] =>
+    match LeanRein.SSOTIr.allStateMachines.take 3 |>.find? (fun m => m.name == machine) with
+    | some m =>
+      IO.println (if LeanRein.SSOTIr.acceptsInsert m status (replace == "1") then "allow" else "deny")
+      return 0
+    | none => return 2
   | ["fsm-transition", machine, fromS, toS] =>
     let m? := LeanRein.SSOTIr.allStateMachines.find? (fun m => m.name == machine)
     match m? with

@@ -143,3 +143,30 @@ func TestSandboxSeatbeltAndEgressProxyContainment(t *testing.T) {
 		t.Fatal("expected loopback_only posture to block allowlisted external domain")
 	}
 }
+
+// Linux bind mounts must also prevent creation of a new writable alias
+// after the host-side scan. The original secret/protected inode must survive.
+func TestIssue208LinksInsideBubblewrap(t *testing.T) {
+	if runtime.GOOS != "linux" || !ProbeSandboxCapabilities().FilesystemIsolation {
+		t.Skip("requires bubblewrap")
+	}
+	root := t.TempDir()
+	for _, name := range []string{".env", ".ssh/id", ".git/config", "ci/trust_core.paths"} {
+		src := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(src), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(src, []byte("original"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		res, err := RunSandboxed(context.Background(), SandboxSpec{WorktreeDir: root, Command: []string{"/bin/sh", "-c", `command -v ln >/dev/null || exit 2
+    if ln "$1" alias; then exit 1; fi
+    test ! -e alias`, "sh", name}})
+		if err != nil || res.ExitCode != 0 {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
+		if b, err := os.ReadFile(src); err != nil || string(b) != "original" {
+			t.Fatal(name, err)
+		}
+	}
+}

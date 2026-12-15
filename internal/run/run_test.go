@@ -64,7 +64,7 @@ func TestWorktreeStepSnapshotAndRewind(t *testing.T) {
 	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(ctx,
 			`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, status, started_at)
-			 VALUES ('run-rw', 'sess-p1', 'human:owner', 'p1', 'ik1', 'sha1', 'default', 1, 'running', ?)`,
+			 VALUES ('run-rw', 'sess-p1', 'human:owner', 'p1', 'ik1', 'sha1', 'default', 1, 'queued', ?)`,
 			time.Now().Unix(),
 		)
 		return e

@@ -28,7 +28,7 @@ func CancelRun(ctx context.Context, st *store.Store, projectID, runID, reason st
 		if err := tx.QueryRowContext(ctx, "SELECT status, COALESCE(stop_reason,'') FROM runs WHERE run_id = ? AND billing_project_id = ?", runID, projectID).Scan(&result.Status, &result.StopReason); err != nil {
 			return err
 		}
-		if !policy.CanTransitionRunStatus(result.Status, "cancelled") {
+		if policy.IsTerminalRunStatus(result.Status) || !policy.CanTransitionRunStatus(result.Status, "cancelled") {
 			return nil
 		}
 		result.Status, result.StopReason = "cancelled", reason
@@ -37,6 +37,44 @@ func CancelRun(ctx context.Context, st *store.Store, projectID, runID, reason st
 			reason, now, runID,
 		); err != nil {
 			return err
+		}
+		// Only a prepared effect bound to this reservation proves non-dispatch.
+		// A host inference may already be running on any other reservation (#207).
+		const unsent = `run_id = ? AND state = 'reserved' AND EXISTS (
+			SELECT 1 FROM external_effects e WHERE e.run_id = usage_ledger.run_id
+			AND e.status = 'prepared' AND e.external_receipt_id = 'res:' || usage_ledger.reservation_id)`
+		var inFlight int
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
+		).Scan(&inFlight); err != nil {
+			return fmt.Errorf("check in-flight effects: %w", err)
+		}
+		var activeInf int
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM collab_hops WHERE run_id = ? AND status = 'dispatched'", runID,
+		).Scan(&activeInf); err != nil {
+			return fmt.Errorf("check active collab hops: %w", err)
+		}
+		if policy.CanRefundOnCancel(inFlight, activeInf) && policy.CanTransitionUsageState("reserved", "refunded") {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE collab_chains
+				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
+				      SELECT SUM(reserved_micro_usd) FROM usage_ledger
+				       WHERE `+unsent+` AND chain_id = collab_chains.chain_id
+				    ), 0))
+				  WHERE chain_id IN (
+				    SELECT DISTINCT chain_id FROM usage_ledger
+				     WHERE `+unsent+` AND chain_id IS NOT NULL
+				  )`, runID, runID,
+			); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE "+unsent,
+				runID,
+			); err != nil {
+				return err
+			}
 		}
 		res, err := tx.ExecContext(ctx,
 			"UPDATE external_effects SET status = 'canceled_before_dispatch', updated_at = ? WHERE run_id = ? AND status = 'prepared'",
@@ -50,40 +88,7 @@ func CancelRun(ctx context.Context, st *store.Store, projectID, runID, reason st
 			return err
 		}
 		result.CanceledEffects = canceledEffects
-		// (#63, #82, #91, #97, #111) Fail-closed on COUNT errors; only refund non-chain or
-		// explicitly canceled-before-dispatch reservations so in-flight chain inference can settle cleanly.
-		var inFlight int
-		if err := tx.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM external_effects WHERE run_id = ? AND status IN ('dispatched_unknown','confirmed','reconcile_required')", runID,
-		).Scan(&inFlight); err != nil {
-			return fmt.Errorf("check in-flight effects: %w", err)
-		}
-		var activeInf int
-		if err := tx.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM collab_hops WHERE run_id = ? AND status = 'dispatched'", runID,
-		).Scan(&activeInf); err != nil {
-			return fmt.Errorf("check active collab hops: %w", err)
-		}
-		if policy.CanRefundOnCancel(inFlight, activeInf) && canceledEffects > 0 && policy.CanTransitionUsageState("reserved", "refunded") {
-			if _, err = tx.ExecContext(ctx,
-				`UPDATE collab_chains
-				    SET reserved_micro_usd = MAX(0, reserved_micro_usd - COALESCE((
-				      SELECT SUM(reserved_micro_usd) FROM usage_ledger
-				       WHERE run_id = ? AND state = 'reserved' AND chain_id = collab_chains.chain_id
-				    ), 0))
-				  WHERE chain_id IN (
-				    SELECT DISTINCT chain_id FROM usage_ledger
-				     WHERE run_id = ? AND state = 'reserved' AND chain_id IS NOT NULL
-				  )`, runID, runID,
-			); err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx,
-				"UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE run_id = ? AND state = 'reserved'",
-				runID,
-			)
-		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return CancelResult{}, err
@@ -100,7 +105,7 @@ func SetTakeover(ctx context.Context, st *store.Store, projectID, runID string, 
 		if err := tx.QueryRowContext(ctx, "SELECT status, human_takeover, COALESCE(loop_state_json, '{}') FROM runs WHERE run_id = ? AND billing_project_id = ?", runID, projectID).Scan(&curStatus, &effective, &raw); err != nil {
 			return err
 		}
-		if policy.IsTerminalRunStatus(curStatus) {
+		if !policy.CanStepRunStatus(curStatus) {
 			return nil
 		}
 		effective = request

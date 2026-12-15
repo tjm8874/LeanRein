@@ -240,6 +240,32 @@ def jointRowConsistent (effects : List EffectRow) (u : UsageRow) : Prop :=
     (e.status = "confirmed" ∨ e.status = "reconcile_required") →
     u.state ≠ .refunded
 
+/-- Ledger INSERT/UPDATE validates the post-image against every existing effect. -/
+def permitsJointWrite (e : EffectRow) (u : UsageRow) : Bool :=
+  SSOTIr.jointAllowed e.status (e.receiptResId == some u.resId) (decide (u.state = .refunded))
+
+theorem joint_write_sound (e : EffectRow) (u : UsageRow)
+    (h : permitsJointWrite e u = true) (link : e.receiptResId = some u.resId)
+    (bad : e.status = "confirmed" ∨ e.status = "reconcile_required") : u.state ≠ .refunded := by
+  intro refund
+  rcases bad with a | a <;> simp [permitsJointWrite, SSOTIr.jointAllowed, SSOTIr.nonRefundable,
+    link, refund, a] at h
+
+theorem ledger_write_preserves_joint (es : List EffectRow) (next : UsageRow)
+    (check : es.all (fun e => permitsJointWrite e next) = true) : jointRowConsistent es next := by
+  intro e he
+  exact joint_write_sound e next (List.all_eq_true.mp check e he)
+
+/-- The old row has been removed. Recheck the new image for a receipt-only
+    write just as for a status change. Unchanged rows inherit the invariant. -/
+theorem effect_write_preserves_joint (rest : List EffectRow) (next : EffectRow) (u : UsageRow)
+    (prev : jointRowConsistent rest u) (check : permitsJointWrite next u = true) :
+    jointRowConsistent (next :: rest) u := by
+  intro e he
+  rcases List.mem_cons.mp he with rfl | hr
+  · exact joint_write_sound e u check
+  · exact prev e hr
+
 /-- Multi-table joint consistency (#145): no `usage_ledger` row linked to a `confirmed`
     or `reconcile_required` `external_effects` row may enter the `refunded` state. -/
 theorem multitable_confirmed_effect_no_refund_ledger

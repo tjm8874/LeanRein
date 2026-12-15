@@ -65,8 +65,9 @@ func seedRecheckRelease(t *testing.T, rig *apiTestRig, id, stage, hash string) s
 	exec(`INSERT INTO approval_challenges VALUES (?,?,'default','dev187','scm_release',?,'hash','sum',1,9999999999,NULL)`,
 		"ch-"+id, "ap-"+id, "tag:"+id)
 	exec(`INSERT INTO approvals VALUES (?,'default',NULL,'run',NULL,'human:owner','owner','scm_release','interactive',
-		NULL,NULL,'release','write_external','ext',?,'hash','release','sum',8000,9999999998,9999999999,'approved',
-		'dev187',?,'biometric_sig_release_sha256','hardware_biometric','human:owner',2,NULL)`, "ap-"+id, "tag:"+id, "ch-"+id)
+		NULL,NULL,'release','write_external','ext',?,'hash','release','sum',8000,9999999998,9999999999,'pending',
+        NULL,NULL,NULL,NULL,NULL,NULL,NULL)`, "ap-"+id, "tag:"+id)
+	exec(`UPDATE approvals SET status='approved',approved_via_device_id='dev187',challenge_id=?,assurance_proof_sha256='biometric_sig_release_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=2 WHERE approval_id=?`, "ch-"+id, "ap-"+id)
 	exec(`INSERT INTO release_ledgers VALUES (?,'default',?,'#187','task',NULL,'1.8.7','{"g0":"passed"}',
 		'sha','sha','sha','tree','{"go":"1.27"}','{}',?,'merged','pending',NULL,NULL,NULL)`, id, id, "ap-"+id)
 	for _, p := range automation.RequiredTier1Platforms {

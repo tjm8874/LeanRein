@@ -64,8 +64,8 @@ func TestIssue116_DBFSMTriggersBlockIllegalTransitions(t *testing.T) {
 	// Seed completed & reconcile_required runs
 	_, err = st.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, status, started_at)
-		 VALUES ('r-done', 'sess-p116', 'human:owner', 'p116', 'ik1', 's1', 'default', 1, 'completed', 1),
-		        ('r-rec',  'sess-p116', 'human:owner', 'p116', 'ik2', 's2', 'default', 1, 'reconcile_required', 1)`)
+		 VALUES ('r-done', 'sess-p116', 'human:owner', 'p116', 'ik1', 's1', 'default', 1, 'queued', 1),
+		        ('r-rec',  'sess-p116', 'human:owner', 'p116', 'ik2', 's2', 'default', 1, 'queued', 1); UPDATE runs SET status='completed' WHERE run_id='r-done'; UPDATE runs SET status='reconcile_required' WHERE run_id='r-rec'`)
 	if err != nil {
 		t.Fatal(err)
 	}

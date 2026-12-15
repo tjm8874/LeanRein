@@ -90,7 +90,7 @@ func prepareEphemeralSandboxWorktree(workspaceRoot, dbPath string) (string, func
 		}
 		if d.Type().IsRegular() {
 			if fi, err := d.Info(); err == nil && fi.Size() <= 2*1024*1024 {
-				if raw, err := os.ReadFile(path); err == nil {
+				if raw, err := tools.ReadFileConfined(absWS, rel, 2<<20); err == nil {
 					_ = os.MkdirAll(filepath.Dir(dst), 0o755)
 					_ = os.WriteFile(dst, raw, fi.Mode().Perm())
 				}

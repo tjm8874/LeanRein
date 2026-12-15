@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -299,6 +300,11 @@ func RunSandboxed(ctx context.Context, spec SandboxSpec) (SandboxResult, error) 
 		return SandboxResult{}, errors.New("refusing to use '/' or '$HOME' directly as sandbox worktree_dir")
 	}
 
+	// Path-based mounts cannot protect other names of the same inode (#208).
+	if err := filepath.WalkDir(resolvedWT, checkWorktreeLinks); err != nil {
+		return SandboxResult{}, err
+	}
+
 	// Independently verify required backend capabilities (#5)
 	caps := ProbeSandboxCapabilities()
 	if spec.CapabilitiesOverride != nil {
@@ -397,4 +403,31 @@ func RunSandboxed(ctx context.Context, spec SandboxSpec) (SandboxResult, error) 
 		Stderr:     stderr.String(),
 		DurationMS: dur,
 	}, nil
+}
+
+// Reject aliases even when the other link lies outside the worktree.
+func checkWorktreeLinks(path string, d os.DirEntry, err error) error {
+	if err != nil || !d.Type().IsRegular() {
+		return err
+	}
+	fi, err := d.Info()
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil
+	}
+	n := fileLinkCount(fi)
+	if runtime.GOOS == "windows" {
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		n = fileLinkCountFile(f)
+	}
+	if n != 1 {
+		return fmt.Errorf("sandbox refused hard link: %s", path)
+	}
+	return nil
 }

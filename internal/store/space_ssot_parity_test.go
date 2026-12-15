@@ -114,7 +114,7 @@ func TestIssue174_LeanGoSQLiteSpaceParity(t *testing.T) {
 	must("UPDATE projects SET inference_egress='cloud_allowed', channel_connector_egress='standard' WHERE id='p'")
 	must("INSERT INTO space_members VALUES ('sess-p','p','agent:p-api','reviewer','none',1,1)")
 	must("INSERT INTO space_members VALUES ('sess-p','p','agent:p-loc','reviewer','none',1,1)")
-	must("INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-sp','sess-p','human:owner','p','ik-sp','sha-sp','default',1,0,'none','running',1)")
+	must("INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-sp','sess-p','human:owner','p','ik-sp','sha-sp','default',1,0,'none','queued',1)")
 	must("INSERT INTO external_effects(effect_id,project_id,run_id,run_id_audit,session_id_audit,connector_id,target_kind,target_ref,effect_idempotency_key,canonical_req_sha256,durable_payload_json,status,updated_at) VALUES ('e-sp1','p','r-sp','r-sp','sess-p','pc-api','peer_dispatch','agent:p-api','ik-e1','s1','{\"secret\":1}','prepared',1)")
 	// 1. Consent revocation cancels prepared peer_dispatch & wipes payload
 	must("UPDATE space_members SET consent_external_ai=0 WHERE session_id='sess-p' AND principal_id='agent:p-loc'")

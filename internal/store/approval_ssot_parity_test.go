@@ -74,7 +74,7 @@ func TestIssue167_LeanGoSQLiteApprovalParity(t *testing.T) {
 			tainted = 1
 		}
 		must(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at)
-			VALUES (?,'sess-p','human:owner','p',?,'sha','default',1,?,?,'running',1)`, "run-"+tc, "ik-"+tc, tainted, tc)
+			VALUES (?,'sess-p','human:owner','p',?,'sha','default',1,?,?,'queued',1)`, "run-"+tc, "ik-"+tc, tainted, tc)
 	}
 
 	var lines []string
@@ -116,8 +116,8 @@ func TestIssue167_LeanGoSQLiteApprovalParity(t *testing.T) {
 					summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status,decided_by_principal,decided_at)
 				VALUES (?,'p',NULL,'r','human:owner',?,?,'interactive','t','write_external','res','h','p','s',?,9999999998,9999999999,'rejected',?,10)`,
 					aid, reqRole, scope, risk, a.id)
-				if (err == nil) != goOK {
-					t.Fatalf("role INSERT mismatch (%s/%s/%s/%s): go=%t sqlErr=%v", a.kind, a.role, reqRole, scope, goOK, err)
+				if err == nil {
+					t.Fatal("direct role decision bypassed pending")
 				}
 				must("DELETE FROM approvals WHERE approval_id=?", aid)
 
@@ -182,15 +182,16 @@ func TestIssue167_LeanGoSQLiteApprovalParity(t *testing.T) {
 									}
 									proof := strings.Repeat("a", proofLen)
 
-									_, err := db.Exec(`INSERT INTO approvals(
+									must(`INSERT INTO approvals(
 										approval_id,project_id,run_id,run_id_audit,requested_by_principal,required_role,action_scope,
 										decision_mode,tool_name,side_effect_class,target_resource,canonical_args_hash,command_preview,
 										summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status,approved_via_device_id,
 										challenge_id,assurance_proof_sha256,auth_assurance,decided_by_principal,decided_at)
-									VALUES (?,'p',NULL,'r','human:owner','owner',?,'interactive','t','write_external','res','h','p','s',?,9999999998,9999999999,'approved',?,?,?,?,'human:owner',10)`,
-										aid, scope, risk, devID, chArg, proof, aa)
+									VALUES (?,'p',NULL,'r','human:owner','owner',?,'interactive','t','write_external','res','h','p','s',?,9999999998,9999999999,'pending',NULL,NULL,NULL,NULL,NULL,NULL)`,
+										aid, scope, risk)
+									_, err := db.Exec(`UPDATE approvals SET status='approved',approved_via_device_id=?,challenge_id=?,assurance_proof_sha256=?,auth_assurance=?,decided_by_principal='human:owner',decided_at=10 WHERE approval_id=?`, devID, chArg, proof, aa, aid)
 									if (err == nil) != goOK {
-										t.Fatalf("interactive INSERT mismatch (scope=%s risk=%d aa=%s dev=%t bio=%t vis=%t plen=%d ch=%t): go=%t sqlErr=%v",
+										t.Fatalf("interactive UPDATE mismatch (scope=%s risk=%d aa=%s dev=%t bio=%t vis=%t plen=%d ch=%t): go=%t sqlErr=%v",
 											scope, risk, aa, devOwned, bioCap, visCap, proofLen, chValid, goOK, err)
 									}
 									must("DELETE FROM approvals WHERE approval_id=?", aid)
@@ -238,11 +239,10 @@ func TestIssue167_LeanGoSQLiteApprovalParity(t *testing.T) {
 							approval_id,project_id,run_id,run_id_audit,requested_by_principal,required_role,action_scope,
 							decision_mode,merge_policy_id,tool_name,side_effect_class,target_resource,canonical_args_hash,command_preview,
 							summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status,auth_assurance,decided_by_principal,decided_at)
-						VALUES (?,'p',?,'r','human:owner','owner',?,'delegated_policy',?,'t','write_external','res','h','p','s',?,9999999998,9999999999,'approved',?,'human:owner',10)`,
-							aid, runArg, scope, polID, risk, aa)
-						if (err == nil) != goOK {
-							t.Fatalf("delegated INSERT mismatch (scope=%s aa=%s act=%s active=%t taint=%q): go=%t sqlErr=%v",
-								scope, aa, allowedActions, polActive, runTaint, goOK, err)
+						VALUES (?,'p',?,COALESCE(?,'manual'),'human:owner','owner',?,'delegated_policy',?,'t','write_external','res','h','p','s',?,9999999998,9999999999,'approved',?,'human:owner',10)`,
+							aid, runArg, runArg, scope, polID, risk, aa)
+						if err == nil {
+							t.Fatal("direct delegated decision bypassed pending")
 						}
 						must("DELETE FROM approvals WHERE approval_id=?", aid)
 
@@ -251,8 +251,8 @@ func TestIssue167_LeanGoSQLiteApprovalParity(t *testing.T) {
 							approval_id,project_id,run_id,run_id_audit,requested_by_principal,required_role,action_scope,
 							decision_mode,merge_policy_id,tool_name,side_effect_class,target_resource,canonical_args_hash,command_preview,
 							summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status)
-						VALUES (?,'p',?,'r','human:owner','owner',?,'delegated_policy',?,'t','write_external','res','h','p','s',?,9999999998,9999999999,'pending')`,
-							uid, runArg, scope, polID, risk)
+						VALUES (?,'p',?,COALESCE(?,'manual'),'human:owner','owner',?,'delegated_policy',?,'t','write_external','res','h','p','s',?,9999999998,9999999999,'pending')`,
+							uid, runArg, runArg, scope, polID, risk)
 						_, err = db.Exec(`UPDATE approvals SET status='approved', auth_assurance=?, decided_by_principal='human:owner', decided_at=10 WHERE approval_id=?`, aa, uid)
 						if (err == nil) != goOK {
 							t.Fatalf("delegated UPDATE mismatch (scope=%s aa=%s act=%s active=%t taint=%q): go=%t sqlErr=%v",

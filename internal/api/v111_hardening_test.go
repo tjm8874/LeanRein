@@ -92,7 +92,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 	_ = c.Run()
 	_ = os.WriteFile(filepath.Join(nested, "lib.go"), []byte("package lib\n"), 0o644)
 
-	_, _ = st.DB().ExecContext(ctx, `INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-rw','sess-default','human:owner','default','k','h','default',1,0,'none','running',1)`)
+	_, _ = st.DB().ExecContext(ctx, `INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES ('r-rw','sess-default','human:owner','default','k','h','default',1,0,'none','queued',1)`)
 	if _, err := run.CaptureStepSnapshot(ctx, st, gitDir, "r-rw", 0); err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.Bridge.isSafeTargetRef_refines", policy.IsSafeTargetRef("refs/heads/leanrein/feat") && !policy.IsSafeTargetRef("-evil") && !policy.IsSafeTargetRef("a..b")},
 		{"LeanRein.Constants.risk_cliffs_strictly_ordered", policy.WriteLocalWorktreeBps < policy.AutoAllowMaxBps && policy.AutoAllowMaxBps < policy.HighRiskBiometricBps && policy.HighRiskBiometricBps < policy.TrustCoreOverrideBps},
 		{"LeanRein.Constants.loop_and_ttl_cliffs_sound", policy.StallWarnSteps < policy.StallHaltSteps && policy.QuotaEvacuatePct == 95 && policy.MaxCompactionPending == 20},
-		{"LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete", policy.CanonicalRegularTables == 52 && policy.CanonicalTotalTables == 62 && policy.CanonicalTriggers == 61},
+		{"LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete", policy.CanonicalRegularTables == 52 && policy.CanonicalTotalTables == 62 && policy.CanonicalTriggers == 70},
 		{"LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty", policy.DefaultIdleTTLSec <= policy.DefaultHardTTLSec},
 		{"LeanRein.Policy.ClampTaintRank.correct", policy.ClampTaintRank(0) == 0 && policy.ClampTaintRank(1) == 1 && policy.ClampTaintRank(99) == 2},
 		{"LeanRein.Policy.IsTerminalRunStatus.correct", policy.IsTerminalRunStatus("completed") && policy.IsTerminalRunStatus("cancelled") && policy.IsTerminalRunStatus("failed") && !policy.IsTerminalRunStatus("running")},
@@ -393,7 +393,7 @@ func TestV111_ContainmentGate0RewindAndMinorAuditFixes(t *testing.T) {
 		{"LeanRein.SSOTIr.approvals_pending_only_transitions", policy.CanTransitionApprovalStatus("pending", "expired") && !policy.CanTransitionApprovalStatus("rejected", "approved")},
 		{"LeanRein.SSOTIr.effect_terminal_and_reconcile_sound", !policy.CanFinalizeEffect("canceled_before_dispatch", "confirmed") && policy.CanFinalizeEffect("reconcile_required", "confirmed") && policy.CanFinalizeEffect("reconcile_required", "failed")},
 		{"LeanRein.SSOTIr.taint_domain_strictly_ranked", policy.EscalateTaintRank(0, 1) == 1 && policy.EscalateTaintRank(1, 2) == 2 && policy.EscalateTaintRank(2, 0) == 2},
-		{"LeanRein.SSOTIr.schema_enum_registry_complete", policy.CanonicalTriggers == 61 && policy.LegacyV110Triggers == 48 && policy.LegacyV120Triggers == 50 && policy.LegacyV180Triggers == 53 && policy.LegacyV1120Triggers == 55 && policy.LegacyV1140Triggers == 58 && policy.LegacyV1190Triggers == 59 && policy.DefaultChallengeTTLSec == 180 && policy.ApprovalHardTTLMaxSec == 86400},
+		{"LeanRein.SSOTIr.schema_enum_registry_complete", policy.CanonicalTriggers == 70 && policy.LegacyV110Triggers == 48 && policy.LegacyV120Triggers == 50 && policy.LegacyV180Triggers == 53 && policy.LegacyV1120Triggers == 55 && policy.LegacyV1140Triggers == 58 && policy.LegacyV1190Triggers == 59 && policy.DefaultChallengeTTLSec == 180 && policy.ApprovalHardTTLMaxSec == 86400},
 		{"LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only", !policy.CanTransitionReleaseStage("yanked", "published") && policy.CanTransitionReleaseStage("published", "yanked") && !policy.CanTransitionReleaseStage("published", "merged")},
 		{"LeanRein.SSOTIr.merge_queue_terminals_absorbing", !policy.CanTransitionMergeQueueStatus("merged", "queued") && !policy.CanTransitionMergeQueueStatus("aborted", "queued") && policy.CanTransitionMergeQueueStatus("queued", "merged")},
 		{"LeanRein.SSOTIr.collab_chain_terminals_absorbing", !policy.CanTransitionCollabChainStage("completed", "drafting") && !policy.CanTransitionCollabChainStage("aborted", "drafting") && policy.CanTransitionCollabChainStage("scouting", "drafting")},

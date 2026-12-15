@@ -467,6 +467,108 @@ private def renderReceiptGuard (op suffix : String) : String :=
   "CREATE TRIGGER release_receipt_after_publish" ++ suffix ++ "_guard\nBEFORE " ++ op ++ " ON release_asset_receipts\n" ++
   "WHEN " ++ guard ++ "\nBEGIN SELECT RAISE(ABORT, 'published release_asset_receipts " ++ reason ++ "'); END;"
 
+/-- The three command tables start in the first state of the machine. SQLite
+    REPLACE deletes on *any* unique conflict, even with recursive_triggers off. -/
+def acceptsInsert (m : StateMachine) (status : String) (conflict : Bool) : Bool :=
+  !conflict && m.states.head? == some status
+
+theorem replacement_never_initializes (m : StateMachine) (s : String) :
+    acceptsInsert m s true = false := by simp [acceptsInsert]
+
+def renderInitial (m : StateMachine) (key extra : String) (invalid := "") : String :=
+  "CREATE TRIGGER " ++ m.name ++ "_initial_guard\nBEFORE INSERT ON " ++ m.tableName ++
+  "\nWHEN NEW.status != '" ++ m.states.head! ++ "' OR NEW." ++ key ++ " IS NULL\n" ++
+  "  OR EXISTS (SELECT 1 FROM " ++ m.tableName ++ " x WHERE x.rowid = NEW.rowid OR x." ++ key ++
+  " = NEW." ++ key ++ extra ++ ")" ++ invalid ++ "\nBEGIN SELECT RAISE(ABORT, '" ++ m.name ++ " initial state or replacement'); END;"
+
+private def changed (cols : List String) : String :=
+  String.intercalate "\n  OR " (cols.map fun c => "NEW." ++ c ++ " IS NOT OLD." ++ c)
+
+def bindingGuards : List String := [
+  renderInitial runsFSM "run_id"
+    "\n    OR (x.requester_principal_id,x.session_id,x.idempotency_key) = (NEW.requester_principal_id,NEW.session_id,NEW.idempotency_key)",
+  renderInitial approvalsFSM "approval_id"
+    "\n    OR x.challenge_id = NEW.challenge_id"
+    " OR NEW.consumed_by_effect_id IS NOT NULL\n  OR (NEW.run_id IS NOT NULL AND NEW.run_id IS NOT NEW.run_id_audit)",
+  renderInitial externalEffectsFSM "effect_id" " OR x.effect_idempotency_key = NEW.effect_idempotency_key",
+  "CREATE TRIGGER runs_identity_guard\nBEFORE UPDATE ON runs\nWHEN " ++
+    changed ["rowid","run_id","requester_principal_id","session_id","idempotency_key"] ++
+    "\nBEGIN SELECT RAISE(ABORT, 'immutable run identity'); END;",
+  -- Only a real FK deletion may clear run_id. Reserved audit sentinels cannot detach.
+  "CREATE TRIGGER approvals_binding_guard\nBEFORE UPDATE ON approvals\nWHEN " ++
+    changed ["rowid","approval_id","project_id","run_id_audit","requested_by_principal","required_role",
+      "action_scope","decision_mode","merge_policy_id","connector_id","tool_name","side_effect_class",
+      "taint_source_summary","target_resource","canonical_args_hash","command_preview","summary_sha256",
+      "risk_score_bps","idle_expires_at","hard_expires_at"] ++
+    "\n  OR (OLD.run_id IS NOT NEW.run_id AND (NEW.run_id IS NOT NULL OR OLD.run_id_audit IN ('manual','delegated','')\n" ++
+    "      OR EXISTS (SELECT 1 FROM runs WHERE run_id = OLD.run_id)))" ++
+    "\n  OR (OLD.status != 'pending' AND (" ++ changed ["approved_via_device_id","challenge_id",
+      "assurance_proof_sha256","auth_assurance","decided_by_principal","decided_at"] ++ "))\n" ++
+    "  OR (NEW.consumed_by_effect_id IS NOT OLD.consumed_by_effect_id AND\n" ++
+    "      (OLD.status != 'approved' OR OLD.consumed_by_effect_id IS NOT NULL))\n" ++
+    "  OR EXISTS (SELECT 1 FROM approvals x WHERE x.rowid != OLD.rowid AND\n" ++
+    "      (x.challenge_id = NEW.challenge_id OR x.consumed_by_effect_id = NEW.consumed_by_effect_id))\n" ++
+    "BEGIN SELECT RAISE(ABORT, 'immutable approval binding or consumption'); END;",
+  "CREATE TRIGGER external_effects_binding_guard\nBEFORE UPDATE ON external_effects\nWHEN " ++
+    changed ["rowid","effect_id","effect_idempotency_key","project_id","run_id_audit","session_id_audit",
+      "connector_id","target_kind","approval_id","canonical_req_sha256"] ++
+    "\n  OR (OLD.target_kind != 'peer_dispatch' AND NEW.target_ref IS NOT OLD.target_ref)" ++
+    "\n  OR (NEW.run_id IS NOT OLD.run_id AND NEW.run_id IS NOT NULL)\n" ++
+    -- Failed dispatch may acquire a first diagnostic receipt, never replace it.
+  "  OR (OLD.status IN ('confirmed','failed','canceled_before_dispatch') AND (" ++
+    changed ["durable_payload_json","lease_owner","lease_expires_at"] ++ "))\n" ++
+  "  OR (OLD.status IN ('confirmed','failed','canceled_before_dispatch') AND\n" ++
+    "      (NEW.external_receipt_id IS NOT OLD.external_receipt_id AND (OLD.status != 'failed' OR OLD.external_receipt_id IS NOT NULL)))\n" ++
+    "BEGIN SELECT RAISE(ABORT, 'immutable effect binding or receipt'); END;"
+]
+
+/-- The audit key survives ON DELETE SET NULL. Only a decision issued
+    without a parent may have an unbound sentinel after detachment. -/
+def runBindingSpec {α β} (o : PeerOps α β) (detached unbound liveMatch auditMatch : α) : α :=
+  o.either (o.both detached unbound) (o.both liveMatch auditMatch)
+
+theorem deleted_parent_cannot_transfer (same : Bool) :
+    runBindingSpec (peerBool id) true false false same = false := by
+  simp [runBindingSpec,peerBool]
+
+private def runBindingSQL : String :=
+  runBindingSpec (peerSyntax true) "a.run_id IS NULL" "a.run_id_audit IN ('manual','delegated','')"
+    "a.run_id = NEW.run_id" "a.run_id_audit = NEW.run_id"
+
+def claimSpec {α β} (o : PeerOps α β) (approved live unused : α) : α :=
+  o.both approved (o.both live unused)
+
+def freshApproval (approved consumed : Bool) (deadline now : Nat) : Bool :=
+  claimSpec (peerBool id) approved (decide (now < deadline)) (!consumed)
+
+theorem consumption_is_single_use (approved : Bool) (deadline now : Nat) :
+    freshApproval approved true deadline now = false ∧ freshApproval true false now now = false ∧
+    freshApproval true false (now+1) now = true := by
+  simp [freshApproval, claimSpec, peerBool]
+
+private def freshSQL : String :=
+  claimSpec (peerSyntax true) "a.status = 'approved'" "a.hard_expires_at > unixepoch()" "a.consumed_by_effect_id IS NULL"
+
+-- Select exactly one eligible decision. A failed claim aborts the outer statement.
+def renderMergeClaim (update : Bool) : String :=
+  let op := if update then "upd\nAFTER UPDATE" else "ins\nAFTER INSERT"
+  let guard := if update then
+    "  SELECT CASE WHEN OLD.status = 'merged' AND (" ++
+    changed ["project_id","position","target_ref","pr_ref","head_sha"] ++
+    ") THEN RAISE(ABORT, 'immutable merged binding') END;\n" else ""
+  let claim := if update then "OLD.status != 'merged' AND " else ""
+  "CREATE TRIGGER merge_queue_requires_approval_" ++ op ++ " ON merge_queue\nWHEN NEW.status = 'merged'\nBEGIN\n" ++ guard ++
+  "  UPDATE approvals SET consumed_by_effect_id = 'merge:' || approval_id\n" ++
+  "   WHERE " ++ claim ++ "approval_id = (SELECT a.approval_id FROM approvals a WHERE " ++ freshSQL ++
+  "\n     AND a.project_id = NEW.project_id AND a.action_scope = 'scm_merge' AND a.target_resource = NEW.pr_ref\n" ++
+  "     AND a.canonical_args_hash = (NEW.target_ref || '@' || NEW.head_sha) ORDER BY a.hard_expires_at,a.approval_id LIMIT 1);\n" ++
+  "  SELECT CASE WHEN " ++ claim ++ "changes() != 1 THEN RAISE(ABORT, 'merge_queue requires unused scm_merge approval') END;\nEND;"
+
+def releaseClaim : String :=
+  "CREATE TRIGGER release_claim_approval\nAFTER INSERT ON release_ledgers\nBEGIN\n" ++
+  "  UPDATE approvals SET consumed_by_effect_id = 'release:' || NEW.release_id WHERE approval_id = NEW.approval_id AND consumed_by_effect_id IS NULL;\n" ++
+  "  SELECT CASE WHEN changes() != 1 THEN RAISE(ABORT, 'release approval already consumed') END;\nEND;"
+
 private def renderLedgerGuard (update : Bool) : String :=
   let op := if update then "upd\nBEFORE UPDATE" else "ins\nBEFORE INSERT"
   let stamp := if update then
@@ -486,7 +588,13 @@ private def renderLedgerGuard (update : Bool) : String :=
   "    THEN RAISE(ABORT, 'published release cannot be replaced')\n" ++
   "    WHEN NOT EXISTS (\n      SELECT 1 FROM approvals a\n" ++
   "       WHERE a.approval_id = NEW.approval_id AND a.project_id = NEW.project_id\n" ++
-  "         AND a.action_scope = 'scm_release' AND a.status = 'approved'\n" ++
+  "         AND a.action_scope = 'scm_release' AND " ++
+    (if update then "a.status = 'approved' AND a.consumed_by_effect_id = 'release:' || OLD.release_id\n" ++
+      "         AND NEW.release_id IS OLD.release_id AND NEW.approval_id IS OLD.approval_id AND NEW.project_id IS OLD.project_id\n" ++
+      "         AND NEW.semver_tag IS OLD.semver_tag AND NEW.tag_target_commit_sha IS OLD.tag_target_commit_sha\n" ++
+      "         AND NEW.merge_commit_sha IS OLD.merge_commit_sha AND NEW.pr_verified_commit_sha IS OLD.pr_verified_commit_sha\n" ++
+      "         AND (NEW.release_stage IN ('yanked',OLD.release_stage) OR a.hard_expires_at > unixepoch())"
+    else freshSQL) ++ "\n" ++
   "         AND a.target_resource = 'tag:' || NEW.semver_tag\n    )\n" ++
   "    THEN RAISE(ABORT, 'release_ledgers requires an approved scm_release approval for the same project and semver_tag')\n" ++
   "    WHEN NEW.release_stage = '" ++ recheckSource ++ "'\n" ++
@@ -996,7 +1104,7 @@ def renderExternalEffectsConsumeApprovalTrigger : String :=
   "         AND a.status = 'approved'\n" ++
   "         AND a.consumed_by_effect_id IS NULL\n" ++
   "         AND a.hard_expires_at > unixepoch()\n" ++
-  "         AND (a.run_id IS NULL OR a.run_id = NEW.run_id)\n" ++
+  "         AND " ++ runBindingSQL ++ "\n" ++
   "         AND a.canonical_args_hash != ''\n" ++
   "         AND a.canonical_args_hash = NEW.canonical_req_sha256\n" ++
   "    )\n" ++
@@ -1116,28 +1224,41 @@ def renderSQLTrigger (m : StateMachine) : String :=
   "  SELECT RAISE(ABORT, '" ++ m.tableName ++ "." ++ m.columnName ++ " illegal FSM transition');\n" ++
   "END;"
 
-/-- Joint invariant SQLite trigger generated from `PeerDispatchJointState` (#73, #134):
-    blocks negative or over-reserved settlements, non-zero refunded settlements, and
-    refunding a reservation linked to a confirmed or reconcile_required external_effect. -/
-def renderUsageLedgerJointInvariantTrigger : String :=
-  "CREATE TRIGGER usage_ledger_joint_invariant_guard\n" ++
-  "BEFORE UPDATE ON usage_ledger\n" ++
+def receiptPrefixes := ["res:", "settled_unknown:", "reconciled:"]
+def nonRefundable := ["confirmed", "reconcile_required"]
+def jointAllowed (status : String) (linked refunded : Bool) : Bool :=
+  !(linked && refunded && nonRefundable.contains status)
+
+def jointVectors : List (String × String × Bool) := receiptPrefixes.flatMap fun pre =>
+  (nonRefundable ++ ["failed"]).map fun status => (pre, status, jointAllowed status true true)
+
+private def jointConflict (e u : String) : String :=
+  let receipts := receiptPrefixes.map fun pre => "'" ++ pre ++ "' || " ++ u ++ ".reservation_id"
+  u ++ ".state = 'refunded' AND " ++ e ++ ".external_receipt_id IN (" ++ String.intercalate ", " receipts ++
+  ")\n           AND " ++ e ++ ".status IN (" ++ String.intercalate ", " (nonRefundable.map fun s => "'" ++ s ++ "'") ++ ")"
+
+def renderUsageLedgerJointInvariantTrigger (insert : Bool) : String :=
+  "CREATE TRIGGER usage_ledger_joint_invariant_guard" ++ (if insert then "_ins\nBEFORE INSERT" else "\nBEFORE UPDATE") ++ " ON usage_ledger\n" ++
   "WHEN NEW.settled_micro_usd < 0\n" ++
   "  OR NEW.settled_micro_usd > NEW.reserved_micro_usd\n" ++
   "  OR (NEW.state = 'refunded' AND NEW.settled_micro_usd != 0)\n" ++
-  "  OR (NEW.state = 'refunded' AND EXISTS (\n" ++
-  "        SELECT 1 FROM external_effects e\n" ++
-  "         WHERE e.external_receipt_id IN ('res:' || OLD.reservation_id, 'settled_unknown:' || OLD.reservation_id, 'reconciled:' || OLD.reservation_id)\n" ++
-  "           AND e.status IN ('confirmed', 'reconcile_required')\n" ++
-  "     ))\n" ++
-  "BEGIN\n" ++
-  "  SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');\n" ++
-  "END;"
+  "  OR EXISTS (SELECT 1 FROM external_effects e WHERE " ++ jointConflict "e" "NEW" ++ ")\n" ++
+  "BEGIN\n  SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');\nEND;"
+
+-- INSERT is prepared-only. Check both status and receipt-only UPDATEs.
+def reverseJointTrigger : String :=
+  "CREATE TRIGGER external_effects_joint_guard\nBEFORE UPDATE OF status,external_receipt_id ON external_effects\n" ++
+  -- Seek by the reservation primary key even on a long-lived ledger.
+  "WHEN EXISTS (SELECT 1 FROM usage_ledger u WHERE u.reservation_id = substr(NEW.external_receipt_id, instr(NEW.external_receipt_id, ':')+1)\n" ++
+  "       AND " ++ jointConflict "NEW" "u" ++ ")\n" ++
+  "BEGIN SELECT RAISE(ABORT, 'external_effects joint invariant violation'); END;"
 
 def renderAllSQLTriggersBlock : String :=
   "-- BEGIN LEAN-GENERATED SSOT TRIGGERS (DO NOT EDIT; generated by `lake exe leanrein-gen --emit-sql-triggers`)\n" ++
   String.intercalate "\n\n" (allStateMachines.map renderSQLTrigger ++
-    [ renderUsageLedgerJointInvariantTrigger
+    bindingGuards ++
+    [ renderUsageLedgerJointInvariantTrigger false, renderUsageLedgerJointInvariantTrigger true
+    , reverseJointTrigger, renderMergeClaim false, renderMergeClaim true, releaseClaim
     , renderPeerTrigger false
     , renderPeerTrigger true
     , renderApprovalRoleGuardTrigger false
@@ -1238,7 +1359,7 @@ def renderGoMachines : String :=
   "//\n" ++
   "//lean:ensures (effectStatus == \"confirmed\" || effectStatus == \"reconcile_required\") ==> !result\n" ++
   "func CanRefundLedgerForEffect(effectStatus string) bool {\n" ++
-  "\treturn effectStatus != \"confirmed\" && effectStatus != \"reconcile_required\"\n" ++
+  "\treturn " ++ String.intercalate " && " (nonRefundable.map fun st => "effectStatus != \"" ++ st ++ "\"") ++ "\n" ++
   "}\n\n" ++
   "// IsTerminalReleaseStage reports whether a release_ledgers.release_stage is absorbing (#147).\n" ++
   "//\n" ++
@@ -1501,8 +1622,8 @@ def astMethodWiringRules : List AstWiringRule :=
       requiredCall := "policy.CanRefundOnCancel"
       reason := "CancelRun must preserve in-flight reservations" }
   , { file := "internal/run/control.go", method := "SetTakeover"
-      requiredCall := "policy.IsTerminalRunStatus"
-      reason := "SetTakeover must preserve absorbing states" }
+      requiredCall := "policy.CanStepRunStatus"
+      reason := "SetTakeover must preserve frozen states" }
   , { file := "internal/api/v120_routes.go", method := "handleCancelRun"
       requiredCall := "run.CancelRun"
       reason := "Cancellation goes through the core transaction" }

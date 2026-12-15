@@ -316,16 +316,16 @@ func (s *Store) preparePeerDispatchTx(ctx context.Context, tx *sql.Tx, spec Peer
 		hasAppr := spec.ApprovalID != ""
 		statusAppr, hashNonEmpty, hashMatch, runMatch := false, false, false, true
 		if hasAppr {
-			var aStatus, aHash string
+			var aStatus, aHash, audit string
 			var aRun sql.NullString
 			if err := tx.QueryRowContext(ctx,
-				"SELECT status, COALESCE(canonical_args_hash, ''), run_id FROM approvals WHERE approval_id = ? AND project_id = ?",
+				"SELECT status, COALESCE(canonical_args_hash, ''), run_id, run_id_audit FROM approvals WHERE approval_id = ? AND project_id = ?",
 				spec.ApprovalID, spec.ProjectID,
-			).Scan(&aStatus, &aHash, &aRun); err == nil {
+			).Scan(&aStatus, &aHash, &aRun, &audit); err == nil {
 				statusAppr = aStatus == "approved"
 				hashNonEmpty = aHash != ""
 				hashMatch = aHash == packetSHA
-				runMatch = !aRun.Valid || aRun.String == spec.RunID
+				runMatch = (!aRun.Valid && (audit == "manual" || audit == "delegated" || audit == "")) || (aRun.Valid && aRun.String == spec.RunID && audit == spec.RunID)
 			}
 		}
 		if !policy.AllowExternalEffect(rTaint == "external", true, hasAppr, statusAppr, hashNonEmpty, hashMatch, runMatch) {

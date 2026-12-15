@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	leanrein "github.com/tjm8874/LeanRein"
 	"github.com/tjm8874/LeanRein/internal/policy"
 )
 
@@ -28,7 +27,11 @@ func oldReleaseDB199(t *testing.T, variant string) string {
 			t.Fatal(err)
 		}
 	}
-	exec(leanrein.SchemaSQL)
+	ddl202, err := os.ReadFile("../../tests/golden_schemas/v2.0.2.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(string(ddl202))
 	exec("INSERT INTO schema_migrations VALUES (95,1)")
 	seedPublishedRelease(t, db)
 	exec("INSERT INTO release_rechecks VALUES ('bad','rel','linux/amd64','wrong','hash_mismatch',6)")
@@ -124,5 +127,50 @@ func TestIssue199RejectDrift(t *testing.T) {
 				t.Fatal("failed migration changed the schema")
 			}
 		})
+	}
+}
+
+func TestIssue210LegacyConsumption(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v202.db")
+	ddl, err := os.ReadFile("../../tests/golden_schemas/v2.0.2.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(string(ddl) + "\nINSERT INTO schema_migrations VALUES (95,1)"); err != nil {
+		t.Fatal(err)
+	}
+	seedPublishedRelease(t, db)
+	if _, err = db.Exec(`INSERT INTO approval_challenges VALUES ('mch','ma','p','dev','scm_merge','pr','main@sha','sum',1,9999999999,NULL);
+ INSERT INTO approvals VALUES ('ma','p',NULL,'manual',NULL,'owner','owner','scm_merge','interactive',
+ NULL,NULL,'merge','write_external','ext','pr','main@sha','merge','sum',8000,9999999998,9999999999,
+ 'approved','dev','mch','biometric_sig_merge_sha256','hardware_biometric','owner',2,NULL);
+ INSERT INTO merge_queue VALUES ('p','main',1,'pr','sha','merged',3)`); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		st, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, want := range map[string]string{"ap": "release:rel", "ma": "merge:ma"} {
+			var got string
+			if err := st.DB().QueryRow("SELECT consumed_by_effect_id FROM approvals WHERE approval_id=?", id).Scan(&got); err != nil || got != want {
+				t.Fatal(id, got, err)
+			}
+		}
+		if _, err := st.DB().Exec("INSERT INTO merge_queue VALUES ('p','main',2,'pr','sha','merged',4)"); err == nil {
+			t.Fatal("legacy merge replay")
+		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

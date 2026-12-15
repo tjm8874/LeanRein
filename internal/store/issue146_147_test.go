@@ -89,7 +89,8 @@ func TestIssue147_ReleaseMergeChainFSMGuardsAndTriggers(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, approved_via_device_id, challenge_id, assurance_proof_sha256, auth_assurance, decided_by_principal, decided_at)
-		 VALUES ('ap-mq-147', 'p147', NULL, 'r147', 'human:owner', 'owner', 'scm_merge', 'interactive', 'merge', 'write_external', 'pr:147', 'main@sha147', 'merge', 's147', 8000, 9999999998, 9999999999, 'approved', 'dev_charm', 'ch-mq-147', 'biometric_sig_merge_sha256', 'hardware_biometric', 'human:owner', 2)`,
+		 VALUES ('ap-mq-147', 'p147', NULL, 'r147', 'human:owner', 'owner', 'scm_merge', 'interactive', 'merge', 'write_external', 'pr:147', 'main@sha147', 'merge', 's147', 8000, 9999999998, 9999999999, 'pending', NULL,NULL,NULL,NULL,NULL,NULL);
+         UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch-mq-147',assurance_proof_sha256='biometric_sig_merge_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=2 WHERE approval_id='ap-mq-147'`,
 	); err != nil {
 		t.Fatalf("seed scm_merge approval: %v", err)
 	}
@@ -111,7 +112,8 @@ func TestIssue147_ReleaseMergeChainFSMGuardsAndTriggers(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, approved_via_device_id, challenge_id, assurance_proof_sha256, auth_assurance, decided_by_principal, decided_at)
-		 VALUES ('ap-rel-147', 'p147', NULL, 'r147', 'human:owner', 'owner', 'scm_release', 'interactive', 'release', 'write_external', 'tag:v1.14.0', 'h147', 'rel', 's147', 8000, 9999999998, 9999999999, 'approved', 'dev_charm', 'ch-rel-147', 'biometric_sig_release_sha256', 'hardware_biometric', 'human:owner', 2)`,
+		 VALUES ('ap-rel-147', 'p147', NULL, 'r147', 'human:owner', 'owner', 'scm_release', 'interactive', 'release', 'write_external', 'tag:v1.14.0', 'h147', 'rel', 's147', 8000, 9999999998, 9999999999, 'pending', NULL,NULL,NULL,NULL,NULL,NULL);
+         UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch-rel-147',assurance_proof_sha256='biometric_sig_release_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=2 WHERE approval_id='ap-rel-147'`,
 	); err != nil {
 		t.Fatalf("seed scm_release approval: %v", err)
 	}

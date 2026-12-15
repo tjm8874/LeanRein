@@ -35,7 +35,7 @@ func TestIssue139_FinalizePeerDispatchReleasesChainReservation(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, max_budget_micro_usd, started_at)
-		 VALUES ('run-139', 'sess-proj-139', 'human:owner', 'proj-139', 'ik-run-139', 'sha-139', 'default', 1, 0, 'none', 'running', 10000, 1000)`,
+		 VALUES ('run-139', 'sess-proj-139', 'human:owner', 'proj-139', 'ik-run-139', 'sha-139', 'default', 1, 0, 'none', 'queued', 10000, 1000)`,
 	); err != nil {
 		t.Fatalf("seed run: %v", err)
 	}

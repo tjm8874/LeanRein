@@ -37,7 +37,7 @@ func TestIssue148_ManualReservationWithSettledHistoryPreserved(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, max_budget_micro_usd, started_at)
-		 VALUES ('run-148', 'sess-proj-148', 'human:owner', 'proj-148', 'ik-run-148', 'sha-148', 'default', 1, 0, 'none', 'running', 10000, 1000)`,
+		 VALUES ('run-148', 'sess-proj-148', 'human:owner', 'proj-148', 'ik-run-148', 'sha-148', 'default', 1, 0, 'none', 'queued', 10000, 1000)`,
 	); err != nil {
 		t.Fatalf("seed run: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestIssue149_LifetimeRefundedOverflowDoesNotBreakOpen(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, max_budget_micro_usd, started_at)
-		 VALUES ('run-149', 'sess-proj-149', 'human:owner', 'proj-149', 'ik-run-149', 'sha-149', 'default', 1, 0, 'none', 'running', 10000, 1000)`,
+		 VALUES ('run-149', 'sess-proj-149', 'human:owner', 'proj-149', 'ik-run-149', 'sha-149', 'default', 1, 0, 'none', 'queued', 10000, 1000)`,
 	); err != nil {
 		t.Fatalf("seed run: %v", err)
 	}

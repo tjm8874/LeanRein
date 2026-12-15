@@ -167,7 +167,7 @@ func TestIssue170_SessionIndexBoundary(t *testing.T) {
 	}
 	for i, rs := range runSeeds {
 		if _, err := db.Exec(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at)
-			VALUES (?,?,'human:owner',?,?,'sha','default',1,0,'none','completed',?)`,
+			VALUES (?,?,'human:owner',?,?,'sha','default',1,0,'none','queued',?)`,
 			rs.runID, rs.sessID, project, fmt.Sprintf("ik-170-%d", i), rs.startedAt); err != nil {
 			t.Fatal(err)
 		}
@@ -231,7 +231,7 @@ func TestIssue170_SessionIndexBoundary(t *testing.T) {
 		{"r4", "s-tie-2", 200}, {"r5", "s-tie-2", 200},
 	} {
 		if _, err := dbS.Exec(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at)
-			VALUES (?,?,'human:owner',?,?,'sha','default',1,0,'none','completed',?)`,
+			VALUES (?,?,'human:owner',?,?,'sha','default',1,0,'none','queued',?)`,
 			rs.id, rs.sid, project, fmt.Sprintf("ik-s-%d", i), rs.ts); err != nil {
 			t.Fatal(err)
 		}

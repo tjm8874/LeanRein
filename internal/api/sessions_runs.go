@@ -117,8 +117,7 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleSessionStreamSSE implements §6.2 deterministic watermark SSE replay:
-// replays `K < event_id <= W`, emits `event: replay_sync` `{"watermark_event_id": W}`.
+// handleSessionStreamSSE (§6.2) replays `K < event_id <= W`, emits `event: replay_sync` `{"watermark_event_id": W}`.
 func (s *Server) handleSessionStreamSSE(w http.ResponseWriter, r *http.Request) {
 	sessID := r.PathValue("session_id")
 	afterK, _ := strconv.ParseInt(r.URL.Query().Get("after_event_id"), 10, 64)
@@ -278,7 +277,6 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	reqSHA := hex.EncodeToString(sumV2[:])
 	sumV1 := sha256.Sum256([]byte(body.Prompt))
 	reqSHAV1 := hex.EncodeToString(sumV1[:])
-	// (#38) Inherit max visible taint from session (including forked parent ancestry)
 	sessTaint := principal.TaintClass(session.MaxVisibleSessionTaint(r.Context(), s.Store, sessID))
 	body.TaintClass = principal.EscalateTaint(sessTaint, rawTaint)
 	tainted := 0
@@ -286,7 +284,6 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		tainted = 1
 	}
 	now := time.Now().Unix()
-
 	var existingID, existingSHA string
 	var mismatch bool
 	if err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
@@ -302,9 +299,12 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, last_heartbeat_at, started_at)
-			 VALUES (?, ?, ?, ?, ?, ?, 'default', 1, ?, ?, 'running', ?, ?)`,
+			 VALUES (?, ?, ?, ?, ?, ?, 'default', 1, ?, ?, 'queued', ?, ?)`,
 			body.RunID, sessID, body.RequesterID, s.ProjectID, body.IdempotencyKey, reqSHA, tainted, string(body.TaintClass), now, now,
 		)
+		if e == nil {
+			_, e = tx.ExecContext(r.Context(), "UPDATE runs SET status='running' WHERE run_id=?", body.RunID)
+		}
 		return e
 	}); err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})

@@ -1,0 +1,14 @@
+{
+  "issue": 206,
+  "base_commit": "25e7301ef41ad7d26e7c2b439afeab69363e98c3",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issues204_210_test.go",
+  "repro_test": "TestIssue206DeletedRun",
+  "required_production_callsites": [
+    {
+      "file": "db/schema.sql",
+      "pattern": "a\\.run_id_audit = NEW\\.run_id"
+    }
+  ],
+  "expected_failure": "ISSUE_206_ACCEPTED"
+}

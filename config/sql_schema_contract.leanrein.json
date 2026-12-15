@@ -3,9 +3,10 @@
   "canonical_counts": {
     "regular_tables": 52,
     "total_tables": 62,
-    "triggers": 61
+    "triggers": 70
   },
   "external_approval_target_kinds": ["channel_reply", "channel_forward", "voice_send", "scm_issue", "scm_push", "scm_pr", "peer_dispatch", "connector_write", "webhook_send"],
+  "joint_vectors": [["res:","confirmed",false],["res:","reconcile_required",false],["res:","failed",true],["settled_unknown:","confirmed",false],["settled_unknown:","reconcile_required",false],["settled_unknown:","failed",true],["reconciled:","confirmed",false],["reconciled:","reconcile_required",false],["reconciled:","failed",true]],
   "critical_tables": [
     {"table": "runs", "required_columns": ["run_id", "session_id", "requester_principal_id", "billing_project_id", "tainted", "taint_class", "human_takeover", "status", "max_budget_micro_usd", "loop_state_json", "started_at"]},
     {"table": "approvals", "required_columns": ["approval_id", "project_id", "run_id", "run_id_audit", "required_role", "action_scope", "decision_mode", "merge_policy_id", "target_resource", "canonical_args_hash", "summary_sha256", "risk_score_bps", "idle_expires_at", "hard_expires_at", "status", "approved_via_device_id", "challenge_id", "auth_assurance", "decided_by_principal", "consumed_by_effect_id"]},
@@ -97,6 +98,17 @@
     {"trigger": "approvals_status_fsm_guard", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "pending", "RAISE(ABORT"]},
     {"trigger": "external_effects_status_fsm_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},
     {"trigger": "usage_ledger_state_fsm_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"]},
+    {"trigger": "runs_initial_guard", "table": "runs", "timing": "BEFORE INSERT", "must_contain_sql": ["queued", "RAISE(ABORT"]},
+    {"trigger": "approvals_initial_guard", "table": "approvals", "timing": "BEFORE INSERT", "must_contain_sql": ["pending", "RAISE(ABORT"]},
+    {"trigger": "external_effects_initial_guard", "table": "external_effects", "timing": "BEFORE INSERT", "must_contain_sql": ["prepared", "RAISE(ABORT"]},
+    {"trigger": "runs_identity_guard", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["idempotency_key", "RAISE(ABORT"]},
+    {"trigger": "approvals_binding_guard", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["consumed_by_effect_id", "RAISE(ABORT"]},
+    {"trigger": "external_effects_binding_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["external_receipt_id", "RAISE(ABORT"]},
+    {"trigger": "release_claim_approval", "table": "release_ledgers", "timing": "AFTER INSERT", "must_contain_sql": ["consumed_by_effect_id", "RAISE(ABORT"]},
+    {"trigger": "merge_queue_requires_approval_ins", "table": "merge_queue", "timing": "AFTER INSERT", "must_contain_sql": ["a.hard_expires_at > unixepoch()", "RAISE(ABORT"]},
+    {"trigger": "merge_queue_requires_approval_upd", "table": "merge_queue", "timing": "AFTER UPDATE", "must_contain_sql": ["a.hard_expires_at > unixepoch()", "RAISE(ABORT"]},
+    {"trigger": "external_effects_joint_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["external_receipt_id", "reconcile_required", "refunded", "RAISE(ABORT"]},
+    {"trigger": "usage_ledger_joint_invariant_guard_ins", "table": "usage_ledger", "timing": "BEFORE INSERT", "must_contain_sql": ["settled_unknown:", "reconciled:", "reconcile_required", "RAISE(ABORT"]},
     {"trigger": "usage_ledger_joint_invariant_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["NEW.settled_micro_usd > NEW.reserved_micro_usd", "external_effects", "RAISE(ABORT"]},
     {"trigger": "release_ledgers_stage_fsm_guard", "table": "release_ledgers", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.release_stage != NEW.release_stage", "published", "yanked", "RAISE(ABORT"]},
     {"trigger": "merge_queue_status_fsm_guard", "table": "merge_queue", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "queued", "merged", "RAISE(ABORT"]},

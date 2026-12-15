@@ -93,7 +93,7 @@ func ReadFileConfined(workspaceRoot, relPath string, maxBytes int64) ([]byte, er
 		return nil, err
 	}
 	defer f.Close()
-	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) || fileLinkCount(fStat) > 1 || fileLinkCountFile(f) > 1 {
+	if fStat, sErr := f.Stat(); sErr != nil || !os.SameFile(fi, fStat) || fileLinkCount(fStat) > 1 || fileLinkCountFile(f) != 1 {
 		return nil, fmt.Errorf("%w: file changed or hardlinked between lstat and open", ErrForbiddenTarget)
 	}
 	return io.ReadAll(io.LimitReader(f, maxBytes))

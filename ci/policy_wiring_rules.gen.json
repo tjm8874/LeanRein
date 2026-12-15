@@ -4,7 +4,7 @@
   "forbidden_cliff_patterns": [
     {"regex": "\\b(?:bps|riskBps|usedBps|minConf)\\s*(?:<=|>=|<|>|==|=)\\s*(?:1500|2500|7500|9500)\\b", "description": "risk/quota cliff bps literal (use policy.* constant)"},
     {"regex": "\\bttlSec\\s*(?:<=|>=|<|>|==|=)\\s*(?:300|900|3600)\\b", "description": "TTL cliff literal (use policy.MaxChallengeTTLSec/DefaultIdleTTLSec/DefaultHardTTLSec)"},
-    {"regex": "\\b(?:reg|trg)\\s*==\\s*(?:48|50|51|52|53|55|61)\\b", "description": "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"},
+    {"regex": "\\b(?:reg|trg)\\s*==\\s*(?:48|50|51|52|53|55|70)\\b", "description": "schema table/trigger count literal (use policy.Canonical*/Legacy* constant)"},
     {"regex": "\\b(?:stallCount|nextStall|StepsWithoutProgress)\\s*(?:<=|>=|<|>|==)\\s*(?:8|9)\\b", "description": "stall cliff literal (use policy.StallWarnSteps/StallHaltSteps)"},
     {"regex": "\\b(?:usedPct|quotaPct)\\s*(?:<=|>=|<|>|==)\\s*95\\b", "description": "quota evacuate cliff literal (use policy.QuotaEvacuatePct)"},
     {"regex": "\\bpendingCount\\s*(?:<=|>=|<|>|==)\\s*20\\b", "description": "compaction pending cliff literal (use policy.MaxCompactionPending)"}
@@ -15,7 +15,7 @@
     {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanTransitionRunStatus", "reason": "CancelRun must guard runs.status via policy.CanTransitionRunStatus"},
     {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanTransitionUsageState", "reason": "#134 CancelRun must guard usage_ledger.state refund via policy.CanTransitionUsageState"},
     {"file": "internal/run/control.go", "method": "CancelRun", "required_call": "policy.CanRefundOnCancel", "reason": "CancelRun must preserve in-flight reservations"},
-    {"file": "internal/run/control.go", "method": "SetTakeover", "required_call": "policy.IsTerminalRunStatus", "reason": "SetTakeover must preserve absorbing states"},
+    {"file": "internal/run/control.go", "method": "SetTakeover", "required_call": "policy.CanStepRunStatus", "reason": "SetTakeover must preserve frozen states"},
     {"file": "internal/api/v120_routes.go", "method": "handleCancelRun", "required_call": "run.CancelRun", "reason": "Cancellation goes through the core transaction"},
     {"file": "internal/api/sessions_runs.go", "method": "setTakeover", "required_call": "run.SetTakeover", "reason": "Takeover goes through the core transaction"},
     {"file": "internal/api/v120_routes.go", "method": "stepRunPersistent", "required_call": "policy.CanStepRunStatus", "reason": "stepRunPersistent must guard runs.status via policy.CanStepRunStatus"},

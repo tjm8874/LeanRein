@@ -7,47 +7,47 @@
   "go_files_parsed": 52,
   "lean_spec": {
     "lean_files": 26,
-    "theorems_indexed": 273,
-    "ssot_exported_symbols": 96,
+    "theorems_indexed": 279,
+    "ssot_exported_symbols": 97,
     "extracted_model_defs": 123
   },
   "overall": {
     "constants": {
-      "total": 203,
-      "ssot_generated": 34,
+      "total": 205,
+      "ssot_generated": 35,
       "ssot_referenced": 0,
       "theorem_anchored": 0,
-      "unverified": 169,
-      "ssot_pct": 16.75,
-      "verified_pct": 16.75
+      "unverified": 170,
+      "ssot_pct": 17.07,
+      "verified_pct": 17.07
     },
     "functions": {
-      "total": 453,
-      "l1_generated_or_extracted": 99,
+      "total": 464,
+      "l1_generated_or_extracted": 110,
       "l2_ssot_wired": 64,
       "l3_theorem_anchored": 11,
       "unverified": 279,
-      "ssot_wired_pct": 35.98,
-      "verified_pct": 38.41,
-      "loc_total": 11840,
-      "ssot_wired_loc_pct": 34.33,
-      "verified_loc_pct": 39.83
+      "ssot_wired_pct": 37.5,
+      "verified_pct": 39.87,
+      "loc_total": 12000,
+      "ssot_wired_loc_pct": 35.03,
+      "verified_loc_pct": 40.46
     },
     "decisions": {
-      "total": 1840,
-      "lean_guarded": 285,
-      "theorem_anchored": 195,
-      "unverified": 1360,
-      "lean_guarded_pct": 15.49,
-      "verified_pct": 26.09,
-      "unverified_magic_literals": 470,
+      "total": 1865,
+      "lean_guarded": 301,
+      "theorem_anchored": 197,
+      "unverified": 1367,
+      "lean_guarded_pct": 16.14,
+      "verified_pct": 26.7,
+      "unverified_magic_literals": 472,
       "branches": {
-        "total": 1701,
-        "lean_guarded": 276,
-        "theorem_anchored": 159,
-        "unverified": 1266,
-        "lean_guarded_pct": 16.23,
-        "verified_pct": 25.57
+        "total": 1726,
+        "lean_guarded": 292,
+        "theorem_anchored": 161,
+        "unverified": 1273,
+        "lean_guarded_pct": 16.92,
+        "verified_pct": 26.25
       },
       "loops": {
         "total": 139,
@@ -61,41 +61,41 @@
   },
   "critical_domain": {
     "constants": {
-      "total": 158,
-      "ssot_generated": 34,
+      "total": 160,
+      "ssot_generated": 35,
       "ssot_referenced": 0,
       "theorem_anchored": 0,
-      "unverified": 124,
-      "ssot_pct": 21.52,
-      "verified_pct": 21.52
+      "unverified": 125,
+      "ssot_pct": 21.88,
+      "verified_pct": 21.88
     },
     "functions": {
-      "total": 184,
-      "l1_generated_or_extracted": 99,
+      "total": 194,
+      "l1_generated_or_extracted": 110,
       "l2_ssot_wired": 34,
       "l3_theorem_anchored": 3,
-      "unverified": 48,
-      "ssot_wired_pct": 72.28,
-      "verified_pct": 73.91,
-      "loc_total": 3693,
-      "ssot_wired_loc_pct": 84.92,
-      "verified_loc_pct": 87.68
+      "unverified": 47,
+      "ssot_wired_pct": 74.23,
+      "verified_pct": 75.77,
+      "loc_total": 3822,
+      "ssot_wired_loc_pct": 85.69,
+      "verified_loc_pct": 88.36
     },
     "decisions": {
-      "total": 631,
-      "lean_guarded": 263,
-      "theorem_anchored": 99,
-      "unverified": 269,
-      "lean_guarded_pct": 41.68,
-      "verified_pct": 57.37,
-      "unverified_magic_literals": 101,
+      "total": 648,
+      "lean_guarded": 279,
+      "theorem_anchored": 101,
+      "unverified": 268,
+      "lean_guarded_pct": 43.06,
+      "verified_pct": 58.64,
+      "unverified_magic_literals": 100,
       "branches": {
-        "total": 602,
-        "lean_guarded": 254,
-        "theorem_anchored": 79,
-        "unverified": 269,
-        "lean_guarded_pct": 42.19,
-        "verified_pct": 55.32
+        "total": 619,
+        "lean_guarded": 270,
+        "theorem_anchored": 81,
+        "unverified": 268,
+        "lean_guarded_pct": 43.62,
+        "verified_pct": 56.7
       },
       "loops": {
         "total": 29,
@@ -110,41 +110,41 @@
   "by_language": {
     "go": {
       "constants": {
-        "total": 82,
-        "ssot_generated": 34,
+        "total": 84,
+        "ssot_generated": 35,
         "ssot_referenced": 0,
         "theorem_anchored": 0,
-        "unverified": 48,
-        "ssot_pct": 41.46,
-        "verified_pct": 41.46
+        "unverified": 49,
+        "ssot_pct": 41.67,
+        "verified_pct": 41.67
       },
       "functions": {
-        "total": 392,
+        "total": 394,
         "l1_generated_or_extracted": 62,
         "l2_ssot_wired": 64,
         "l3_theorem_anchored": 11,
-        "unverified": 255,
-        "ssot_wired_pct": 32.14,
-        "verified_pct": 34.95,
-        "loc_total": 11100,
-        "ssot_wired_loc_pct": 31.59,
-        "verified_loc_pct": 37.45
+        "unverified": 257,
+        "ssot_wired_pct": 31.98,
+        "verified_pct": 34.77,
+        "loc_total": 11160,
+        "ssot_wired_loc_pct": 31.58,
+        "verified_loc_pct": 37.41
       },
       "decisions": {
-        "total": 1758,
-        "lean_guarded": 230,
-        "theorem_anchored": 195,
-        "unverified": 1333,
-        "lean_guarded_pct": 13.08,
-        "verified_pct": 24.18,
-        "unverified_magic_literals": 440,
+        "total": 1772,
+        "lean_guarded": 233,
+        "theorem_anchored": 197,
+        "unverified": 1342,
+        "lean_guarded_pct": 13.15,
+        "verified_pct": 24.27,
+        "unverified_magic_literals": 446,
         "branches": {
-          "total": 1619,
-          "lean_guarded": 221,
-          "theorem_anchored": 159,
-          "unverified": 1239,
-          "lean_guarded_pct": 13.65,
-          "verified_pct": 23.47
+          "total": 1633,
+          "lean_guarded": 224,
+          "theorem_anchored": 161,
+          "unverified": 1248,
+          "lean_guarded_pct": 13.72,
+          "verified_pct": 23.58
         },
         "loops": {
           "total": 139,
@@ -167,32 +167,32 @@
         "verified_pct": 0.0
       },
       "functions": {
-        "total": 61,
-        "l1_generated_or_extracted": 37,
+        "total": 70,
+        "l1_generated_or_extracted": 48,
         "l2_ssot_wired": 0,
         "l3_theorem_anchored": 0,
-        "unverified": 24,
-        "ssot_wired_pct": 60.66,
-        "verified_pct": 60.66,
-        "loc_total": 740,
-        "ssot_wired_loc_pct": 75.54,
-        "verified_loc_pct": 75.54
+        "unverified": 22,
+        "ssot_wired_pct": 68.57,
+        "verified_pct": 68.57,
+        "loc_total": 840,
+        "ssot_wired_loc_pct": 80.95,
+        "verified_loc_pct": 80.95
       },
       "decisions": {
-        "total": 82,
-        "lean_guarded": 55,
+        "total": 93,
+        "lean_guarded": 68,
         "theorem_anchored": 0,
-        "unverified": 27,
-        "lean_guarded_pct": 67.07,
-        "verified_pct": 67.07,
-        "unverified_magic_literals": 30,
+        "unverified": 25,
+        "lean_guarded_pct": 73.12,
+        "verified_pct": 73.12,
+        "unverified_magic_literals": 26,
         "branches": {
-          "total": 82,
-          "lean_guarded": 55,
+          "total": 93,
+          "lean_guarded": 68,
           "theorem_anchored": 0,
-          "unverified": 27,
-          "lean_guarded_pct": 67.07,
-          "verified_pct": 67.07
+          "unverified": 25,
+          "lean_guarded_pct": 73.12,
+          "verified_pct": 73.12
         },
         "loops": {
           "total": 0,
@@ -209,10 +209,10 @@
     {
       "file": "db/schema.sql",
       "unv_consts": 121,
-      "unv_funcs": 24,
-      "unv_decisions": 27,
+      "unv_funcs": 22,
+      "unv_decisions": 25,
       "unv_loops": 0,
-      "magic_literals": 30
+      "magic_literals": 26
     },
     {
       "file": "internal/automation/scm_proxy.go",
@@ -226,9 +226,9 @@
       "file": "internal/api/sessions_runs.go",
       "unv_consts": 0,
       "unv_funcs": 21,
-      "unv_decisions": 61,
+      "unv_decisions": 62,
       "unv_loops": 1,
-      "magic_literals": 8
+      "magic_literals": 9
     },
     {
       "file": "internal/tools/hashedit.go",
@@ -279,12 +279,12 @@
       "magic_literals": 30
     },
     {
-      "file": "internal/store/store.go",
-      "unv_consts": 1,
-      "unv_funcs": 13,
-      "unv_decisions": 48,
-      "unv_loops": 0,
-      "magic_literals": 19
+      "file": "internal/tools/sandbox.go",
+      "unv_consts": 0,
+      "unv_funcs": 6,
+      "unv_decisions": 59,
+      "unv_loops": 13,
+      "magic_literals": 38
     }
   ],
   "evaluated_scope": "critical_domain",
@@ -554,6 +554,16 @@
     },
     {
       "path": "internal/api/issue_regression_v190_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issues204_210_test.go",
       "scanned": false,
       "critical": false,
       "generated": false,
@@ -1594,6 +1604,16 @@
     },
     {
       "path": "tests/golden_schemas/v1.8.0.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/golden_schemas/v2.0.2.sql",
       "scanned": false,
       "critical": false,
       "generated": false,
