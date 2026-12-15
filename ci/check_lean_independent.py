@@ -74,7 +74,22 @@ def check_local_instance_and_symbol_shadowing() -> list[str]:
     return findings
 
 
+def missing_replay_modules(spec: pathlib.Path) -> list[str]:
+    """Require explicit imports for all library modules, excluding the CLI."""
+    from check_lean_axioms import strip_lean_comments_and_strings
+    root = spec / "LeanRein/VerifyRoot.lean"
+    source = strip_lean_comments_and_strings(root.read_text(encoding="utf-8"))
+    imports = set(re.findall(r"(?m)^[ \t]*import\s+(LeanRein[.][\w.]+)\s*$", source))
+    modules = {".".join(p.relative_to(spec).with_suffix("").parts)
+               for p in (spec / "LeanRein").rglob("*.lean")}
+    return sorted(modules - imports - {"LeanRein.VerifyRoot", "LeanRein.OracleCli"})
+
+
 def main() -> int:
+    missing = missing_replay_modules(SPEC_DIR)
+    if missing:
+        print(f"VerifyRoot missing imports: {missing}", file=sys.stderr)
+        return 1
     res = subprocess.run(
         ["lake", "env", "leanchecker", "LeanRein.VerifyRoot"],
         cwd=str(SPEC_DIR),
