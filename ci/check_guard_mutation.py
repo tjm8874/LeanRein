@@ -1066,6 +1066,34 @@ def check_go_behavioral_guard_mutations() -> None:
     print(f"[Gate 3 Go Guard Mutation] OK: {killed}/{len(mutants)} Go behavioral mutants killed (100%, expected_failure_line verified).")
 
 
+def check_verdict_and_time() -> None:
+    import json
+    import os
+    import subprocess
+    import tempfile
+
+    cmd = ["go", "test", "-count=1", "-run", "^TestIssue21[23]"]
+    subprocess.run(cmd + ["./internal/api", "./internal/store", "./internal/capability"],
+                   cwd=ROOT, check=True)
+    def killed(args, marker, **env):
+        result = subprocess.run(cmd + args, cwd=ROOT, env={**os.environ, **env},
+                                capture_output=True, text=True)
+        if not result.returncode or marker not in result.stdout:
+            raise RuntimeError(f"surviving or invalid mutant {env}: {result.stdout} {result.stderr}")
+
+    for action in ("ins", "upd"):
+        for guard in ("role", "self", "family"):
+            killed(["./internal/api"], "ISSUE212_SQL", VERDICT_MUTANT=action + "-" + guard)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = ROOT / "internal/store/approval.go"
+        mutant = pathlib.Path(tmp) / "approval.go"
+        mutant.write_text(src.read_text().replace("now > cp.ExpiresAt", "now >= cp.ExpiresAt"))
+        overlay = pathlib.Path(tmp) / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
+        killed(["-overlay", str(overlay), "./internal/store"], "ISSUE213_DEADLINE")
+    print("Verdict and deadline mutations: 7/7 killed")
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
@@ -1073,6 +1101,7 @@ def main() -> int:
     check_go_sql_prepare()
     check_sql_schema_ssot_contract()
     check_l4_leanrein_oracle_diff()
+    check_verdict_and_time()
     check_go_behavioral_guard_mutations()
     return 0
 

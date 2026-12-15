@@ -529,6 +529,14 @@ func CanSetChainEditor(update, had, assigned, bound bool, oldID, newID, role, mo
 	return false
 }
 
+//lean:ensures result == ((reviewer && !(selfReview)) && (familyMatch && !((approve && (p0 || p1)))))
+func CanSubmitReviewVerdict(reviewer, selfReview, familyMatch, approve, p0, p1 bool) bool {
+	if ((reviewer && !(selfReview)) && (familyMatch && !((approve && (p0 || p1))))) {
+		return true
+	}
+	return false
+}
+
 //lean:ensures result == !((update || ((!assigned || (lead != chainLead)) || ((family != chainFamily) || ((bound && (family != model)) || (!bound && (recorded && (family != prior))))))))
 func CanWriteCollabRound(update, assigned, bound, recorded bool, lead, chainLead, family, chainFamily, model, prior string) bool {
 	if !((update || ((!assigned || (lead != chainLead)) || ((family != chainFamily) || ((bound && (family != model)) || (!bound && (recorded && (family != prior)))))))) {

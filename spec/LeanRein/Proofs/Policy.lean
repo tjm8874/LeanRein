@@ -430,4 +430,9 @@ theorem ReleaseReceiptsFrozen.correct : ReleaseReceiptsFrozen.spec := by
   go_verify [ReleaseReceiptsFrozen]
 go_spec ReleaseReceiptsFrozen.correct
 
+theorem CanSubmitReviewVerdict.correct : CanSubmitReviewVerdict.spec := by
+  intro reviewer selfReview familyMatch approve p0 p1
+  go_verify [CanSubmitReviewVerdict]
+go_spec CanSubmitReviewVerdict.correct
+
 end LeanRein.Policy

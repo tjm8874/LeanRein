@@ -1029,6 +1029,55 @@ def renderRoundGo : String :=
     "update, assigned, bound, recorded bool, lead, chainLead, family, chainFamily, model, prior string"
     (o.neg bad)
 
+/-- #212. Facts are read under the same write transaction as the verdict.
+    The table CHECK enforces the final clause, including on UPDATE. -/
+def verdictAllowed {α β} (o : PeerOps α β)
+    (reviewer selfReview familyMatch approve p0 p1 : α) : α :=
+  o.both (o.both reviewer (o.neg selfReview))
+    (o.both familyMatch (o.neg (o.both approve (o.either p0 p1))))
+
+def canSubmitReviewVerdict := verdictAllowed (peerBool id)
+
+theorem verdict_requires_independent_reviewer (r s f a x y : Bool)
+    (h : canSubmitReviewVerdict r s f a x y = true) :
+    r = true ∧ s = false ∧ f = true ∧ (a = true → x = false ∧ y = false) := by
+  simp [canSubmitReviewVerdict, verdictAllowed, peerBool] at h
+  grind
+
+def renderVerdictGo : String :=
+  peerGo "CanSubmitReviewVerdict" "reviewer, selfReview, familyMatch, approve, p0, p1 bool"
+    (verdictAllowed (peerSyntax false) "reviewer" "selfReview" "familyMatch" "approve" "p0" "p1")
+
+/-- Retain the existing sqlite_master bytes, including both error messages. -/
+def renderVerdictGuardTrigger (update : Bool) : String :=
+  let op := if update then "upd\nBEFORE UPDATE" else "ins\nBEFORE INSERT"
+  "CREATE TRIGGER verdict_guard_" ++ op ++ " ON review_verdicts\n" ++
+  "BEGIN\n" ++
+  "  SELECT CASE\n" ++
+  "    WHEN (\n" ++
+  "      SELECT sm.collab_role FROM space_members sm\n" ++
+  "      JOIN collab_chains cc ON cc.session_id = sm.session_id AND cc.project_id = sm.project_id\n" ++
+  "      WHERE cc.chain_id = NEW.chain_id AND sm.principal_id = NEW.reviewer_principal_id\n" ++
+  "    ) IS NOT 'reviewer'\n" ++
+  "    OR NEW.reviewer_principal_id IS (SELECT lead_principal_id FROM collab_rounds WHERE chain_id = NEW.chain_id AND round_no = NEW.round_no)\n" ++
+  "    THEN RAISE(ABORT, 'reviewer_principal_id must hold collab_role=reviewer and cannot self-review')\n" ++
+  "    WHEN NEW.model_family IS NOT COALESCE(\n" ++
+  "      (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.reviewer_principal_id),\n" ++
+  "      (SELECT rmf.model_family FROM run_model_families rmf WHERE rmf.chain_id = NEW.chain_id AND rmf.principal_id = NEW.reviewer_principal_id)\n" ++
+  "    )\n" ++
+  "    THEN RAISE(ABORT, 'review_verdicts.model_family must match bound peer_connector or recorded run_model_families')\n" ++
+  "  END;\nEND;"
+
+/-- #213. Signing is inclusive at the deadline. Claiming an external
+    approval is strict, as in freshApproval. -/
+def maySignAt (now idle hard challenge : Nat) : Bool :=
+  decide (now ≤ idle ∧ now ≤ hard ∧ now ≤ challenge)
+
+theorem signing_deadline (n : Nat) :
+    maySignAt n n n n = true ∧ maySignAt (n+1) n n n = false ∧
+    freshApproval true false n n = false := by
+  simp [maySignAt, freshApproval, claimSpec, peerBool]
+
 def renderRoundTrigger (update : Bool) : String :=
   let lead := "NEW.lead_principal_id"
   let chain := fun key => "(SELECT " ++ key ++ " FROM collab_chains WHERE chain_id = NEW.chain_id)"
@@ -1272,6 +1321,7 @@ def renderAllSQLTriggersBlock : String :=
     , renderOwnerChangeRevokesMergePoliciesTrigger
     , renderEditorTrigger false
     , renderEditorTrigger true
+    , renderVerdictGuardTrigger false, renderVerdictGuardTrigger true
     , renderRoundTrigger false
     , renderRoundTrigger true
     , renderRecheckTrigger
@@ -1465,7 +1515,7 @@ def renderGoMachines : String :=
   "\t\treturn \"approved_completed\"\n" ++
   "\t}\n" ++
   "\treturn \"failed_other\"\n" ++
-  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderRoundGo ++ "\n" ++
+  "}\n\n" ++ renderGovernanceGo ++ "\n" ++ renderSpaceGo ++ "\n" ++ renderEditorGo ++ "\n" ++ renderVerdictGo ++ "\n" ++ renderRoundGo ++ "\n" ++
   renderRecheckGo ++ "\n" ++ renderReceiptGo
 
 /-! ## 5. Formal SSOT IR Proofs (`by decide`, zero sorry) -/
@@ -1759,6 +1809,15 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/run/collab.go", method := "RunCrossFamilyReview"
       requiredCall := "store.CheckInitialChainEditor"
       reason := "#179 Validate the cross-family review editor in the same transaction" }
+  , { file := "internal/store/chain_editor.go", method := "CheckReviewVerdict"
+      requiredCall := "policy.CanSubmitReviewVerdict"
+      reason := "#212 Validate the role, identity, family and findings together" }
+  , { file := "internal/api/collab_release.go", method := "handleSubmitVerdict"
+      requiredCall := "store.CheckReviewVerdict"
+      reason := "#212 Validate API verdicts before insertion" }
+  , { file := "internal/run/collab.go", method := "RunCrossFamilyReview"
+      requiredCall := "store.CheckReviewVerdict"
+      reason := "#212 Count only stored votes" }
   , { file := "internal/store/chain_editor.go", method := "CheckCollabRound"
       requiredCall := "policy.CanWriteCollabRound"
       reason := "#183 Use the generated rule with chain, connector and recorded family facts" }

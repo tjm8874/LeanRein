@@ -415,22 +415,25 @@ func RunCrossFamilyReview(ctx context.Context, st *store.Store, client *capabili
 	approves := 0
 	familySet := map[string]bool{family: true} // lead_model_family
 
-	for i, v := range votes {
-		pt := reg[v.PeerKey]
-		vid := fmt.Sprintf("vrd-%s-%d", chainID, i)
-		_ = st.WithWriteTx(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx,
-				`INSERT INTO review_verdicts(
-				   verdict_id, chain_id, round_no, reviewed_target_sha256, reviewer_principal_id,
-				   model_family, saw_other_verdicts, verdict, p0_finding_count, p1_finding_count,
-				   artifact_id_ref, created_at
-				 ) VALUES (?, ?, 1, ?, ?, ?, 0, ?, ?, ?, NULL, ?)`,
-				vid, chainID, targetSHA, pt.PeerPrincipalID,
-				v.ModelFamily, v.Verdict, v.P0Count, v.P1Count, time.Now().Unix(),
-			)
-			return err
-		})
-
+	if err := st.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		for i, v := range votes {
+			reviewer := reg[v.PeerKey].PeerPrincipalID
+			if err := store.CheckReviewVerdict(ctx, tx, chainID, 1, targetSHA, reviewer, v.ModelFamily, v.Verdict, v.P0Count, v.P1Count); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `INSERT INTO review_verdicts(verdict_id,chain_id,round_no,reviewed_target_sha256,
+          reviewer_principal_id,model_family,saw_other_verdicts,verdict,p0_finding_count,p1_finding_count,created_at)
+          VALUES (?,?,1,?,?,?,0,?,?,?,?)`, fmt.Sprintf("vrd-%s-%d", chainID, i), chainID, targetSHA, reviewer,
+				v.ModelFamily, v.Verdict, v.P0Count, v.P1Count, time.Now().Unix())
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return BlindReviewResult{}, fmt.Errorf("persist review verdicts: %w", err)
+	}
+	for _, v := range votes {
 		if v.Verdict == "abstain" {
 			allResponded = false
 		}

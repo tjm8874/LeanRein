@@ -98,6 +98,8 @@
     {"trigger": "approvals_status_fsm_guard", "table": "approvals", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "pending", "RAISE(ABORT"]},
     {"trigger": "external_effects_status_fsm_guard", "table": "external_effects", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.status != NEW.status", "reconcile_required", "RAISE(ABORT"]},
     {"trigger": "usage_ledger_state_fsm_guard", "table": "usage_ledger", "timing": "BEFORE UPDATE", "must_contain_sql": ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"]},
+    {"trigger": "verdict_guard_ins", "table": "review_verdicts", "timing": "BEFORE INSERT", "must_contain_sql": ["sm.collab_role", "lead_principal_id", "pc.model_family", "rmf.model_family", "RAISE(ABORT"]},
+    {"trigger": "verdict_guard_upd", "table": "review_verdicts", "timing": "BEFORE UPDATE", "must_contain_sql": ["sm.collab_role", "lead_principal_id", "pc.model_family", "rmf.model_family", "RAISE(ABORT"]},
     {"trigger": "runs_initial_guard", "table": "runs", "timing": "BEFORE INSERT", "must_contain_sql": ["queued", "RAISE(ABORT"]},
     {"trigger": "approvals_initial_guard", "table": "approvals", "timing": "BEFORE INSERT", "must_contain_sql": ["pending", "RAISE(ABORT"]},
     {"trigger": "external_effects_initial_guard", "table": "external_effects", "timing": "BEFORE INSERT", "must_contain_sql": ["prepared", "RAISE(ABORT"]},

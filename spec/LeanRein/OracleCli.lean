@@ -1,3 +1,4 @@
+import LeanRein.WebPilot
 import Lean.Data.Json
 import LeanRein.ApprovalAcl
 import LeanRein.AgentLoop
@@ -203,6 +204,25 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       IO.eprintln "usage: leanrein-oracle compact-pending <count>"
       return 2
+  | ["signing-boundary", now, idle, hard, challenge] =>
+    match now.toNat?, idle.toNat?, hard.toNat?, challenge.toNat? with
+    | some n, some i, some h, some c =>
+      IO.println (LeanRein.SSOTIr.maySignAt n i h c)
+      return 0
+    | _, _, _, _ => return 2
+  | ["web-table"] =>
+    for i in [:32] do
+      let b := fun (n : Nat) => i.testBit n
+      let l := LeanRein.WebPilot.login (b 0) (b 1)
+      let p := LeanRein.WebPilot.paidAfter (b 0) (b 1) (b 2) (b 3)
+      let a := LeanRein.WebPilot.access (b 0) (b 1) (b 2) (b 3) (b 4)
+      IO.println s!"{l} {p} {a}"
+    return 0
+  | ["verdict-table"] =>
+    for i in [:64] do
+      let bit := fun (n : Nat) => i.testBit n
+      IO.println (LeanRein.SSOTIr.canSubmitReviewVerdict (bit 0) (bit 1) (bit 2) (bit 3) (bit 4) (bit 5))
+    return 0
   | ["fsm-insert", machine, status, replace] =>
     match LeanRein.SSOTIr.allStateMachines.take 3 |>.find? (fun m => m.name == machine) with
     | some m =>

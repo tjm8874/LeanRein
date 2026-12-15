@@ -306,43 +306,7 @@ CREATE TABLE review_verdicts (
   CHECK (NOT (verdict = 'approve' AND (p0_finding_count > 0 OR p1_finding_count > 0)))
 );
 
-CREATE TRIGGER verdict_guard_ins
-BEFORE INSERT ON review_verdicts
-BEGIN
-  SELECT CASE
-    WHEN (
-      SELECT sm.collab_role FROM space_members sm
-      JOIN collab_chains cc ON cc.session_id = sm.session_id AND cc.project_id = sm.project_id
-      WHERE cc.chain_id = NEW.chain_id AND sm.principal_id = NEW.reviewer_principal_id
-    ) IS NOT 'reviewer'
-    OR NEW.reviewer_principal_id IS (SELECT lead_principal_id FROM collab_rounds WHERE chain_id = NEW.chain_id AND round_no = NEW.round_no)
-    THEN RAISE(ABORT, 'reviewer_principal_id must hold collab_role=reviewer and cannot self-review')
-    WHEN NEW.model_family IS NOT COALESCE(
-      (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.reviewer_principal_id),
-      (SELECT rmf.model_family FROM run_model_families rmf WHERE rmf.chain_id = NEW.chain_id AND rmf.principal_id = NEW.reviewer_principal_id)
-    )
-    THEN RAISE(ABORT, 'review_verdicts.model_family must match bound peer_connector or recorded run_model_families')
-  END;
-END;
-
-CREATE TRIGGER verdict_guard_upd
-BEFORE UPDATE ON review_verdicts
-BEGIN
-  SELECT CASE
-    WHEN (
-      SELECT sm.collab_role FROM space_members sm
-      JOIN collab_chains cc ON cc.session_id = sm.session_id AND cc.project_id = sm.project_id
-      WHERE cc.chain_id = NEW.chain_id AND sm.principal_id = NEW.reviewer_principal_id
-    ) IS NOT 'reviewer'
-    OR NEW.reviewer_principal_id IS (SELECT lead_principal_id FROM collab_rounds WHERE chain_id = NEW.chain_id AND round_no = NEW.round_no)
-    THEN RAISE(ABORT, 'reviewer_principal_id must hold collab_role=reviewer and cannot self-review')
-    WHEN NEW.model_family IS NOT COALESCE(
-      (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.reviewer_principal_id),
-      (SELECT rmf.model_family FROM run_model_families rmf WHERE rmf.chain_id = NEW.chain_id AND rmf.principal_id = NEW.reviewer_principal_id)
-    )
-    THEN RAISE(ABORT, 'review_verdicts.model_family must match bound peer_connector or recorded run_model_families')
-  END;
-END;
+-- verdict_guard_ins/upd generated below by SSOTIr (#212).
 
 -- 6. 確定イベントログ（compaction_verify 追加）＆ OTLP互換 run_spans（sampling_json 追加）
 CREATE TABLE events (
@@ -1533,6 +1497,44 @@ BEGIN
     WHEN NEW.lead_editor_principal_id IS NOT OLD.lead_editor_principal_id
       AND NEW.editor_epoch <= OLD.editor_epoch
     THEN RAISE(ABORT, 'changing lead_editor_principal_id requires incrementing editor_epoch')
+  END;
+END;
+
+CREATE TRIGGER verdict_guard_ins
+BEFORE INSERT ON review_verdicts
+BEGIN
+  SELECT CASE
+    WHEN (
+      SELECT sm.collab_role FROM space_members sm
+      JOIN collab_chains cc ON cc.session_id = sm.session_id AND cc.project_id = sm.project_id
+      WHERE cc.chain_id = NEW.chain_id AND sm.principal_id = NEW.reviewer_principal_id
+    ) IS NOT 'reviewer'
+    OR NEW.reviewer_principal_id IS (SELECT lead_principal_id FROM collab_rounds WHERE chain_id = NEW.chain_id AND round_no = NEW.round_no)
+    THEN RAISE(ABORT, 'reviewer_principal_id must hold collab_role=reviewer and cannot self-review')
+    WHEN NEW.model_family IS NOT COALESCE(
+      (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.reviewer_principal_id),
+      (SELECT rmf.model_family FROM run_model_families rmf WHERE rmf.chain_id = NEW.chain_id AND rmf.principal_id = NEW.reviewer_principal_id)
+    )
+    THEN RAISE(ABORT, 'review_verdicts.model_family must match bound peer_connector or recorded run_model_families')
+  END;
+END;
+
+CREATE TRIGGER verdict_guard_upd
+BEFORE UPDATE ON review_verdicts
+BEGIN
+  SELECT CASE
+    WHEN (
+      SELECT sm.collab_role FROM space_members sm
+      JOIN collab_chains cc ON cc.session_id = sm.session_id AND cc.project_id = sm.project_id
+      WHERE cc.chain_id = NEW.chain_id AND sm.principal_id = NEW.reviewer_principal_id
+    ) IS NOT 'reviewer'
+    OR NEW.reviewer_principal_id IS (SELECT lead_principal_id FROM collab_rounds WHERE chain_id = NEW.chain_id AND round_no = NEW.round_no)
+    THEN RAISE(ABORT, 'reviewer_principal_id must hold collab_role=reviewer and cannot self-review')
+    WHEN NEW.model_family IS NOT COALESCE(
+      (SELECT pc.model_family FROM principals p JOIN peer_connectors pc ON pc.connector_id = p.connector_id WHERE p.principal_id = NEW.reviewer_principal_id),
+      (SELECT rmf.model_family FROM run_model_families rmf WHERE rmf.chain_id = NEW.chain_id AND rmf.principal_id = NEW.reviewer_principal_id)
+    )
+    THEN RAISE(ABORT, 'review_verdicts.model_family must match bound peer_connector or recorded run_model_families')
   END;
 END;
 

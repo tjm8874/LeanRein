@@ -243,6 +243,7 @@ python3 "$ROOT_DIR/ci/measure_lean_coverage.py" "$ROOT_DIR" \
 echo "=== [Gate 3] SQLite 3 Kernel DDL, Adversarial Trigger Suite, Guard Mutation & Stateful Conformance (#53/#54/#68/#133) ==="
 python3 "$ROOT_DIR/tests/sqlite_adversarial_test.py"
 python3 "$ROOT_DIR/ci/check_guard_mutation.py"
+python3 "$ROOT_DIR/examples/web-pilot/check.py"
 python3 "$ROOT_DIR/ci/check_stateful_conformance.py"
 python3 "$ROOT_DIR/scripts/grade_replay_audit.py" --self-test
 

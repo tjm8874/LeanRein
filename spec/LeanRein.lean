@@ -1,3 +1,4 @@
+import LeanRein.WebPilot
 import Lean
 import Lean.Util.CollectAxioms
 import LeanRein.ConfigSchema
@@ -179,7 +180,16 @@ def verifiedTheoremCatalog : List TheoremRef :=
       summary := "SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql" }
   , { file := "spec/LeanRein/SQLSchemaSSOT.lean"
       declName := "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty"
-      summary := "SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 45 trigger contracts" }
+      summary := "SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 47 trigger contracts" }
+  , { file := "spec/LeanRein/WebPilot.lean"
+      declName := "LeanRein.WebPilot.login_active"
+      summary := "Web pilot login_active (#214)" }
+  , { file := "spec/LeanRein/WebPilot.lean"
+      declName := "LeanRein.WebPilot.replay"
+      summary := "Web pilot replay (#214)" }
+  , { file := "spec/LeanRein/WebPilot.lean"
+      declName := "LeanRein.WebPilot.owned_write"
+      summary := "Web pilot owned_write (#214)" }
   , { file := "spec/LeanRein/SSOTIr.lean"
       declName := "LeanRein.SSOTIr.all_fsms_well_formed"
       summary := "All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals" }
@@ -558,6 +568,18 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/SSOTIr.lean"
       declName := "LeanRein.SSOTIr.round_immutable"
       summary := "All updates of existing collaboration rounds are rejected (#183)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.verdict_guard"
+      summary := "The extracted Go verdict satisfies its contract" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.verdict_refines"
+      summary := "Go verdicts refine the Lean decision" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.verdict_requires_independent_reviewer"
+      summary := "Only independent reviewers with matching family and no blocking findings can approve" }
+  , { file := "spec/LeanRein/SSOTIr.lean"
+      declName := "LeanRein.SSOTIr.signing_deadline"
+      summary := "Signing and consumption have distinct deadline rules" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.collab_round_guard"
       summary := "The extracted Go round guard satisfies its generated contract (#183)" }
