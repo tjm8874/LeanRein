@@ -168,8 +168,8 @@ def check_publication_history(con: sqlite3.Connection) -> int:
             ('ch199','ap199','proj1','dev_charm','scm_release','tag:v1.9.9','args199','sum199',1100,1500,NULL)""")
         con.execute("""INSERT INTO approvals VALUES ('ap199','proj1','run1','run1',NULL,'human:owner','owner',
             'scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v1.9.9','args199',
-            'release v1.9.9','sum199',7500,2000,5000,'approved','dev_charm','ch199','biometric_sig_release_199',
-            'hardware_biometric','human:owner',1210,NULL)""")
+            'release v1.9.9','sum199',7500,9999999998,9999999999,'pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL)""")
+        con.execute("UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch199',assurance_proof_sha256='biometric_sig_release_199',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=1210 WHERE approval_id='ap199'")
         con.execute(draft)
         con.execute("""INSERT INTO release_asset_receipts SELECT 'r199',target_platform,asset_sha256,byte_size,
             upload_status,verified_at FROM release_asset_receipts WHERE release_id='rel_095'""")
@@ -255,8 +255,8 @@ def check_recheck_vectors(con: sqlite3.Connection) -> int:
             ('ch187','ap187','proj1','dev_charm','scm_release','tag:v1.8.7','args187','sum187',1100,1500,NULL)""")
         con.execute("""INSERT INTO approvals VALUES ('ap187','proj1','run1','run1',NULL,'human:owner','owner',
             'scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v1.8.7','args187',
-            'release v1.8.7','sum187',7500,2000,5000,'approved','dev_charm','ch187','biometric_sig_release_187',
-            'hardware_biometric','human:owner',1210,NULL)""")
+            'release v1.8.7','sum187',7500,9999999998,9999999999,'pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL)""")
+        con.execute("UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch187',assurance_proof_sha256='biometric_sig_release_187',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=1210 WHERE approval_id='ap187'")
         con.execute("""INSERT INTO release_ledgers VALUES ('r187','proj1','v1.8.7','#187','task',NULL,'1.8.7',
             '{"g0":"passed"}','sha','sha','sha','tree','{"go":"1.27"}','{}','ap187','merged','pending',NULL,NULL,NULL)""")
         con.execute("""INSERT INTO release_asset_receipts SELECT 'r187',target_platform,asset_sha256,byte_size,
@@ -545,10 +545,10 @@ def main() -> int:
     # 4. Runs Monotonic Taint, Events Japanese Trigram FTS5, Topic Shares, Detach & Tombstone Scrubbing
     with con:
         con.execute(
-            "INSERT INTO runs VALUES ('run1','sess1',NULL,'ch1','main','human:owner',NULL,NULL,'proj1',NULL,'idem1','req1','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/1','{}',1000,1000,NULL)"
+            "INSERT INTO runs VALUES ('run1','sess1',NULL,'ch1','main','human:owner',NULL,NULL,'proj1',NULL,'idem1','req1','default',1,'{}',0,'none',0,'queued',NULL,500000,'/wt/1','{}',1000,1000,NULL)"
         )
         con.execute(
-            "INSERT INTO runs VALUES ('run_alice','sess1',NULL,NULL,'main','human:alice',NULL,NULL,'proj1',NULL,'idem2','req2','default',1,'{}',0,'none',0,'running',NULL,500000,'/wt/2','{}',1000,1000,NULL)"
+            "INSERT INTO runs VALUES ('run_alice','sess1',NULL,NULL,'main','human:alice',NULL,NULL,'proj1',NULL,'idem2','req2','default',1,'{}',0,'none',0,'queued',NULL,500000,'/wt/2','{}',1000,1000,NULL)"
         )
         con.execute("UPDATE runs SET tainted = 1, taint_class = 'repo_pinned' WHERE run_id = 'run1'")
         con.execute("UPDATE runs SET tainted = 1, taint_class = 'external' WHERE run_id = 'run1'")
@@ -627,7 +627,7 @@ def main() -> int:
     )
     with con:
         con.execute(
-            "INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('run_owner_clean','sess1','human:owner','proj1','idem_oc','sha_oc','default',1,0,'none','running',1030)"
+            "INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('run_owner_clean','sess1','human:owner','proj1','idem_oc','sha_oc','default',1,0,'none','queued',1030)"
         )
         con.execute(
             "INSERT INTO external_effects VALUES ('eff_acp_ok','proj1','run_owner_clean','run_owner_clean','sess1','c_claude','peer_dispatch','agent:claude','ik_acp3','sha_req','{\"secret\":\"payload\"}',NULL,NULL,NULL,NULL,'prepared',1030)"
@@ -642,7 +642,8 @@ def main() -> int:
 
     # #162. No settlement or partial update may change a peer binding.
     with con:
-        con.execute("INSERT INTO external_effects VALUES ('locked','proj1','run_owner_clean','run_owner_clean','sess1','c_claude','peer_dispatch','agent:claude','locked','request',NULL,NULL,NULL,NULL,NULL,'dispatched_unknown',1030)")
+        con.execute("INSERT INTO external_effects VALUES ('locked','proj1','run_owner_clean','run_owner_clean','sess1','c_claude','peer_dispatch','agent:claude','locked','request',NULL,NULL,NULL,NULL,NULL,'prepared',1030)")
+        con.execute("UPDATE external_effects SET status='dispatched_unknown' WHERE effect_id='locked'")
     for column, value in (("project_id","other"), ("target_kind","webhook_send"), ("target_ref","other"),
                           ("connector_id",None), ("run_id",None), ("run_id_audit","other"), ("canonical_req_sha256","other")):
         expect_abort(con, "immutable peer " + column, f"UPDATE external_effects SET {column}=? WHERE effect_id='locked'", (value,))
@@ -757,14 +758,16 @@ def main() -> int:
             "INSERT INTO approval_challenges VALUES ('ch_mrg','ap_mrg','proj1','dev_charm','scm_merge','pr:42','main@commit_abc','sum_mrg',1100,1500,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','main@commit_abc','merge pr 42','sum_mrg',7500,2000,5000,'approved','dev_charm','ch_mrg','biometric_sig_merge_sha256','hardware_biometric','human:owner',1200,NULL)"
+            "INSERT INTO approvals VALUES ('ap_mrg','proj1','run1','run1',NULL,'human:owner','owner','scm_merge','interactive',NULL,NULL,'merge','write_external','ext','pr:42','main@commit_abc','merge pr 42','sum_mrg',7500,9999999998,9999999999,'pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL)"
         )
+        con.execute("UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch_mrg',assurance_proof_sha256='biometric_sig_merge_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=1200 WHERE approval_id='ap_mrg'")
         con.execute(
             "INSERT INTO approval_challenges VALUES ('ch_rel','ap_rel','proj1','dev_charm','scm_release','tag:v0.9.5','args_rel','sum_rel',1100,1500,NULL)"
         )
         con.execute(
-            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5','sum_rel',7500,2000,5000,'approved','dev_charm','ch_rel','biometric_sig_release_sha256','hardware_biometric','human:owner',1210,NULL)"
+            "INSERT INTO approvals VALUES ('ap_rel','proj1','run1','run1',NULL,'human:owner','owner','scm_release','interactive',NULL,NULL,'release','write_external','ext','tag:v0.9.5','args_rel','release v0.9.5','sum_rel',7500,9999999998,9999999999,'pending',NULL,NULL,NULL,NULL,NULL,NULL,NULL)"
         )
+        con.execute("UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch_rel',assurance_proof_sha256='biometric_sig_release_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=1210 WHERE approval_id='ap_rel'")
     assertions += 10
 
     # 8. Merge Queue Guard (bound to pr_ref + target_ref@head_sha) & 5-Target Release Lineage + Post-Release Auto-Yank

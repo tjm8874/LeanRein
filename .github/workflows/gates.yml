@@ -86,3 +86,19 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python3 ci/go_test_coverage.py --base "$BASE_SHA"
+
+  worktree-links:
+    name: Worktree hard links on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Verify rejection before launching any backend and during the API copy
+        env:
+          CGO_ENABLED: "0"
+        run: go test -count=1 -run '^TestIssue208HardLinks$' ./internal/api

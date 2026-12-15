@@ -41,7 +41,7 @@ func TestIssue162LeanGoSQLite(t *testing.T) {
 	const owner = "human:owner"
 	for _, who := range []string{owner, "human:other"} {
 		must(`INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at)
-   VALUES (?,'sess-p',?,'p',?,'sha','default',1,0,'none','running',1)`, "run-"+who, who, who)
+   VALUES (?,'sess-p',?,'p',?,'sha','default',1,0,'none','queued',1)`, "run-"+who, who, who)
 	}
 	var lines []string
 	var results []bool
@@ -111,7 +111,8 @@ func TestIssue162LeanGoSQLite(t *testing.T) {
 			for _, enabled := range []bool{true, false} {
 				for _, same := range []bool{true, false} {
 					must("UPDATE peer_connectors SET enabled=1 WHERE connector_id='test'")
-					must(insert, "", "audit", prev)
+					must(insert, "", "audit", "prepared")
+					must("UPDATE external_effects SET status=?", prev)
 					must("UPDATE peer_connectors SET enabled=? WHERE connector_id='test'", enabled)
 					ref := "ref"
 					if !same {

@@ -30,18 +30,18 @@ func canonicalWorkspacePath(p string) string {
 // Pin exact sqlite_master.sql bytes by trigger name. Only these previous definitions
 // may be replaced. Every migration still verifies the entire kernel before commit.
 var legacyTriggerSHA = map[string]string{
-	"73a0cf8ec957aae54d5aa59f50dea335aaae0074dbae5487aa97c4264230c07c": "peer_dispatch_egress_guard_ins",    // v1.1.0
-	"bd199194d30d7aaa381d6e6321755a3e06e83e3f459ba2d9ebcdaa457518278f": "peer_dispatch_egress_guard_upd",    // v1.1.0
-	"5e45d632a02f9b84a7c8b9c627bae5d03d94e869126ea29985067ad66a2d4e0f": "external_effects_consume_approval", // v1.2.0
-	"a8f172876b2a5febe157d1256c3225738ab6cbb03c788f7c418afb7999e72784": "external_effects_consume_approval", // v1.3.2
-	"6d6cd8d39388a81d861df10c0fc611e9730f45d0ade655a0e1d1f080bd10f050": "external_effects_consume_approval", // v1.4.0
-	"bd2ec6701f0d59a4d654e825560a36366ac1feeebfb69d8cfd3450d2e16d168b": "peer_dispatch_egress_guard_upd",    // v1.19.0
-	"6d4577106e794b08ef06985dd425dbfa02d82d8686034786a2177d5de2d6c4f9": "approvals_human_role_guard_ins",    // v1.19.0
-	"f0e4f2d876213ffa03d3614f9cbac58cf5c25dff495c9a9b1fac7e813e4ce329": "approvals_human_role_guard_upd",    // v1.19.0
-	"eb518fd58d050ed9284c8cad32a218744a81e74a68ef636b87fccb8a300185bf": "paired_device_guard_ins",           // v1.19.0
-	"23372f546784b2a73272acfbf5ff6b66a410d8a9d3cffac34e6c6bc48d0100dd": "paired_device_guard_upd",           // v1.19.0
-	"608901be5cf87a79fcba97ea642d1d9e703382569385ab70e187146252570ec0": "owner_playbook_guard_ins",          // v1.19.0
-	"442acc09a969068fd07d8ae5acabd5929615e0fef2262c908c1fb5d478498b62": "owner_playbook_guard_upd",          // v1.19.0
+	"73a0cf8ec957aae54d5aa59f50dea335aaae0074dbae5487aa97c4264230c07c": "peer_dispatch_egress_guard_ins",                    // v1.1.0
+	"bd199194d30d7aaa381d6e6321755a3e06e83e3f459ba2d9ebcdaa457518278f": "peer_dispatch_egress_guard_upd",                    // v1.1.0
+	"5e45d632a02f9b84a7c8b9c627bae5d03d94e869126ea29985067ad66a2d4e0f": "external_effects_consume_approval",                 // v1.2.0
+	"a8f172876b2a5febe157d1256c3225738ab6cbb03c788f7c418afb7999e72784": "external_effects_consume_approval",                 // v1.3.2
+	"6d6cd8d39388a81d861df10c0fc611e9730f45d0ade655a0e1d1f080bd10f050": "external_effects_consume_approval",                 // v1.4.0
+	"bd2ec6701f0d59a4d654e825560a36366ac1feeebfb69d8cfd3450d2e16d168b": "peer_dispatch_egress_guard_upd",                    // v1.19.0
+	"6d4577106e794b08ef06985dd425dbfa02d82d8686034786a2177d5de2d6c4f9": "approvals_human_role_guard_ins",                    // v1.19.0
+	"f0e4f2d876213ffa03d3614f9cbac58cf5c25dff495c9a9b1fac7e813e4ce329": "approvals_human_role_guard_upd",                    // v1.19.0
+	"eb518fd58d050ed9284c8cad32a218744a81e74a68ef636b87fccb8a300185bf": "paired_device_guard_ins",                           // v1.19.0
+	"23372f546784b2a73272acfbf5ff6b66a410d8a9d3cffac34e6c6bc48d0100dd": "paired_device_guard_upd",                           // v1.19.0
+	"608901be5cf87a79fcba97ea642d1d9e703382569385ab70e187146252570ec0": "owner_playbook_guard_ins",                          // v1.19.0
+	"442acc09a969068fd07d8ae5acabd5929615e0fef2262c908c1fb5d478498b62": "owner_playbook_guard_upd",                          // v1.19.0
 	"bcf581695ad812436ad2b333f756aaff48fe389e88a50c61793d7244cd6c1819": "merge_policy_owner_only_ins",                       // v1.19.0
 	"b5a63387884656ba907f9cad653433750d05b47c38a447db0be25e42220edb2b": "merge_policy_owner_only_upd",                       // v1.19.0
 	"cbbc92b759c4fe0ea41b1f82897dbbb57463f72a585f0db1c13797be37eaa76c": "owner_change_revokes_merge_policies",               // v1.19.0
@@ -60,6 +60,43 @@ var legacyPublicationSHA = map[string]string{
 	"release_ledger_guard_upd":                "8c7bf54b091e714715cd0257b960806338d77064665f4e6b447a96c1d5bb4dec",
 	"release_receipt_after_publish_guard":     "857ad4fdcfadfe866ef6bb4222559c9cf1a40f3e2ab49980b802fcaf04ceca0d",
 	"release_receipt_after_publish_del_guard": "2b141b606bae86ac6e6d380ca3165ab745d0196d448a181718d544be46940b69",
+}
+
+// v2.0.2 had neither initial-state nor reverse ledger guards. Pin all
+// changed definitions and forbid new names in a reduced-count database.
+var legacy202SHA = map[string]string{
+	"external_effects_consume_approval":  "7726c134ece53f78b00eb11524cce1aa670d4c10bc4e6ae36b388d4b711cdbd4",
+	"merge_queue_requires_approval_ins":  "b09209dde066e4eb54a33a239c73729be0ef5adc803ec1019f64c9bfb6858f86",
+	"merge_queue_requires_approval_upd":  "e8cc96e11f9e691f3ea996bf830b441a9c383b101a29ee99f704dde6b4bd3981",
+	"release_ledger_guard_ins":           "1e113ab2f6b6c1b17546f9a04d12f285352cf7f1ad639e24b659c3b277c7ce7f",
+	"release_ledger_guard_upd":           "7401a7a643c30d01e5a8d1b06bd2525aa2beea5deba52e1d6255c59a3ea3c054",
+	"usage_ledger_joint_invariant_guard": "671056f038bd613bd25b566e495d087769fef3d52723ebf0991c442da88c445f",
+}
+
+var post202Triggers = map[string]bool{
+	"approvals_binding_guard":                true,
+	"approvals_initial_guard":                true,
+	"external_effects_binding_guard":         true,
+	"external_effects_initial_guard":         true,
+	"external_effects_joint_guard":           true,
+	"release_claim_approval":                 true,
+	"runs_identity_guard":                    true,
+	"runs_initial_guard":                     true,
+	"usage_ledger_joint_invariant_guard_ins": true,
+}
+
+// Old merges have no approval_id. Retire every matching approval rather
+// than guessing which one was exercised. A new decision is then required.
+func retireLegacyClaims(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+ UPDATE approvals SET consumed_by_effect_id = 'release:' || (SELECT release_id FROM release_ledgers l WHERE l.approval_id=approvals.approval_id)
+ WHERE action_scope='scm_release' AND consumed_by_effect_id IS NULL AND EXISTS
+ (SELECT 1 FROM release_ledgers l WHERE l.approval_id=approvals.approval_id);
+ UPDATE approvals SET consumed_by_effect_id='merge:' || approval_id
+ WHERE action_scope='scm_merge' AND status='approved' AND consumed_by_effect_id IS NULL AND EXISTS
+ (SELECT 1 FROM merge_queue m WHERE m.status='merged' AND m.project_id=approvals.project_id AND m.pr_ref=approvals.target_resource
+ AND m.target_ref || '@' || m.head_sha=approvals.canonical_args_hash);`)
+	return err
 }
 
 type canonicalSchemaObjects struct {
@@ -191,7 +228,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	isLegacyV120To170 := reg == policy.LegacyV120RegularTables && trg == policy.LegacyV120Triggers
 	isLegacyV180To111 := reg == policy.CanonicalRegularTables && trg == policy.LegacyV180Triggers
 	isLegacyV1120 := reg == policy.CanonicalRegularTables && (trg == policy.LegacyV1120Triggers || trg == policy.LegacyV1140Triggers ||
-		trg == policy.LegacyV1190Triggers || trg == policy.CanonicalTriggers)
+		trg == policy.LegacyV1190Triggers || trg == policy.LegacyV202Triggers || trg == policy.CanonicalTriggers)
 	if err != nil || !(isLegacyV110 || isLegacyV120To170 || isLegacyV180To111 || isLegacyV1120) {
 		return fmt.Errorf("unrecognized legacy schema counts (reg=%d trg=%d, expected %d/%d, %d/%d, %d/%d, %d/%d, %d/%d, %d/%d, or %d/%d)",
 			reg, trg, policy.LegacyV110RegularTables, policy.LegacyV110Triggers,
@@ -200,7 +237,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			policy.CanonicalRegularTables, policy.LegacyV1120Triggers,
 			policy.CanonicalRegularTables, policy.LegacyV1140Triggers,
 			policy.CanonicalRegularTables, policy.LegacyV1190Triggers,
-			policy.CanonicalRegularTables, policy.CanonicalTriggers)
+			policy.CanonicalRegularTables, policy.LegacyV202Triggers)
 	}
 	var migVer string
 	if err := s.db.QueryRowContext(ctx, "SELECT CAST(version AS TEXT) FROM schema_migrations ORDER BY applied_at DESC LIMIT 1").Scan(&migVer); err != nil ||
@@ -217,7 +254,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	existingTrgs := map[string]string{}
 	var replace []string
-	oldPublication := 0
+	oldPublication, previous := 0, 0
 	for rows.Next() {
 		var name, sqlText string
 		if err := rows.Scan(&name, &sqlText); err != nil {
@@ -225,15 +262,17 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			return err
 		}
 		want, ok := canon.triggers[name]
-		if !ok || trg < policy.CanonicalTriggers && (name == "release_receipt_after_publish_ins_guard" || name == "release_ledger_after_publish_del_guard") {
+		if !ok || (trg < policy.CanonicalTriggers && post202Triggers[name]) || (trg == policy.CanonicalTriggers && sqlText != want) || trg < policy.LegacyV202Triggers && (name == "release_receipt_after_publish_ins_guard" || name == "release_ledger_after_publish_del_guard") {
 			rows.Close()
 			return fmt.Errorf("unexpected legacy trigger %q", name)
 		}
 		if sqlText != want {
 			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
-			if trg < policy.CanonicalTriggers && legacyPublicationSHA[name] == digest {
+			if trg < policy.LegacyV202Triggers && legacyPublicationSHA[name] == digest {
 				oldPublication++
-			} else if legacyTriggerSHA[digest] != name {
+			} else if legacy202SHA[name] == digest {
+				previous++
+			} else if trg == policy.LegacyV202Triggers || legacyTriggerSHA[digest] != name {
 				rows.Close()
 				return fmt.Errorf("legacy trigger %q failed integrity verification prior to migration", name)
 			}
@@ -247,7 +286,10 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
-	if trg < policy.CanonicalTriggers && oldPublication != len(legacyPublicationSHA) {
+	if trg == policy.LegacyV202Triggers && previous != len(legacy202SHA) {
+		return fmt.Errorf("incomplete v2.0.2 guards: %d", previous)
+	}
+	if trg < policy.LegacyV202Triggers && oldPublication != len(legacyPublicationSHA) {
 		return fmt.Errorf("incomplete legacy publication guards: got %d", oldPublication)
 	}
 
@@ -287,6 +329,11 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				if _, err := tx.ExecContext(ctx, ddl); err != nil {
 					return fmt.Errorf("create canonical index %s: %w", name, err)
 				}
+			}
+		}
+		if trg < policy.CanonicalTriggers {
+			if err := retireLegacyClaims(ctx, tx); err != nil {
+				return err
 			}
 		}
 		for name, ddl := range canon.triggers {
@@ -390,6 +437,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				return fmt.Errorf("create canonical index %s: %w", name, err)
 			}
 		}
+	}
+	if err := retireLegacyClaims(ctx, tx); err != nil {
+		return err
 	}
 	for name, ddl := range canon.triggers {
 		if _, err := tx.ExecContext(ctx, ddl); err != nil {

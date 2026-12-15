@@ -1,0 +1,14 @@
+{
+  "issue": 209,
+  "base_commit": "25e7301ef41ad7d26e7c2b439afeab69363e98c3",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/issues204_210_test.go",
+  "repro_test": "TestIssue209FrozenReturn",
+  "required_production_callsites": [
+    {
+      "file": "internal/run/control.go",
+      "pattern": "!policy\\.CanStepRunStatus\\(curStatus\\)"
+    }
+  ],
+  "expected_failure": "ISSUE_209_ACCEPTED"
+}

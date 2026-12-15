@@ -76,6 +76,12 @@ Smallness is enforced mechanically in CI (Gate 2) so the codebase stays human-au
 
 ## 5. Go Repository Layout & History (`v1.19.0` / Frozen Spec `v0.9.5`)
 
+### Upgrading the Go implementation from source (#204–#210)
+
+Stop the host and back up its state directory before upgrading. On first open, the server migrates recognized databases. Legacy merge rows lack approval IDs, so migration retires all existing approvals matching a recorded merge. Request a fresh approval to merge again. For rollback, restore the pre-upgrade backup together with the previous binary.
+
+After cancellation, reservations without a verified link to a cancelled pre-dispatch effect remain outstanding. The host must settle actual inference costs and explicitly refund only requests known to be unsent. The sandbox refuses direct execution in a worktree containing hard links. The API omits those files from its temporary copy.
+
 ### v1.19.0 · Operator CLI and GUI for the single-project embedding API
 
 See the [CLI and GUI design contract](doc/AgentHarness2026.md) introduced in v1.17.1.

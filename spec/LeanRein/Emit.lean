@@ -265,6 +265,7 @@ def renderGoConstants : String :=
   "\tLegacyV180Triggers      = " ++ toString LeanRein.Constants.legacyV180Triggers ++ "\n" ++
   "\tLegacyV1120Triggers     = " ++ toString LeanRein.Constants.legacyV1120Triggers ++ "\n" ++
   "\tLegacyV1140Triggers     = " ++ toString LeanRein.Constants.legacyV1140Triggers ++ "\n" ++
+  "\tLegacyV202Triggers      = " ++ toString LeanRein.Constants.legacyV202Triggers ++ "\n" ++
   "\tLegacyV1190Triggers     = " ++ toString LeanRein.Constants.legacyV1190Triggers ++ "\n" ++
   ")\n"
 
@@ -292,6 +293,8 @@ def renderSqlSchemaContractJson : String :=
   "    \"triggers\": " ++ toString LeanRein.Constants.canonicalTriggers ++ "\n" ++
   "  },\n" ++
   "  \"external_approval_target_kinds\": " ++ renderStrArray LeanRein.SQLSchemaSSOT.externalApprovalTargetKinds ++ ",\n" ++
+  "  \"joint_vectors\": [" ++ String.intercalate "," (LeanRein.SSOTIr.jointVectors.map fun (pre, st, ok) =>
+    "[\"" ++ pre ++ "\",\"" ++ st ++ "\"," ++ toString ok ++ "]") ++ "],\n" ++
   "  \"critical_tables\": [\n" ++ String.intercalate ",\n" tablesJson ++ "\n  ],\n" ++
   "  \"closed_enums\": [\n" ++ String.intercalate ",\n" enumsJson ++ "\n  ],\n" ++
   "  \"critical_triggers\": [\n" ++ String.intercalate ",\n" triggersJson ++ "\n  ]\n" ++

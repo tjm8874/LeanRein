@@ -40,7 +40,7 @@
     "gate2g_issue_regressions": {
       "status": "mandatory",
       "command": "python3 scripts/verify_issue_close.py --check-red-on-base",
-      "required_issues": [33, 65, 66, 83, 100, 101, 102, 103, 107, 108, 109, 110, 113, 115, 116, 121, 122, 124, 126, 127, 128, 129, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 161, 162, 163, 164, 165, 167, 168, 169, 170, 171, 172, 174, 175, 177, 178, 179, 183, 184, 187, 189, 199]
+      "required_issues": [33, 65, 66, 83, 100, 101, 102, 103, 107, 108, 109, 110, 113, 115, 116, 121, 122, 124, 126, 127, 128, 129, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 161, 162, 163, 164, 165, 167, 168, 169, 170, 171, 172, 174, 175, 177, 178, 179, 183, 184, 187, 189, 199, 204, 205, 206, 207, 208, 209, 210]
     },
     "gate2_static_and_doc_sync": {
       "status": "mandatory",
@@ -64,7 +64,7 @@
       "schema_file": "db/schema.sql",
       "expected_regular_tables": 52,
       "expected_sqlite_master_tables": 62,
-      "expected_triggers": 61,
+      "expected_triggers": 70,
       "command": "python3 tests/sqlite_adversarial_test.py"
     },
     "gate4_statistical_abba": {

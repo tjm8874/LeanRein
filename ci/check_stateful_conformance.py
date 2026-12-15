@@ -388,8 +388,9 @@ def check_sqlite_tlp_and_partial_index_equivalence() -> None:
         con.execute(
             "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, external_receipt_id, status, updated_at) "
             "VALUES (?,'p1',NULL,'r-tlp','s1','scm_merge','main',?,'sha',?,?,1)",
-            (eid, "ik-" + eid, rcpt, st),
+            (eid, "ik-" + eid, rcpt, "prepared"),
         )
+        con.execute("UPDATE external_effects SET status=? WHERE effect_id=?", (st, eid))
     ledger_rows = [
         ("u-null-1", None, 100, 0, "reserved"),
         ("u-ch-1", "ch-tlp", 100, 0, "reserved"),

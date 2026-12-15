@@ -7,7 +7,7 @@
   "required_production_callsites": [
     {
       "file": "internal/run/control.go",
-      "pattern": "policy\\.IsTerminalRunStatus\\(curStatus\\)"
+      "pattern": "!policy\\.CanStepRunStatus\\(curStatus\\)"
     }
   ],
   "expected_failure": "#113-4 return-control overwrote cancelled stop_reason"

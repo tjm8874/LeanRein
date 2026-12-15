@@ -42,7 +42,7 @@ func TestIssue136_PeerBudgetRejectRollsBackChainReservation(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx,
 		`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, max_budget_micro_usd, started_at)
-		 VALUES ('run-136', 'sess-proj-136', 'human:owner', 'proj-136', 'ik-run-136', 'sha-136', 'default', 1, 0, 'none', 'running', 50, 1000)`,
+		 VALUES ('run-136', 'sess-proj-136', 'human:owner', 'proj-136', 'ik-run-136', 'sha-136', 'default', 1, 0, 'none', 'queued', 50, 1000)`,
 	); err != nil {
 		t.Fatalf("seed run-136: %v", err)
 	}
@@ -189,12 +189,15 @@ func TestIssue138_RefundTriggerUsesPartialIndexAndBlocksAllThreeReceiptFormats(t
 	for i := 0; i < 2000; i++ {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, external_receipt_id, status, updated_at)
-			 VALUES (?, 'proj-138', NULL, 'r-hist', 'sess-proj-138', 'scm_merge', 'main', ?, 'sha-h', ?, 'confirmed', 1000)`,
+			 VALUES (?, 'proj-138', NULL, 'r-hist', 'sess-proj-138', 'scm_merge', 'main', ?, 'sha-h', ?, 'prepared', 1000)`,
 			fmt.Sprintf("hist-%d", i), fmt.Sprintf("ik-hist-%d", i), fmt.Sprintf("res:hist-%d", i),
 		); err != nil {
 			_ = tx.Rollback()
 			t.Fatalf("seed hist %d: %v", i, err)
 		}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE external_effects SET status='confirmed' WHERE effect_id LIKE 'hist-%'"); err != nil {
+		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
@@ -219,9 +222,12 @@ func TestIssue138_RefundTriggerUsesPartialIndexAndBlocksAllThreeReceiptFormats(t
 		if _, err := st.DB().ExecContext(ctx,
 			`INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, external_receipt_id, status, updated_at)
 			 VALUES (?, 'proj-138', NULL, 'r-138', 'sess-proj-138', 'scm_merge', 'main', ?, 'sha-138', ?, ?, 1000)`,
-			fmt.Sprintf("ef-138-%d", idx), fmt.Sprintf("ik-138-%d", idx), tc.prefix+resID, tc.status,
+			fmt.Sprintf("ef-138-%d", idx), fmt.Sprintf("ik-138-%d", idx), tc.prefix+resID, "prepared",
 		); err != nil {
 			t.Fatalf("insert effect %d: %v", idx, err)
+		}
+		if _, err := st.DB().Exec("UPDATE external_effects SET status=? WHERE effect_id=?", tc.status, fmt.Sprintf("ef-138-%d", idx)); err != nil {
+			t.Fatal(err)
 		}
 		if err := st.SettleReservation(ctx, resID, 0, 0, 0, 0, true); err == nil {
 			t.Fatalf("#138 expected refund blocked for prefix=%q status=%q", tc.prefix, tc.status)

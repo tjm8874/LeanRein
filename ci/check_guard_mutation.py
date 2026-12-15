@@ -130,6 +130,17 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
             _probe_space_member_egress_channel_none_blocked,
         ),
     ]
+    # #204. Each direction and receipt variant must independently matter.
+    for name, anchor in [
+        ("reconcile", "e.status IN ('confirmed', 'reconcile_required')"),
+        ("unknown", "'settled_unknown:' || NEW.reservation_id"),
+        ("reconciled", "'reconciled:' || NEW.reservation_id"),
+        ("reverse", "WHEN EXISTS (SELECT 1 FROM usage_ledger u WHERE u.reservation_id = substr(NEW.external_receipt_id"),
+    ]:
+        replacement = (anchor.replace("'reconcile_required'", "'failed'") if name == "reconcile"
+                       else anchor.replace("WHEN EXISTS", "WHEN 0 AND EXISTS") if name == "reverse"
+                       else anchor.replace(":", "_disabled:"))
+        mutants.append(("M04_" + name, anchor, replacement, _joint_matrix))
     killed = 0
     for name, before, after, probe_fn in mutants:
         assert before in schema, f"mutant anchor not found for {name}"
@@ -140,9 +151,10 @@ def check_sql_trigger_lockstep_and_mutations() -> None:
         con_ok.close()
         # 2. Mutated schema MUST allow attack (proving the guard is load-bearing -> mutant KILLED!)
         con_mut = sqlite3.connect(":memory:")
-        mut_schema = schema.replace(before, after, 1)
+        mut_schema = schema.replace(before, after, 2 if name.startswith(("M07_", "M08_")) else 1)
         if name == "M04_usage_ledger_joint_invariant_guard":
-            mut_schema = mut_schema.replace("AND e.status IN ('confirmed', 'reconcile_required')\n     ))", "AND e.status IN ('confirmed', 'reconcile_required')\n     )))", 1)
+            mut_schema = mut_schema.replace("AND e.status IN ('confirmed', 'reconcile_required'))", "AND e.status IN ('confirmed', 'reconcile_required')))", 1)
+
         con_mut.executescript(mut_schema)
         assert not probe_fn(con_mut), f"SURVIVING MUTANT {name}: weakening guard did not change outcome!"
         con_mut.close()
@@ -161,7 +173,8 @@ def _seed_base(con: sqlite3.Connection) -> None:
         INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, title, created_at, updated_at)
           VALUES ('s1', 'p1', 'personal_dm', 'human:owner', 'default', 1, 's1', 1, 1);
         INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at)
-          VALUES ('r1', 's1', 'human:owner', 'p1', 'ik1', 'sha1', 'default', 1, 1, 'external', 'running', 1);
+          VALUES ('r1', 's1', 'human:owner', 'p1', 'ik1', 'sha1', 'default', 1, 1, 'external', 'queued', 1);
+        UPDATE runs SET status='running' WHERE run_id='r1';
         """
     )
 
@@ -173,7 +186,7 @@ def _seed_peer(con, enabled):
 
 _PEER_INSERT = ("INSERT INTO external_effects(effect_id, project_id, run_id_audit, session_id_audit, "
                 "target_kind, connector_id, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
-                "VALUES ('e1','p1','audit','s1','peer_dispatch','pc','ref','ik','sha','dispatched_unknown',1)")
+                "VALUES ('e1','p1','audit','s1','peer_dispatch','pc','ref','ik','sha','prepared',1)")
 
 
 def _probe_disabled_peer(con):
@@ -188,6 +201,7 @@ def _probe_disabled_peer(con):
 def _probe_peer_rebinding(con):
     _seed_peer(con, 1)
     con.execute(_PEER_INSERT)
+    con.execute("UPDATE external_effects SET status='dispatched_unknown'")
     try:
         con.execute("UPDATE external_effects SET target_ref='changed' WHERE effect_id='e1'")
         return False
@@ -200,8 +214,9 @@ def _probe_approval_high_risk_biometric_blocked(con: sqlite3.Connection) -> bool
     try:
         con.execute(
             "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
-            "VALUES ('ap-m07', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 7500, 9999999998, 9999999999, 'approved', 'session_token', 'human:owner', 10)"
+            "VALUES ('ap-m07', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 7500, 9999999998, 9999999999, 'pending',NULL,NULL,NULL)"
         )
+        con.execute("UPDATE approvals SET status='approved',auth_assurance='session_token',decided_by_principal='human:owner',decided_at=10 WHERE approval_id='ap-m07'")
         return False
     except sqlite3.IntegrityError:
         return True
@@ -216,8 +231,9 @@ def _probe_approval_delegated_external_taint_blocked(con: sqlite3.Connection) ->
     try:
         con.execute(
             "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, merge_policy_id, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
-            "VALUES ('ap-m08', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'scm_release', 'delegated_policy', 'mp-m08', 'rel', 'write_external', 'tag:v1', 'h', 'p', 's', 8000, 9999999998, 9999999999, 'approved', 'delegated_policy', 'human:owner', 10)"
+            "VALUES ('ap-m08', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'scm_release', 'delegated_policy', 'mp-m08', 'rel', 'write_external', 'tag:v1', 'h', 'p', 's', 8000, 9999999998, 9999999999, 'pending',NULL,NULL,NULL)"
         )
+        con.execute("UPDATE approvals SET status='approved',auth_assurance='delegated_policy',decided_by_principal='human:owner',decided_at=10 WHERE approval_id='ap-m08'")
         return False
     except sqlite3.IntegrityError:
         return True
@@ -318,6 +334,36 @@ def _probe_usage_ledger_illegal_refund_blocked(con: sqlite3.Connection) -> bool:
         return True
 
 
+def _joint_matrix(con):
+    import json
+    contract = json.loads((ROOT / "config/sql_schema_contract.leanrein.json").read_text())
+    assert len(contract["joint_vectors"]) == 9
+    _seed_peer(con, 1)
+    con.execute(_PEER_INSERT)
+    con.execute("UPDATE external_effects SET status='dispatched_unknown'")
+    con.execute("INSERT INTO usage_ledger(reservation_id, run_id_audit, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, state, created_at) VALUES ('X','audit','2026-12-14','1','ep','m',1000,'reserved',1)")
+    for prefix, status, allowed in contract["joint_vectors"]:
+        writes = {
+            "l": ("UPDATE external_effects SET external_receipt_id=?", (prefix+"X",)),
+            "s": ("UPDATE external_effects SET status=?", (status,)),
+            "r": ("UPDATE usage_ledger SET state='refunded'", ()),
+        }
+        for order in ("lsr", "lrs", "srl"):
+            con.execute("SAVEPOINT joint")
+            for op in order[:2]:
+                con.execute(*writes[op])
+            try:
+                con.execute(*writes[order[2]])
+                accepted = True
+            except sqlite3.IntegrityError:
+                accepted = False
+            con.execute("ROLLBACK TO joint")
+            con.execute("RELEASE joint")
+            if accepted != allowed:
+                return False
+    return True
+
+
 def _probe_usage_ledger_overage_and_joint_refund_blocked(con: sqlite3.Connection) -> bool:
     _seed_base(con)
     con.execute(
@@ -326,8 +372,9 @@ def _probe_usage_ledger_overage_and_joint_refund_blocked(con: sqlite3.Connection
     )
     con.execute(
         "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, external_receipt_id, status, updated_at) "
-        "VALUES ('e-m04', 'p1', NULL, 'r1', 's1', 'scm_merge', 'main', 'ik-m04', 'sha1', 'res:res-m04', 'confirmed', 1)"
+        "VALUES ('e-m04', 'p1', NULL, 'r1', 's1', 'scm_merge', 'main', 'ik-m04', 'sha1', 'res:res-m04', 'prepared', 1)"
     )
+    con.execute("UPDATE external_effects SET status='confirmed' WHERE effect_id='e-m04'")
     overage_blocked = False
     try:
         con.execute("UPDATE usage_ledger SET state = 'settled', settled_micro_usd = 2000 WHERE reservation_id = 'res-m04'")
@@ -515,7 +562,7 @@ def check_l4_leanrein_oracle_diff() -> None:
         )
 
     # Also verify run_id != run_id_audit mismatch is aborted (#95)
-    con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-clean', 's1', 'human:owner', 'p1', 'ik-clean', 'sha-c', 'default', 1, 0, 'none', 'running', 1)")
+    con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-clean', 's1', 'human:owner', 'p1', 'ik-clean', 'sha-c', 'default', 1, 0, 'none', 'queued', 1)")
     mismatch_aborted = False
     try:
         con.execute(
@@ -560,6 +607,32 @@ def check_l4_leanrein_oracle_diff() -> None:
         ("collab_chains", ["scouting", "drafting", "parallel_review", "synthesizing", "gate_verifying", "waiting_human_checkpoint", "completed", "aborted"]),
         ("paired_devices", ["active", "revoked"]),
     ]
+    # Compare direct initialization, same-status writes and replacement.
+    initial = {
+        "runs": "INSERT OR REPLACE INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,status,started_at) VALUES ('new','s1','human:owner','p1','ik','sha','default',1,?,1)",
+        "approvals": "INSERT OR REPLACE INTO approvals(approval_id,project_id,run_id_audit,requested_by_principal,tool_name,side_effect_class,target_resource,canonical_args_hash,command_preview,summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status) VALUES ('new','p1','manual','human:owner','t','read','ref','h','cmd','s',100,100,100,?)",
+        "external_effects": "INSERT OR REPLACE INTO external_effects(effect_id,project_id,run_id_audit,session_id_audit,target_kind,target_ref,effect_idempotency_key,canonical_req_sha256,status,updated_at) VALUES ('new','p1','audit','s1','scm_issue','ref','ik','h',?,1)",
+    }
+    for machine, states in fsm_cases:
+        if machine not in initial:
+            continue
+        for state in states:
+            for collision in (0, 1):
+                con = sqlite3.connect(":memory:")
+                con.executescript(schema)
+                _seed_base(con)
+                if collision:
+                    con.execute(initial[machine], (states[0],))
+                    con.execute(f"UPDATE {machine} SET status=status")
+                expected = run_oracle("fsm-insert", machine, state, str(collision)) == "allow"
+                try:
+                    con.execute(initial[machine], (state,))
+                    actual = True
+                except sqlite3.IntegrityError:
+                    actual = False
+                assert actual == expected, (machine, state, collision)
+                con.close()
+
     fsm_checked = 0
     for machine, states in fsm_cases:
         for fr in states:
@@ -571,12 +644,15 @@ def check_l4_leanrein_oracle_diff() -> None:
                 con.executescript(schema)
                 _seed_base(con)
                 if machine == "runs":
-                    con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-fsm', 's1', 'human:owner', 'p1', 'ik-fsm', 'sha-fsm', 'default', 1, 0, 'none', ?, 1)", (fr,))
+                    con.execute("INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at) VALUES ('r-fsm', 's1', 'human:owner', 'p1', 'ik-fsm', 'sha-fsm', 'default', 1, 0, 'none',  'queued', 1)")
+                    con.execute("UPDATE runs SET status=? WHERE run_id='r-fsm'", (fr,))
                     stmt = ("UPDATE runs SET status = ? WHERE run_id = 'r-fsm'", (to,))
                 elif machine == "approvals":
                     con.execute(
                         "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, auth_assurance, decided_by_principal, decided_at) "
-                        "VALUES ('a-fsm', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 5000, 9999999998, 9999999999, ?, ?, ?, ?)",
+                        "VALUES ('a-fsm', 'p1', 'r1', 'r1', 'human:owner', 'owner', 'tool_call', 'interactive', 't', 'write_external', 'res', 'h', 'p', 's', 5000, 9999999998, 9999999999, 'pending', NULL, NULL, NULL)"
+                    )
+                    con.execute("UPDATE approvals SET status=?,auth_assurance=?,decided_by_principal=?,decided_at=? WHERE approval_id='a-fsm'",
                         (fr, "session_token" if fr == "approved" else None, "human:owner" if fr in ("approved", "rejected") else None, 1 if fr in ("approved", "rejected") else None),
                     )
                     if to == "approved":
@@ -599,8 +675,9 @@ def check_l4_leanrein_oracle_diff() -> None:
                     con.execute("INSERT INTO approval_challenges VALUES ('ch-rel','ap-rel','p1','dev_charm','scm_release','tag:v1.0.0','h-rel','s-rel',1,9999999999,NULL)")
                     con.execute(
                         "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, approved_via_device_id, challenge_id, assurance_proof_sha256, auth_assurance, decided_by_principal, decided_at) "
-                        "VALUES ('ap-rel', 'p1', NULL, 'r-clean', 'human:owner', 'owner', 'scm_release', 'interactive', 'release', 'write_external', 'tag:v1.0.0', 'h-rel', 'rel', 's-rel', 8000, 9999999998, 9999999999, 'approved', 'dev_charm', 'ch-rel', 'biometric_sig_release_sha256', 'hardware_biometric', 'human:owner', 2)"
+                        "VALUES ('ap-rel', 'p1', NULL, 'r-clean', 'human:owner', 'owner', 'scm_release', 'interactive', 'release', 'write_external', 'tag:v1.0.0', 'h-rel', 'rel', 's-rel', 8000, 9999999998, 9999999999, 'pending',NULL,NULL,NULL,NULL,NULL,NULL)"
                     )
+                    con.execute("UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch-rel',assurance_proof_sha256='biometric_sig_release_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=2 WHERE approval_id='ap-rel'")
                     seed_stage = "smoke_verifying" if fr == "published" else fr
                     seed_smoke = "yanked" if fr == "yanked" else "pending"
                     con.execute(
@@ -624,8 +701,9 @@ def check_l4_leanrein_oracle_diff() -> None:
                     con.execute("INSERT INTO approval_challenges VALUES ('ch-mq','ap-mq','p1','dev_charm','scm_merge','pr:1','main@sha1','s-mq',1,9999999999,NULL)")
                     con.execute(
                         "INSERT INTO approvals(approval_id, project_id, run_id, run_id_audit, requested_by_principal, required_role, action_scope, decision_mode, tool_name, side_effect_class, target_resource, canonical_args_hash, command_preview, summary_sha256, risk_score_bps, idle_expires_at, hard_expires_at, status, approved_via_device_id, challenge_id, assurance_proof_sha256, auth_assurance, decided_by_principal, decided_at) "
-                        "VALUES ('ap-mq', 'p1', NULL, 'r-clean', 'human:owner', 'owner', 'scm_merge', 'interactive', 'merge', 'write_external', 'pr:1', 'main@sha1', 'merge', 's-mq', 8000, 9999999998, 9999999999, 'approved', 'dev_charm', 'ch-mq', 'biometric_sig_merge_sha256', 'hardware_biometric', 'human:owner', 2)"
+                        "VALUES ('ap-mq', 'p1', NULL, 'r-clean', 'human:owner', 'owner', 'scm_merge', 'interactive', 'merge', 'write_external', 'pr:1', 'main@sha1', 'merge', 's-mq', 8000, 9999999998, 9999999999, 'pending',NULL,NULL,NULL,NULL,NULL,NULL)"
                     )
+                    con.execute("UPDATE approvals SET status='approved',approved_via_device_id='dev_charm',challenge_id='ch-mq',assurance_proof_sha256='biometric_sig_merge_sha256',auth_assurance='hardware_biometric',decided_by_principal='human:owner',decided_at=2 WHERE approval_id='ap-mq'")
                     con.execute(
                         "INSERT INTO merge_queue(project_id, target_ref, position, pr_ref, head_sha, status, enqueued_at) "
                         "VALUES ('p1', 'main', 1, 'pr:1', 'sha1', ?, 1)",
@@ -648,9 +726,9 @@ def check_l4_leanrein_oracle_diff() -> None:
                 else:
                     con.execute(
                         "INSERT INTO external_effects(effect_id, project_id, run_id, run_id_audit, session_id_audit, target_kind, target_ref, effect_idempotency_key, canonical_req_sha256, status, updated_at) "
-                        "VALUES ('e-fsm', 'p1', NULL, 'r-clean', 's1', 'scm_merge', 'main', 'ik-efsm', 'sha1', ?, 1)",
-                        (fr,),
+                        "VALUES ('e-fsm', 'p1', NULL, 'r-clean', 's1', 'scm_merge', 'main', 'ik-efsm', 'sha1', 'prepared', 1)"
                     )
+                    con.execute("UPDATE external_effects SET status=? WHERE effect_id='e-fsm'", (fr,))
                     stmt = ("UPDATE external_effects SET status = ? WHERE effect_id = 'e-fsm'", (to,))
                 sql_allowed = True
                 try:

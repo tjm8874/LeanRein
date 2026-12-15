@@ -13,7 +13,7 @@
 | Public HTTP REST / SSE / MCP Operations | **72 operations** across **68 paths** | `internal/api/*.go` <-> `api/openapi.v1.yaml` |
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
-| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**61 triggers**) | `db/schema.sql` |
+| SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**70 triggers**) | `db/schema.sql` |
 | Formal Verification Catalog | **196 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
@@ -88,14 +88,14 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/sessions/{session_id}/events` | `appendSessionEvent` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:60` |
 | `GET` | `/api/v1/sessions/{session_id}/events` | `getSessionEvents` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:81` |
 | `POST` | `/api/v1/sessions/{session_id}/fork` | `forkSession` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:92` |
-| `GET` | `/api/v1/sessions/{session_id}/stream` | `streamSessionSSE` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:122` |
+| `GET` | `/api/v1/sessions/{session_id}/stream` | `streamSessionSSE` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:121` |
 | `POST` | `/api/v1/sessions/{session_id}/compact` | `compactSession` | `admin` / `session` | `200` | `internal/api/v120_routes.go:312` |
-| `DELETE` | `/api/v1/events/{event_id}` | `deleteEventTombstone` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:146` |
-| `POST` | `/api/v1/topics/share` | `createTopicShare` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:159` |
-| `GET` | `/api/v1/topics/share/{share_id}` | `getTopicShare` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:189` |
-| `PATCH` | `/api/v1/topics/share-items/{item_id}` | `mutateShareItem` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:199` |
-| `GET` | `/api/v1/search` | `searchTrigram` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:223` |
-| `POST` | `/api/v1/sessions/{session_id}/runs` | `createRun` | `admin` / `session` | `200`, `202` | `internal/api/sessions_runs.go:237` |
+| `DELETE` | `/api/v1/events/{event_id}` | `deleteEventTombstone` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:145` |
+| `POST` | `/api/v1/topics/share` | `createTopicShare` | `admin` / `session` | `201` | `internal/api/sessions_runs.go:158` |
+| `GET` | `/api/v1/topics/share/{share_id}` | `getTopicShare` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:188` |
+| `PATCH` | `/api/v1/topics/share-items/{item_id}` | `mutateShareItem` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:198` |
+| `GET` | `/api/v1/search` | `searchTrigram` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:222` |
+| `POST` | `/api/v1/sessions/{session_id}/runs` | `createRun` | `admin` / `session` | `200`, `202` | `internal/api/sessions_runs.go:236` |
 | `GET` | `/api/v1/runs/{run_id}` | `getRun` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:324` |
 | `POST` | `/api/v1/runs/{run_id}/taint` | `escalateRunTaint` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:344` |
 | `POST` | `/api/v1/runs/{run_id}/takeover` | `takeoverRun` | `admin` / `session` | `200` | `internal/api/sessions_runs.go:382` |
@@ -506,7 +506,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Replay session events after watermark K and emit replay_sync SSE watermark
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleSessionStreamSSE` (`internal/api/sessions_runs.go:122`)
+- **Go Handler**: `handleSessionStreamSSE` (`internal/api/sessions_runs.go:121`)
 - **Path Parameters**: `session_id`
 - **Query Parameters**: `after_event_id`
 - **HTTP Status Codes**: `200` (text/event-stream SSE replay), `401`, `403`, `404`
@@ -526,7 +526,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Permanently scrub an event and propagate irreversible tombstones to topic shares
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleDeleteEventTombstone` (`internal/api/sessions_runs.go:146`)
+- **Go Handler**: `handleDeleteEventTombstone` (`internal/api/sessions_runs.go:145`)
 - **Path Parameters**: `event_id`
 - **HTTP Status Codes**: `200` (Tombstone applied), `400`, `401`, `403`, `404`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `deleted_event_id`, `tombstone_scrubbed`
@@ -535,7 +535,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Create a project-confined frozen topic excerpt share
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreateTopicShare` (`internal/api/sessions_runs.go:159`)
+- **Go Handler**: `handleCreateTopicShare` (`internal/api/sessions_runs.go:158`)
 - **HTTP Status Codes**: `201` (Frozen share created), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `share_id`, `frozen_max_event_id`
 
@@ -553,7 +553,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Retrieve items in a frozen topic share
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetTopicShare` (`internal/api/sessions_runs.go:189`)
+- **Go Handler**: `handleGetTopicShare` (`internal/api/sessions_runs.go:188`)
 - **Path Parameters**: `share_id`
 - **HTTP Status Codes**: `200` (Topic share items), `401`, `403`, `500`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `share_id`, `items`
@@ -562,7 +562,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Attempt mutation on a share item (irreversible tombstone trigger guard)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleMutateShareItem` (`internal/api/sessions_runs.go:199`)
+- **Go Handler**: `handleMutateShareItem` (`internal/api/sessions_runs.go:198`)
 - **Path Parameters**: `item_id`
 - **HTTP Status Codes**: `200` (Share item updated), `400`, `401`, `403`, `409` (Blocked by irreversible tombstone trigger)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `item_id`
@@ -576,7 +576,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Full-text Japanese/English trigram search across project events
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleSearchTrigram` (`internal/api/sessions_runs.go:223`)
+- **Go Handler**: `handleSearchTrigram` (`internal/api/sessions_runs.go:222`)
 - **Query Parameters**: `q`
 - **HTTP Status Codes**: `200` (Search results), `400`, `401`, `403`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `query`, `results`
@@ -585,7 +585,7 @@ Append-only session events, Japanese/English FTS5 trigram search, point-in-time 
 
 - **Summary**: Create an idempotent agent run or perform dry-run micro-USD cost estimation
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreateRun` (`internal/api/sessions_runs.go:237`)
+- **Go Handler**: `handleCreateRun` (`internal/api/sessions_runs.go:236`)
 - **Path Parameters**: `session_id`
 - **Query Parameters**: `dry_estimate`
 - **HTTP Status Codes**: `200` (Dry cost estimate), `202` (Run accepted), `400`, `401`, `403`, `409`
@@ -1379,7 +1379,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 46 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.risk_cliffs_strictly_ordered` | All Lean-generated risk cliff constants satisfy 1500 < 2500 < 7500 < 9500 <= 10000 |
 | 47 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.loop_and_ttl_cliffs_sound` | All Lean-generated loop, stall, quota (95%), compaction (20), and TTL cliffs are positive and ordered |
 | 48 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete` | SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql |
-| 49 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 34 trigger contracts |
+| 49 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 45 trigger contracts |
 | 50 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.all_fsms_well_formed` | All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals |
 | 51 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cancel_only` | runs.status reconcile_required may transition strictly and only to cancelled (#116) |
 | 52 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cannot_step` | runs.status reconcile_required and terminal states cannot be stepped (#116) |

@@ -27,7 +27,7 @@
     "ci/check_lean_spec_faithfulness.py",
     "ci/measure_lean_coverage.py",
     "ci/check_guard_mutation.py",
-    "db/schema.sql (52 tables / 61 triggers)"
+    "db/schema.sql (52 tables / 70 triggers)"
   ],
-  "total_leanrein_theorems_audited": 1962
+  "total_leanrein_theorems_audited": 1975
 }
