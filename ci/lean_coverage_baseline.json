@@ -2,52 +2,52 @@
   "schema_version": 1,
   "status": "PASS",
   "repo_name": "LeanRein",
-  "files_scanned": 53,
+  "files_scanned": 54,
   "go_parser": "go_ast",
-  "go_files_parsed": 52,
+  "go_files_parsed": 53,
   "lean_spec": {
     "lean_files": 27,
-    "theorems_indexed": 287,
-    "ssot_exported_symbols": 98,
-    "extracted_model_defs": 125
+    "theorems_indexed": 303,
+    "ssot_exported_symbols": 102,
+    "extracted_model_defs": 133
   },
   "overall": {
     "constants": {
-      "total": 205,
+      "total": 206,
       "ssot_generated": 35,
       "ssot_referenced": 0,
       "theorem_anchored": 0,
-      "unverified": 170,
-      "ssot_pct": 17.07,
-      "verified_pct": 17.07
+      "unverified": 171,
+      "ssot_pct": 16.99,
+      "verified_pct": 16.99
     },
     "functions": {
-      "total": 466,
-      "l1_generated_or_extracted": 113,
-      "l2_ssot_wired": 65,
+      "total": 470,
+      "l1_generated_or_extracted": 125,
+      "l2_ssot_wired": 66,
       "l3_theorem_anchored": 11,
-      "unverified": 277,
-      "ssot_wired_pct": 38.2,
-      "verified_pct": 40.56,
-      "loc_total": 12030,
-      "ssot_wired_loc_pct": 35.43,
-      "verified_loc_pct": 40.86
+      "unverified": 268,
+      "ssot_wired_pct": 40.64,
+      "verified_pct": 42.98,
+      "loc_total": 12101,
+      "ssot_wired_loc_pct": 36.67,
+      "verified_loc_pct": 42.07
     },
     "decisions": {
-      "total": 1873,
-      "lean_guarded": 307,
-      "theorem_anchored": 201,
-      "unverified": 1365,
-      "lean_guarded_pct": 16.39,
-      "verified_pct": 27.12,
-      "unverified_magic_literals": 472,
+      "total": 1894,
+      "lean_guarded": 328,
+      "theorem_anchored": 202,
+      "unverified": 1364,
+      "lean_guarded_pct": 17.32,
+      "verified_pct": 27.98,
+      "unverified_magic_literals": 464,
       "branches": {
-        "total": 1733,
-        "lean_guarded": 298,
-        "theorem_anchored": 164,
-        "unverified": 1271,
-        "lean_guarded_pct": 17.2,
-        "verified_pct": 26.66
+        "total": 1754,
+        "lean_guarded": 319,
+        "theorem_anchored": 165,
+        "unverified": 1270,
+        "lean_guarded_pct": 18.19,
+        "verified_pct": 27.59
       },
       "loops": {
         "total": 140,
@@ -70,32 +70,32 @@
       "verified_pct": 21.88
     },
     "functions": {
-      "total": 196,
-      "l1_generated_or_extracted": 113,
+      "total": 200,
+      "l1_generated_or_extracted": 125,
       "l2_ssot_wired": 35,
       "l3_theorem_anchored": 3,
-      "unverified": 45,
-      "ssot_wired_pct": 75.51,
-      "verified_pct": 77.04,
-      "loc_total": 3846,
-      "ssot_wired_loc_pct": 86.66,
-      "verified_loc_pct": 89.31
+      "unverified": 37,
+      "ssot_wired_pct": 80.0,
+      "verified_pct": 81.5,
+      "loc_total": 3896,
+      "ssot_wired_loc_pct": 88.06,
+      "verified_loc_pct": 90.68
     },
     "decisions": {
-      "total": 651,
-      "lean_guarded": 285,
-      "theorem_anchored": 101,
-      "unverified": 265,
-      "lean_guarded_pct": 43.78,
-      "verified_pct": 59.29,
-      "unverified_magic_literals": 100,
+      "total": 666,
+      "lean_guarded": 303,
+      "theorem_anchored": 102,
+      "unverified": 261,
+      "lean_guarded_pct": 45.5,
+      "verified_pct": 60.81,
+      "unverified_magic_literals": 90,
       "branches": {
-        "total": 622,
-        "lean_guarded": 276,
-        "theorem_anchored": 81,
-        "unverified": 265,
-        "lean_guarded_pct": 44.37,
-        "verified_pct": 57.4
+        "total": 637,
+        "lean_guarded": 294,
+        "theorem_anchored": 82,
+        "unverified": 261,
+        "lean_guarded_pct": 46.15,
+        "verified_pct": 59.03
       },
       "loops": {
         "total": 29,
@@ -110,41 +110,41 @@
   "by_language": {
     "go": {
       "constants": {
-        "total": 84,
+        "total": 85,
         "ssot_generated": 35,
         "ssot_referenced": 0,
         "theorem_anchored": 0,
-        "unverified": 49,
-        "ssot_pct": 41.67,
-        "verified_pct": 41.67
+        "unverified": 50,
+        "ssot_pct": 41.18,
+        "verified_pct": 41.18
       },
       "functions": {
-        "total": 396,
-        "l1_generated_or_extracted": 63,
-        "l2_ssot_wired": 65,
+        "total": 400,
+        "l1_generated_or_extracted": 67,
+        "l2_ssot_wired": 66,
         "l3_theorem_anchored": 11,
-        "unverified": 257,
-        "ssot_wired_pct": 32.32,
-        "verified_pct": 35.1,
-        "loc_total": 11190,
-        "ssot_wired_loc_pct": 31.71,
-        "verified_loc_pct": 37.55
+        "unverified": 256,
+        "ssot_wired_pct": 33.25,
+        "verified_pct": 36.0,
+        "loc_total": 11277,
+        "ssot_wired_loc_pct": 32.73,
+        "verified_loc_pct": 38.53
       },
       "decisions": {
-        "total": 1780,
-        "lean_guarded": 235,
-        "theorem_anchored": 201,
-        "unverified": 1344,
-        "lean_guarded_pct": 13.2,
-        "verified_pct": 24.49,
-        "unverified_magic_literals": 446,
+        "total": 1801,
+        "lean_guarded": 248,
+        "theorem_anchored": 202,
+        "unverified": 1351,
+        "lean_guarded_pct": 13.77,
+        "verified_pct": 24.99,
+        "unverified_magic_literals": 452,
         "branches": {
-          "total": 1640,
-          "lean_guarded": 226,
-          "theorem_anchored": 164,
-          "unverified": 1250,
-          "lean_guarded_pct": 13.78,
-          "verified_pct": 23.78
+          "total": 1661,
+          "lean_guarded": 239,
+          "theorem_anchored": 165,
+          "unverified": 1257,
+          "lean_guarded_pct": 14.39,
+          "verified_pct": 24.32
         },
         "loops": {
           "total": 140,
@@ -168,31 +168,31 @@
       },
       "functions": {
         "total": 70,
-        "l1_generated_or_extracted": 50,
+        "l1_generated_or_extracted": 58,
         "l2_ssot_wired": 0,
         "l3_theorem_anchored": 0,
-        "unverified": 20,
-        "ssot_wired_pct": 71.43,
-        "verified_pct": 71.43,
-        "loc_total": 840,
-        "ssot_wired_loc_pct": 85.0,
-        "verified_loc_pct": 85.0
+        "unverified": 12,
+        "ssot_wired_pct": 82.86,
+        "verified_pct": 82.86,
+        "loc_total": 824,
+        "ssot_wired_loc_pct": 90.53,
+        "verified_loc_pct": 90.53
       },
       "decisions": {
         "total": 93,
-        "lean_guarded": 72,
+        "lean_guarded": 80,
         "theorem_anchored": 0,
-        "unverified": 21,
-        "lean_guarded_pct": 77.42,
-        "verified_pct": 77.42,
-        "unverified_magic_literals": 26,
+        "unverified": 13,
+        "lean_guarded_pct": 86.02,
+        "verified_pct": 86.02,
+        "unverified_magic_literals": 12,
         "branches": {
           "total": 93,
-          "lean_guarded": 72,
+          "lean_guarded": 80,
           "theorem_anchored": 0,
-          "unverified": 21,
-          "lean_guarded_pct": 77.42,
-          "verified_pct": 77.42
+          "unverified": 13,
+          "lean_guarded_pct": 86.02,
+          "verified_pct": 86.02
         },
         "loops": {
           "total": 0,
@@ -209,10 +209,10 @@
     {
       "file": "db/schema.sql",
       "unv_consts": 121,
-      "unv_funcs": 20,
-      "unv_decisions": 21,
+      "unv_funcs": 12,
+      "unv_decisions": 13,
       "unv_loops": 0,
-      "magic_literals": 26
+      "magic_literals": 12
     },
     {
       "file": "internal/automation/scm_proxy.go",
@@ -514,6 +514,26 @@
     },
     {
       "path": "internal/api/issue212_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue213_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/api/issue216_test.go",
       "scanned": false,
       "critical": false,
       "generated": false,
@@ -853,6 +873,16 @@
       "generated_rule": null
     },
     {
+      "path": "internal/policy/governance_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
       "path": "internal/policy/identity.go",
       "scanned": true,
       "critical": true,
@@ -1060,6 +1090,16 @@
       "generated_by_header": false,
       "exclude_rule": null,
       "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/governance_216_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
       "generated_rule": null
     },
     {
@@ -1373,6 +1413,16 @@
       "generated_rule": null
     },
     {
+      "path": "internal/store/schema_counts.go",
+      "scanned": true,
+      "critical": true,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": null,
+      "critical_rule": "internal/store/**",
+      "generated_rule": null
+    },
+    {
       "path": "internal/store/session_index.go",
       "scanned": true,
       "critical": true,
@@ -1644,6 +1694,16 @@
     },
     {
       "path": "tests/golden_schemas/v2.0.2.sql",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "tests/**",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "tests/governance_before_216.sql",
       "scanned": false,
       "critical": false,
       "generated": false,
