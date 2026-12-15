@@ -205,6 +205,9 @@ func (s *Server) handleSubmitVerdict(w http.ResponseWriter, r *http.Request) {
 		body.VerdictID = fmt.Sprintf("vrd-%d", time.Now().UnixNano())
 	}
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.CheckReviewVerdict(r.Context(), tx, body.ChainID, body.RoundNo, body.TargetSHA, body.ReviewerID, body.ModelFamily, body.Verdict, body.P0, body.P1); err != nil {
+			return err
+		}
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO review_verdicts(verdict_id, chain_id, round_no, reviewed_target_sha256, reviewer_principal_id, model_family, saw_other_verdicts, verdict, p0_finding_count, p1_finding_count, artifact_id_ref, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?)`,

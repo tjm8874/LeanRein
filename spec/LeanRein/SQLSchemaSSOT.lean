@@ -156,6 +156,14 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "usage_ledger"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["OLD.state != NEW.state", "reserved", "RAISE(ABORT"] }
+  , { triggerName := "verdict_guard_ins"
+      tableName := "review_verdicts"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["sm.collab_role", "lead_principal_id", "pc.model_family", "rmf.model_family", "RAISE(ABORT"] }
+  , { triggerName := "verdict_guard_upd"
+      tableName := "review_verdicts"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["sm.collab_role", "lead_principal_id", "pc.model_family", "rmf.model_family", "RAISE(ABORT"] }
   , { triggerName := "runs_initial_guard"
       tableName := "runs"
       timing := "BEFORE INSERT"
@@ -292,7 +300,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 45 ∧
+    criticalTriggerContracts.length = 47 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

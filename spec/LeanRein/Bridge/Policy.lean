@@ -376,6 +376,17 @@ theorem canSetChainEditor_refines (update had assigned bound : Bool)
   · exact h
   · exact Bool.eq_false_iff.mpr h
 
+theorem verdict_guard : LeanRein.Policy.CanSubmitReviewVerdict.spec :=
+  LeanRein.Policy.CanSubmitReviewVerdict.correct
+
+theorem verdict_refines (r s f a x y : Bool) :
+    LeanRein.Policy.CanSubmitReviewVerdict r s f a x y =
+      pure (canSubmitReviewVerdict r s f a x y) := by
+  unfold LeanRein.Policy.CanSubmitReviewVerdict
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
 theorem collab_round_guard : LeanRein.Policy.CanWriteCollabRound.spec :=
   LeanRein.Policy.CanWriteCollabRound.correct
 

@@ -1,0 +1,7 @@
+{
+  "scope": "issue assignment to first successful local build and HTTP acceptance of each component",
+  "base": "0d91fd0a5c80c145b18d9d4a8411fbf911db35c6",
+  "categories": ["direction", "specification", "exception", "platform_approval"],
+  "components": ["login", "billing", "memo"],
+  "events": []
+}

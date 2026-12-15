@@ -43,3 +43,24 @@ func CheckCollabRound(ctx context.Context, tx *sql.Tx, chain, lead, family strin
 	}
 	return err
 }
+
+// CheckReviewVerdict validates a single snapshot. An unbound family is
+// distinct from a recorded empty family. A connector takes precedence.
+func CheckReviewVerdict(ctx context.Context, tx *sql.Tx, chain string, round int, target, reviewer, family, verdict string, p0, p1 int) error {
+	var role, lead string
+	var model sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT sm.collab_role,r.lead_principal_id,COALESCE(pc.model_family,rm.model_family)
+ FROM collab_chains c JOIN collab_rounds r ON r.chain_id=c.chain_id
+ JOIN space_members sm ON sm.session_id=c.session_id AND sm.project_id=c.project_id
+ JOIN principals p ON p.principal_id=sm.principal_id
+ LEFT JOIN peer_connectors pc ON pc.connector_id=p.connector_id
+ LEFT JOIN run_model_families rm ON rm.chain_id=c.chain_id AND rm.principal_id=p.principal_id
+ WHERE c.chain_id=? AND r.round_no=? AND r.target_sha256=? AND p.principal_id=?`, chain, round, target, reviewer).Scan(&role, &lead, &model)
+	if err != nil {
+		return err
+	}
+	if !policy.CanSubmitReviewVerdict(role == "reviewer", lead == reviewer, model.Valid && family == model.String, verdict == "approve", p0 > 0, p1 > 0) {
+		return errors.New("review verdict violates role, independence, model family or finding constraints")
+	}
+	return nil
+}

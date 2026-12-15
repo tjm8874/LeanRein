@@ -6,10 +6,10 @@
   "go_parser": "go_ast",
   "go_files_parsed": 52,
   "lean_spec": {
-    "lean_files": 26,
-    "theorems_indexed": 279,
-    "ssot_exported_symbols": 97,
-    "extracted_model_defs": 123
+    "lean_files": 27,
+    "theorems_indexed": 287,
+    "ssot_exported_symbols": 98,
+    "extracted_model_defs": 125
   },
   "overall": {
     "constants": {
@@ -22,40 +22,40 @@
       "verified_pct": 17.07
     },
     "functions": {
-      "total": 464,
-      "l1_generated_or_extracted": 110,
-      "l2_ssot_wired": 64,
+      "total": 466,
+      "l1_generated_or_extracted": 113,
+      "l2_ssot_wired": 65,
       "l3_theorem_anchored": 11,
-      "unverified": 279,
-      "ssot_wired_pct": 37.5,
-      "verified_pct": 39.87,
-      "loc_total": 12000,
-      "ssot_wired_loc_pct": 35.03,
-      "verified_loc_pct": 40.46
+      "unverified": 277,
+      "ssot_wired_pct": 38.2,
+      "verified_pct": 40.56,
+      "loc_total": 12030,
+      "ssot_wired_loc_pct": 35.43,
+      "verified_loc_pct": 40.86
     },
     "decisions": {
-      "total": 1865,
-      "lean_guarded": 301,
-      "theorem_anchored": 197,
-      "unverified": 1367,
-      "lean_guarded_pct": 16.14,
-      "verified_pct": 26.7,
+      "total": 1873,
+      "lean_guarded": 307,
+      "theorem_anchored": 201,
+      "unverified": 1365,
+      "lean_guarded_pct": 16.39,
+      "verified_pct": 27.12,
       "unverified_magic_literals": 472,
       "branches": {
-        "total": 1726,
-        "lean_guarded": 292,
-        "theorem_anchored": 161,
-        "unverified": 1273,
-        "lean_guarded_pct": 16.92,
-        "verified_pct": 26.25
+        "total": 1733,
+        "lean_guarded": 298,
+        "theorem_anchored": 164,
+        "unverified": 1271,
+        "lean_guarded_pct": 17.2,
+        "verified_pct": 26.66
       },
       "loops": {
-        "total": 139,
+        "total": 140,
         "lean_guarded": 9,
-        "theorem_anchored": 36,
+        "theorem_anchored": 37,
         "unverified": 94,
-        "lean_guarded_pct": 6.47,
-        "verified_pct": 32.37
+        "lean_guarded_pct": 6.43,
+        "verified_pct": 32.86
       }
     }
   },
@@ -70,32 +70,32 @@
       "verified_pct": 21.88
     },
     "functions": {
-      "total": 194,
-      "l1_generated_or_extracted": 110,
-      "l2_ssot_wired": 34,
+      "total": 196,
+      "l1_generated_or_extracted": 113,
+      "l2_ssot_wired": 35,
       "l3_theorem_anchored": 3,
-      "unverified": 47,
-      "ssot_wired_pct": 74.23,
-      "verified_pct": 75.77,
-      "loc_total": 3822,
-      "ssot_wired_loc_pct": 85.69,
-      "verified_loc_pct": 88.36
+      "unverified": 45,
+      "ssot_wired_pct": 75.51,
+      "verified_pct": 77.04,
+      "loc_total": 3846,
+      "ssot_wired_loc_pct": 86.66,
+      "verified_loc_pct": 89.31
     },
     "decisions": {
-      "total": 648,
-      "lean_guarded": 279,
+      "total": 651,
+      "lean_guarded": 285,
       "theorem_anchored": 101,
-      "unverified": 268,
-      "lean_guarded_pct": 43.06,
-      "verified_pct": 58.64,
+      "unverified": 265,
+      "lean_guarded_pct": 43.78,
+      "verified_pct": 59.29,
       "unverified_magic_literals": 100,
       "branches": {
-        "total": 619,
-        "lean_guarded": 270,
+        "total": 622,
+        "lean_guarded": 276,
         "theorem_anchored": 81,
-        "unverified": 268,
-        "lean_guarded_pct": 43.62,
-        "verified_pct": 56.7
+        "unverified": 265,
+        "lean_guarded_pct": 44.37,
+        "verified_pct": 57.4
       },
       "loops": {
         "total": 29,
@@ -119,40 +119,40 @@
         "verified_pct": 41.67
       },
       "functions": {
-        "total": 394,
-        "l1_generated_or_extracted": 62,
-        "l2_ssot_wired": 64,
+        "total": 396,
+        "l1_generated_or_extracted": 63,
+        "l2_ssot_wired": 65,
         "l3_theorem_anchored": 11,
         "unverified": 257,
-        "ssot_wired_pct": 31.98,
-        "verified_pct": 34.77,
-        "loc_total": 11160,
-        "ssot_wired_loc_pct": 31.58,
-        "verified_loc_pct": 37.41
+        "ssot_wired_pct": 32.32,
+        "verified_pct": 35.1,
+        "loc_total": 11190,
+        "ssot_wired_loc_pct": 31.71,
+        "verified_loc_pct": 37.55
       },
       "decisions": {
-        "total": 1772,
-        "lean_guarded": 233,
-        "theorem_anchored": 197,
-        "unverified": 1342,
-        "lean_guarded_pct": 13.15,
-        "verified_pct": 24.27,
+        "total": 1780,
+        "lean_guarded": 235,
+        "theorem_anchored": 201,
+        "unverified": 1344,
+        "lean_guarded_pct": 13.2,
+        "verified_pct": 24.49,
         "unverified_magic_literals": 446,
         "branches": {
-          "total": 1633,
-          "lean_guarded": 224,
-          "theorem_anchored": 161,
-          "unverified": 1248,
-          "lean_guarded_pct": 13.72,
-          "verified_pct": 23.58
+          "total": 1640,
+          "lean_guarded": 226,
+          "theorem_anchored": 164,
+          "unverified": 1250,
+          "lean_guarded_pct": 13.78,
+          "verified_pct": 23.78
         },
         "loops": {
-          "total": 139,
+          "total": 140,
           "lean_guarded": 9,
-          "theorem_anchored": 36,
+          "theorem_anchored": 37,
           "unverified": 94,
-          "lean_guarded_pct": 6.47,
-          "verified_pct": 32.37
+          "lean_guarded_pct": 6.43,
+          "verified_pct": 32.86
         }
       }
     },
@@ -168,31 +168,31 @@
       },
       "functions": {
         "total": 70,
-        "l1_generated_or_extracted": 48,
+        "l1_generated_or_extracted": 50,
         "l2_ssot_wired": 0,
         "l3_theorem_anchored": 0,
-        "unverified": 22,
-        "ssot_wired_pct": 68.57,
-        "verified_pct": 68.57,
+        "unverified": 20,
+        "ssot_wired_pct": 71.43,
+        "verified_pct": 71.43,
         "loc_total": 840,
-        "ssot_wired_loc_pct": 80.95,
-        "verified_loc_pct": 80.95
+        "ssot_wired_loc_pct": 85.0,
+        "verified_loc_pct": 85.0
       },
       "decisions": {
         "total": 93,
-        "lean_guarded": 68,
+        "lean_guarded": 72,
         "theorem_anchored": 0,
-        "unverified": 25,
-        "lean_guarded_pct": 73.12,
-        "verified_pct": 73.12,
+        "unverified": 21,
+        "lean_guarded_pct": 77.42,
+        "verified_pct": 77.42,
         "unverified_magic_literals": 26,
         "branches": {
           "total": 93,
-          "lean_guarded": 68,
+          "lean_guarded": 72,
           "theorem_anchored": 0,
-          "unverified": 25,
-          "lean_guarded_pct": 73.12,
-          "verified_pct": 73.12
+          "unverified": 21,
+          "lean_guarded_pct": 77.42,
+          "verified_pct": 77.42
         },
         "loops": {
           "total": 0,
@@ -209,8 +209,8 @@
     {
       "file": "db/schema.sql",
       "unv_consts": 121,
-      "unv_funcs": 22,
-      "unv_decisions": 25,
+      "unv_funcs": 20,
+      "unv_decisions": 21,
       "unv_loops": 0,
       "magic_literals": 26
     },
@@ -513,6 +513,16 @@
       "generated_rule": null
     },
     {
+      "path": "internal/api/issue212_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
       "path": "internal/api/issue_regression_v1100_test.go",
       "scanned": false,
       "critical": false,
@@ -719,6 +729,16 @@
       "generated": false,
       "generated_by_header": false,
       "exclude_rule": null,
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/capability/issue213_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
       "critical_rule": null,
       "generated_rule": null
     },
@@ -1264,6 +1284,16 @@
     },
     {
       "path": "internal/store/issue199_test.go",
+      "scanned": false,
+      "critical": false,
+      "generated": false,
+      "generated_by_header": false,
+      "exclude_rule": "**/*_test.go",
+      "critical_rule": null,
+      "generated_rule": null
+    },
+    {
+      "path": "internal/store/issue213_test.go",
       "scanned": false,
       "critical": false,
       "generated": false,
