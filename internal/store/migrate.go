@@ -62,6 +62,18 @@ var legacyPublicationSHA = map[string]string{
 	"release_receipt_after_publish_del_guard": "2b141b606bae86ac6e6d380ca3165ab745d0196d448a181718d544be46940b69",
 }
 
+// #216: only the exact previous governance DDL is eligible for replacement.
+var previousGovernanceSHA = map[string]string{
+	"ai_peer_requires_connector_ins": "1a726babc2537cb5a68db522595b9542c4fc36c70b97a88191ad3824927ef5c8",
+	"ai_peer_requires_connector_upd": "5a2d0cd9759a770cbf3d4e17bf000b8b525eae4565106c4533433b3e771b5b55",
+	"acp_owner_must_be_human_ins":    "7976148f227940ff73d267c918bad93f2d2f944fdacb28be0bbab39cad0d38f5",
+	"acp_owner_must_be_human_upd":    "7c82abdea578090e7ad6cad35cf16f1508be5eb2c70d41f9d267d8af361c8c8f",
+	"ai_peer_no_admin_ins":           "08ae15c881c49e1401add4d74709d610c25c4fe7621f7c6afe5e1161b80a079a",
+	"ai_peer_no_admin_upd":           "127bf9bdd957640f23abb0a216b718a6682773fa554ab75dae80f13d52edc939",
+	"project_last_owner_guard_upd":   "6ad7e61ae95a83cd86ec696cb2d3cd947d59b236f4bf08ffe5edc8645862997f",
+	"project_last_owner_guard_del":   "8642650b6db6c656abf1f2e2ef41c0c0e39a5ee641eaa54cc4d8ed8433749f05",
+}
+
 // v2.0.2 had neither initial-state nor reverse ledger guards. Pin all
 // changed definitions and forbid new names in a reduced-count database.
 var legacy202SHA = map[string]string{
@@ -254,7 +266,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	existingTrgs := map[string]string{}
 	var replace []string
-	oldPublication, previous := 0, 0
+	oldPublication, previous, governance := 0, 0, 0
 	for rows.Next() {
 		var name, sqlText string
 		if err := rows.Scan(&name, &sqlText); err != nil {
@@ -262,13 +274,18 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			return err
 		}
 		want, ok := canon.triggers[name]
-		if !ok || (trg < policy.CanonicalTriggers && post202Triggers[name]) || (trg == policy.CanonicalTriggers && sqlText != want) || trg < policy.LegacyV202Triggers && (name == "release_receipt_after_publish_ins_guard" || name == "release_ledger_after_publish_del_guard") {
+		if !ok || (trg < policy.CanonicalTriggers && post202Triggers[name]) || trg < policy.LegacyV202Triggers && (name == "release_receipt_after_publish_ins_guard" || name == "release_ledger_after_publish_del_guard") {
 			rows.Close()
 			return fmt.Errorf("unexpected legacy trigger %q", name)
 		}
 		if sqlText != want {
 			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
-			if trg < policy.LegacyV202Triggers && legacyPublicationSHA[name] == digest {
+			if previousGovernanceSHA[name] == digest {
+				governance++
+			} else if trg == policy.CanonicalTriggers {
+				rows.Close()
+				return fmt.Errorf("unexpected legacy trigger %q", name)
+			} else if trg < policy.LegacyV202Triggers && legacyPublicationSHA[name] == digest {
 				oldPublication++
 			} else if legacy202SHA[name] == digest {
 				previous++
@@ -286,6 +303,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
+	if governance != 0 && governance != len(previousGovernanceSHA) {
+		return fmt.Errorf("incomplete previous governance guards: %d", governance)
+	}
 	if trg == policy.LegacyV202Triggers && previous != len(legacy202SHA) {
 		return fmt.Errorf("incomplete v2.0.2 guards: %d", previous)
 	}

@@ -448,6 +448,33 @@ def main() -> int:
         con.execute("INSERT INTO project_members VALUES ('proj_local','human:owner','owner',1000,NULL)")
         con.execute("INSERT INTO project_members VALUES ('proj_local','agent:grok','reviewer',1000,NULL)")
 
+    # #216: keep a valid target project so a foreign key or uniqueness error
+    # cannot masquerade as last-owner enforcement.
+    with con:
+        con.execute("INSERT INTO projects VALUES ('dst','Target','/dst','loopback_only','none',1,1,1,'cfg',1)")
+    for sql in (
+        "UPDATE project_members SET project_id='dst' WHERE project_id='proj1' AND role='owner'",
+        "UPDATE project_members SET role='member', project_id='dst' WHERE project_id='proj1' AND role='owner'",
+        "INSERT OR REPLACE INTO project_members VALUES ('proj1','human:owner','member',2,NULL)",
+        "UPDATE OR REPLACE project_members SET principal_id='human:owner' WHERE project_id='proj1' AND principal_id='human:alice'",
+    ):
+        try:
+            con.execute(sql)
+        except sqlite3.IntegrityError as err:
+            assert err.sqlite_errorname == 'SQLITE_CONSTRAINT_TRIGGER', (sql, err)
+        else:
+            raise AssertionError(f"lost last owner via {sql}")
+        assert con.execute("SELECT principal_id FROM project_members WHERE project_id='proj1' AND role='owner'").fetchall() == [('human:owner',)]
+        assertions += 1
+    con.execute("SAVEPOINT owner_move")
+    con.execute("UPDATE project_members SET role='owner' WHERE principal_id='human:alice' AND project_id='proj1'")
+    con.execute("UPDATE project_members SET project_id='dst' WHERE principal_id='human:owner' AND project_id='proj1'")
+    assert con.execute("SELECT principal_id FROM project_members WHERE project_id='proj1' AND role='owner'").fetchall() == [('human:alice',)]
+    con.execute("ROLLBACK TO owner_move")
+    con.execute("RELEASE owner_move")
+    con.execute("DELETE FROM projects WHERE id='dst'")
+    assertions += 1
+
     expect_abort(
         con,
         "non-human cannot hold owner/admin role",

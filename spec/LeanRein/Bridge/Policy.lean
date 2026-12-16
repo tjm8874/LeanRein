@@ -376,6 +376,50 @@ theorem canSetChainEditor_refines (update had assigned bound : Bool)
   · exact h
   · exact Bool.eq_false_iff.mpr h
 
+theorem bindPeer_guard : LeanRein.Policy.CanBindAIPeerConnector.spec :=
+  LeanRein.Policy.CanBindAIPeerConnector.correct
+
+theorem bindPeer_refines (ai bound enabled sameZone : Bool) :
+    LeanRein.Policy.CanBindAIPeerConnector ai bound enabled sameZone =
+      pure (bindPeer (peerBool id) ai bound enabled sameZone) := by
+  unfold LeanRein.Policy.CanBindAIPeerConnector
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem bindACP_guard : LeanRein.Policy.CanBindACPOwner.spec :=
+  LeanRein.Policy.CanBindACPOwner.correct
+
+theorem bindACP_refines (acp human : Bool) :
+    LeanRein.Policy.CanBindACPOwner acp human =
+      pure (bindACP (peerBool id) acp human) := by
+  unfold LeanRein.Policy.CanBindACPOwner
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem assignRole_guard : LeanRein.Policy.CanAssignProjectRole.spec :=
+  LeanRein.Policy.CanAssignProjectRole.correct
+
+theorem assignRole_refines (owner admin human : Bool) :
+    LeanRein.Policy.CanAssignProjectRole owner admin human =
+      pure (assignRole (peerBool id) owner admin human) := by
+  unfold LeanRein.Policy.CanAssignProjectRole
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem mutateOwner_guard : LeanRein.Policy.CanMutateProjectOwner.spec :=
+  LeanRein.Policy.CanMutateProjectOwner.correct
+
+theorem mutateOwner_refines (owner remains sameProject other : Bool) :
+    LeanRein.Policy.CanMutateProjectOwner owner remains sameProject other =
+      pure (mutateOwner (peerBool id) owner remains sameProject other) := by
+  unfold LeanRein.Policy.CanMutateProjectOwner
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
 theorem verdict_guard : LeanRein.Policy.CanSubmitReviewVerdict.spec :=
   LeanRein.Policy.CanSubmitReviewVerdict.correct
 

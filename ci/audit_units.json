@@ -48,6 +48,7 @@
     "files": [
       "internal/store/store.go",
       "internal/store/migrate.go",
+      "internal/store/schema_counts.go",
       "internal/store/session_index.go",
       "internal/store/chain_editor.go",
       "assets.go"

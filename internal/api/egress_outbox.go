@@ -91,6 +91,15 @@ func (s *Server) handleCreatePeerConnector(w http.ResponseWriter, r *http.Reques
 		nullOwner = body.OwnerID
 	}
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		var human bool
+		if body.OwnerID != "" {
+			if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM principals WHERE principal_id=? AND principal_kind='human')", body.OwnerID).Scan(&human); err != nil {
+				return err
+			}
+		}
+		if !policy.CanBindACPOwner(body.Transport == "official_harness_acp", human) {
+			return fmt.Errorf("official_harness_acp connector must bind a single human owner_principal_id")
+		}
 		if _, e := tx.ExecContext(r.Context(),
 			`INSERT INTO peer_connectors(connector_id, vendor, transport, auth_kind, credential_ref, owner_principal_id, model_family, trust_zone, tos_review_ref, rpm_limit, daily_micro_usd_cap, enabled, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'v0.9.5', 60, 1000000, ?, ?)`,
@@ -99,6 +108,18 @@ func (s *Server) handleCreatePeerConnector(w http.ResponseWriter, r *http.Reques
 			return e
 		}
 		if body.PeerPrincipalID != "" {
+			var enabled int
+			var zone string
+			if err := tx.QueryRowContext(r.Context(), "SELECT enabled, trust_zone FROM peer_connectors WHERE connector_id=?", body.ConnectorID).Scan(&enabled, &zone); err != nil {
+				return err
+			}
+			if !policy.CanBindAIPeerConnector(true, body.ConnectorID != "", enabled == 1, zone == body.TrustZone) {
+				return fmt.Errorf("ai_peer must bind an enabled peer_connector and inherit its trust_zone")
+			}
+			const role = "reviewer"
+			if !policy.CanAssignProjectRole(role == "owner", role == "admin", false) {
+				return fmt.Errorf("invalid peer role")
+			}
 			if _, e := tx.ExecContext(r.Context(),
 				`INSERT INTO principals(principal_id, principal_kind, display_name, connector_id, trust_zone, created_at)
 				 VALUES (?, 'ai_peer', ?, ?, ?, ?)`,
@@ -107,8 +128,8 @@ func (s *Server) handleCreatePeerConnector(w http.ResponseWriter, r *http.Reques
 				return e
 			}
 			_, e := tx.ExecContext(r.Context(),
-				`INSERT OR IGNORE INTO project_members(project_id, principal_id, role, joined_at) VALUES (?, ?, 'reviewer', ?)`,
-				s.ProjectID, body.PeerPrincipalID, now,
+				`INSERT OR IGNORE INTO project_members(project_id, principal_id, role, joined_at) VALUES (?, ?, ?, ?)`,
+				s.ProjectID, body.PeerPrincipalID, role, now,
 			)
 			return e
 		}

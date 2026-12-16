@@ -545,6 +545,38 @@ func CanWriteCollabRound(update, assigned, bound, recorded bool, lead, chainLead
 	return false
 }
 
+//lean:ensures result == (!(ai) || (bound && (enabled && sameZone)))
+func CanBindAIPeerConnector(ai, bound, enabled, sameZone bool) bool {
+	if (!(ai) || (bound && (enabled && sameZone))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (!(acp) || human)
+func CanBindACPOwner(acp, human bool) bool {
+	if (!(acp) || human) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (!((owner || admin)) || human)
+func CanAssignProjectRole(owner, admin, human bool) bool {
+	if (!((owner || admin)) || human) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (!(owner) || ((remains && sameProject) || other))
+func CanMutateProjectOwner(owner, remains, sameProject, other bool) bool {
+	if (!(owner) || ((remains && sameProject) || other)) {
+		return true
+	}
+	return false
+}
+
 //lean:ensures result == (stage == "published" && (status == "hash_mismatch" || status == "download_failed"))
 func ShouldYankRelease(stage, status string) bool {
 	if (stage == "published" && (status == "hash_mismatch" || status == "download_failed")) {

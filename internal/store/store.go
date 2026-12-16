@@ -258,36 +258,6 @@ func verifyKernelIntegrityOn(ctx context.Context, q sqlQueryer) (int, int, int, 
 	return reg, tot, trg, gotDigest, nil
 }
 
-func (s *Store) SchemaCounts(ctx context.Context) (regularTables, totalTables, triggers int, err error) {
-	s.writeM.Lock()
-	defer s.writeM.Unlock()
-	return s.schemaCountsUnlocked(ctx)
-}
-
-func (s *Store) schemaCountsUnlocked(ctx context.Context) (int, int, int, error) {
-	return schemaCountsOn(ctx, s.db)
-}
-
-func schemaCountsOn(ctx context.Context, q sqlQueryer) (int, int, int, error) {
-	var reg, tot, trg int
-	if err := q.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'",
-	).Scan(&reg); err != nil {
-		return 0, 0, 0, err
-	}
-	if err := q.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-	).Scan(&tot); err != nil {
-		return 0, 0, 0, err
-	}
-	if err := q.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM sqlite_master WHERE type='trigger'",
-	).Scan(&trg); err != nil {
-		return 0, 0, 0, err
-	}
-	return reg, tot, trg, nil
-}
-
 func (s *Store) WithWriteTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	s.writeM.Lock()
 	defer s.writeM.Unlock()
@@ -381,6 +351,10 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 		}
 		// Seed default peer connectors (LeanRein.LoopGuards.bounded_scan_terminates).
 		for _, c := range peers {
+			// Seed connectors have no ACP owner.
+			if !policy.CanBindACPOwner(c.transport == "official_harness_acp", false) {
+				return fmt.Errorf("bootstrap connector %s needs a human owner", c.connID)
+			}
 			if _, err := tx.ExecContext(ctx,
 				`INSERT OR IGNORE INTO peer_connectors(
 				   connector_id, vendor, transport, auth_kind, credential_ref, owner_principal_id,
@@ -390,6 +364,15 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 				c.connID, c.vendor, c.transport, c.auth, c.credRef, c.family, c.zone, c.dailyCap, now,
 			); err != nil {
 				return fmt.Errorf("insert connector %s: %w", c.connID, err)
+			}
+			// INSERT OR IGNORE may have kept a previously configured connector.
+			var enabled int
+			var zone string
+			if err := tx.QueryRowContext(ctx, "SELECT enabled, trust_zone FROM peer_connectors WHERE connector_id=?", c.connID).Scan(&enabled, &zone); err != nil {
+				return err
+			}
+			if !policy.CanBindAIPeerConnector(true, c.connID != "", enabled == 1, zone == c.zone) {
+				return fmt.Errorf("invalid bootstrap peer binding for %s", c.peerID)
 			}
 			if _, err := tx.ExecContext(ctx,
 				`INSERT OR IGNORE INTO principals(principal_id, principal_kind, display_name, connector_id, trust_zone, created_at)
@@ -418,6 +401,13 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 			return fmt.Errorf("insert project: %w", err)
 		}
 
+		var kind string
+		if err := tx.QueryRowContext(ctx, "SELECT principal_kind FROM principals WHERE principal_id=?", p.OwnerID).Scan(&kind); err != nil {
+			return err
+		}
+		if !policy.CanAssignProjectRole(true, false, kind == "human") {
+			return fmt.Errorf("project owner must be human")
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT OR IGNORE INTO project_members(project_id, principal_id, role, joined_at, revoked_at)
 			 VALUES (?, ?, 'owner', ?, NULL)`,
@@ -430,6 +420,20 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 			role := "reviewer"
 			if c.peerID == "agent:local-qwen4" {
 				role = "member"
+			}
+			// Mirror the SQL target-key guard, including on an existing seed.
+			var held, other bool
+			if err := tx.QueryRowContext(ctx, `SELECT
+                EXISTS(SELECT 1 FROM project_members WHERE project_id=? AND principal_id=? AND role='owner'),
+                EXISTS(SELECT 1 FROM project_members WHERE project_id=? AND principal_id<>? AND role='owner')`,
+				p.ProjectID, c.peerID, p.ProjectID, c.peerID).Scan(&held, &other); err != nil {
+				return err
+			}
+			if !policy.CanMutateProjectOwner(held, role == "owner", true, other) {
+				return fmt.Errorf("bootstrap cannot displace the last owner")
+			}
+			if !policy.CanAssignProjectRole(role == "owner", role == "admin", false) {
+				return fmt.Errorf("invalid bootstrap peer role")
 			}
 			if _, err := tx.ExecContext(ctx,
 				`INSERT OR IGNORE INTO project_members(project_id, principal_id, role, joined_at, revoked_at)
@@ -472,7 +476,7 @@ func (s *Store) BootstrapProject(ctx context.Context, p BootstrapParams) error {
 		}
 		if policy.CanAllowExternalSpaceEgress(p.InferenceEgress, p.ChannelEgress) {
 			// Seed default project reviewers (LeanRein.LoopGuards.bounded_scan_terminates).
-		for _, rev := range []string{"agent:or-grok", "agent:or-gpt", "agent:or-claude", "agent:or-gemini"} {
+			for _, rev := range []string{"agent:or-grok", "agent:or-gpt", "agent:or-claude", "agent:or-gemini"} {
 				if _, err := tx.ExecContext(ctx,
 					`INSERT OR IGNORE INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
 					 VALUES (?, ?, ?, 'reviewer', 'none', 1, ?)`,
