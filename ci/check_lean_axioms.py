@@ -8,7 +8,7 @@
    - Audits EVERY theorem in `LeanRein.*` (not only the catalog!) allowing strictly
      `{propext, Quot.sound, Classical.choice}` (zero `Lean.ofReduceBool` / `Lean.trustCompiler`).
 3. Proposition lock & receipt (#52):
-   - Computes SHA-256 of each cataloged theorem's kernel type expression.
+   - Locks both the proposition and its transitive project definitions (#217).
    - Verifies against `ci/theorem_locks.json` (or writes it when `--update-locks` is passed).
    - Emits `ci/verification_receipt.json` (proven theorems, allowed axioms, TCB list, kernel_verdict).
 """
@@ -28,6 +28,7 @@ RECEIPT_PATH = ROOT / "ci/verification_receipt.json"
 POLICY_MANIFEST_PATH = ROOT / "ci/policy_manifest.json"
 POLICY_DIR = ROOT / "internal/policy"
 
+SKIP_KERNEL_RE = re.compile(r"\bset_option\s+(?:«?debug»?\.)?«?(?:skipKernelTC|skipKernelTypeCheck)\b")
 FORBIDDEN_DECL_RE = re.compile(r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe|opaque|partial)\b")
 
 
@@ -153,6 +154,8 @@ def main() -> int:
     violations: list[str] = []
     for path in lean_files:
         cleaned = strip_lean_comments_and_strings(path.read_text(encoding="utf-8"))
+        for match in SKIP_KERNEL_RE.finditer(cleaned):
+            violations.append(f"{path.relative_to(ROOT)}: forbidden kernel option {match.group()}")
         for match in FORBIDDEN_DECL_RE.finditer(cleaned):
             violations.append(f"{path.relative_to(ROOT)}: forbidden token `{match.group(1)}`")
     if violations:
@@ -164,7 +167,8 @@ def main() -> int:
         "import Lean\n"
         "import Lean.Util.CollectAxioms\n"
         "import LeanRein\n"
-        "open Lean in\n"
+        + (ROOT / "ci/definition_closure.lean").read_text(encoding="utf-8")
+        + "\nopen Lean in\n"
         "run_meta do\n"
         "  let env ← getEnv\n"
         "  let allowed : List Name := [`propext, `Quot.sound, `Classical.choice]\n"
@@ -194,12 +198,16 @@ def main() -> int:
         "      | _ => pure ()\n"
         "  let parseName (s : String) : Name :=\n"
         "    (s.splitOn \".\").foldl (fun acc p => Name.str acc p) Name.anonymous\n"
+        "  let mut targets := #[]\n"
         "  for ref in LeanRein.verifiedTheoremCatalog do\n"
         "    let nm := parseName ref.declName\n"
         "    let some info := env.find? nm | throwError s!\"missing theorem '{ref.declName}'\"\n"
+        "    let some idx := env.getModuleIdxFor? nm | throwError m!\"missing module for {nm}\"\n"
+        "    targets := targets.push (ref.declName, env.header.moduleNames[idx.toNat]!)\n"
         "    let tyFmt ← Meta.ppExpr info.type\n"
         "    let tyOne := tyFmt.pretty.replace \"\\n\" \" \"\n"
         "    IO.println s!\"THM_LOCK|{ref.declName}|{tyOne}\"\n"
+        "  lockGraph (env.header.moduleNames.filter (fun n => n.getRoot == `LeanRein)) targets\n"
         "  IO.println s!\"TOTAL_THMS|{totalThms}\"\n"
     )
     res = subprocess.run(
@@ -215,26 +223,40 @@ def main() -> int:
         print(res.stderr, file=sys.stderr)
         return 1
 
-    locks: dict[str, str] = {}
+    locks: dict[str, dict[str, str]] = {}
+    rows: dict[str, dict] = {}
     total_thms = 0
     for line in res.stdout.splitlines():
         if line.startswith("THM_LOCK|"):
             _, decl, ty = line.split("|", 2)
             norm_ty = " ".join(ty.split())
-            locks[decl] = hashlib.sha256(norm_ty.encode("utf-8")).hexdigest()
+            if decl in locks:
+                raise ValueError(f"Duplicate theorem in catalog: {decl}")
+            locks[decl] = {"statement_sha256": hashlib.sha256(norm_ty.encode("utf-8")).hexdigest()}
+        elif line.startswith("LOCK_ROW "):
+            key, name, typ, body = json.loads(line[9:])
+            if key not in locks or name in rows.setdefault(key, {}):
+                raise ValueError(f"Invalid closure row for {key}: {name}")
+            rows[key][name] = [typ, body]
         elif line.startswith("TOTAL_THMS|"):
             total_thms = int(line.split("|", 1)[1])
+
+    for decl, entry in locks.items():
+        if decl not in rows.get(decl, {}):
+            raise ValueError(f"Missing definition closure for {decl}")
+        payload = json.dumps(rows[decl], sort_keys=True, separators=(",", ":"))
+        entry["closure_sha256"] = hashlib.sha256(payload.encode()).hexdigest()
 
     for f_entry in policy_manifest["functions"]:
         bthm = f_entry["bridge_theorem"]
         assert bthm in locks, f"GATE1G (#104, #126): policy_manifest bridge_theorem {bthm} is not locked in ci/theorem_locks.json!"
 
-    if update_locks or not LOCKS_PATH.exists():
+    if update_locks:
         LOCKS_PATH.write_text(json.dumps(locks, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     else:
         expected = json.loads(LOCKS_PATH.read_text(encoding="utf-8"))
         if locks != expected:
-            print("GATE1 PROPOSITION LOCK DRIFT: ci/theorem_locks.json does not match kernel theorem types!", file=sys.stderr)
+            print("GATE1 PROPOSITION LOCK DRIFT: ci/theorem_locks.json does not match theorem types or definition closures!", file=sys.stderr)
             print("Run `python3 ci/check_lean_axioms.py --update-locks` after owner review.", file=sys.stderr)
             return 1
 
@@ -266,7 +288,7 @@ def main() -> int:
         ],
     }
     receipt_txt = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
-    if update_locks or not RECEIPT_PATH.exists():
+    if update_locks:
         RECEIPT_PATH.write_text(receipt_txt, encoding="utf-8")
     else:
         existing_receipt = RECEIPT_PATH.read_text(encoding="utf-8")
@@ -277,7 +299,7 @@ def main() -> int:
     print(
         f"[Gate 1] OK: {len(lean_files)} Lean files, {total_thms} LeanRein.* theorems audited "
         f"(0 sorry/implemented_by/extern/unsafe/opaque/partial/native_decide, strict 3 axioms, "
-        f"{len(locks)} proposition locks & verification_receipt.json verified zero-drift)."
+        f"{len(locks)} statement/closure locks & verification_receipt.json verified zero-drift)."
     )
     return 0
 

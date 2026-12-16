@@ -1,205 +1,814 @@
 {
-  "LeanRein.AgentLoop.hop_limit_safe_checkpoint": "ba92dd37b244174201d07f6e4b41d723701a8f45bb8371a113febaba1d0529a3",
-  "LeanRein.AgentLoop.stall_halts_after_warning": "90342d975db0f4dea8dd2897eb484f0a8caf4e66c460294564ae7a2f32e4ee96",
-  "LeanRein.AgentLoop.terminates": "cdb6d4bd89f2aa8cd9de08c5d1fad0cbf46ec64df685b2c99f4651a63a75e5c9",
-  "LeanRein.ApprovalAcl.cross_family_quorum_sound": "48ddd93358956f5571d9706f31d10cdbd3724a3c727ca34e114c871da88ba5dc",
-  "LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release": "561554b16143da5ddf2bb63e2a933271cffe840bc8d64e7c8ac41d58107d39b4",
-  "LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge": "73a27ac7c1cacfdd78c19baba6e4ea5dc6857db476b0b7e80e6942d077525967",
-  "LeanRein.ApprovalAcl.memory_write_taint_join_monotone": "a5201050197c2382a669add77d12d5d315dea84b23837d68f97109627783a408",
-  "LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks": "57cad896d4de9938ab931b24824c684659c723f60cec6ac5c57789eb07005864",
-  "LeanRein.ApprovalAcl.taint_monotonic": "8a593ff3d4dc58836900d89394345f9d4ab09a348b74ee907c8fcedc6f7c4949",
-  "LeanRein.ApprovalAcl.write_local_no_approval_fatigue": "584e4ffbb8a62409316c7eda65d90adcc74fdf20bee9ac4ad990b97149c95f4b",
-  "LeanRein.Bridge.allowExternalEffect_refines": "9d03d6c84ebdda846be0e838ed29a4f21fed82252bf4313d135b62eebe653189",
-  "LeanRein.Bridge.approval_delegated_guard": "92d1350f15f5467a65371375712207163aa9b86d88b8f22fb07d23a232568f72",
-  "LeanRein.Bridge.approval_device_key_guard": "e27722406169374fcc3b0691f99391bec36fb8dc3be2dbfce34d0241e3c72158",
-  "LeanRein.Bridge.approval_hardware_device_kind_guard": "97b2a47343eb20c2de6af4a86e76590b990cfbd493bdca4d24ea3e8e92c9e64f",
-  "LeanRein.Bridge.approval_interactive_guard": "006b3ce03ae4d968e13d3a5658c76e19e4304ac79152f782795f91e35d26549c",
-  "LeanRein.Bridge.approval_session_token_guard": "f50e25c6b74ea1c3b6b6627bd045b1bec1342679fa486e26ed6ba55125d0d0fd",
-  "LeanRein.Bridge.budget_bounded_settlement_conserves": "3ba59c7b7fed1dc2edd134c96ee245946632ce393cb8c4df0c1ed26bd47072eb",
-  "LeanRein.Bridge.budget_chain_reserved_nonneg": "489945f19b81af9c83f0e54243918a15f638a204aa3e29c4b652e87d70ddef3e",
-  "LeanRein.Bridge.budget_project_airgap_and_cap": "d9d4aea88ad93c71952223ed862826b8ac241fe7f76c46da457149e57d8c61d7",
-  "LeanRein.Bridge.budget_quota_evacuate_cliff": "13f46e9c57ad88f5e686d948080f99bf1f8a07ca3acfdf287b620aa5066f73c3",
-  "LeanRein.Bridge.canAuthorizeApprovalDelegated_refines": "c0b5f55a187698a24c163b94a7471e3e06526fe03bac8bd91bc3947bdffcddaa",
-  "LeanRein.Bridge.canDecideApprovalRole_refines": "8debc160bea924c9d731b4825342537c182d3713cd8d9895a60531a381567377",
-  "LeanRein.Bridge.canJoinSpaceMember_refines": "4b03a3a022a769481cfc7b6653c289f4476840eeeebbb0f407330719bb9c9c95",
-  "LeanRein.Bridge.canPairDevice_refines": "8fc69de63f0c53f004e568fedcd000221baeafd1c623149ea399ed3be61cc5c9",
-  "LeanRein.Bridge.canPreparePeerDispatchEgress_refines": "e246f6f9a504094d0d8e553cee909d7d54039683b685b1d579ba74c6acac2dcf",
-  "LeanRein.Bridge.canRefundOnCancel_refines": "77e719a11de92339a5071a9df0469c6ad482298c423492327ba4f3992a4d12fa",
-  "LeanRein.Bridge.canSetChainEditor_refines": "1bf6dc37f8887956699a0873623dabe68253cfbbdac68211d7b1c0267a735d5b",
-  "LeanRein.Bridge.canUpdatePeerDispatchEgress_refines": "c84450ad89c3d5ab18d512153b7889b07ce0873fa82721120553d02cc6331549",
-  "LeanRein.Bridge.canWriteCollabRound_refines": "c44387d138e93138210ad595760489ca24c5dc07bebec130d4b01a1565e2e51b",
-  "LeanRein.Bridge.chain_editor_guard": "ca654d0567074b4ba1e9bf4a164a11fd1b5fd426ae868a680f348ef6236f856d",
-  "LeanRein.Bridge.clampPositiveCap_refines": "a6f7d2fef0ccaf8f7c1c5bfab45bd28eb07669adaaa2b440ec18b216943565c9",
-  "LeanRein.Bridge.collab_round_guard": "b0f49ad42e9996b8116c6a5d6fbf73e5b77708d01ef715b60bdf405381af04bb",
-  "LeanRein.Bridge.escalateTaintRank_refines": "cc0fdc8ea1407828eca73ae773d77bab82bb5110e9c6021088b67b9d49d406de",
-  "LeanRein.Bridge.finalized_total_complete": "1fc5cf18d2b26e8f7e6fc8d685bb9264d0edfeba392834d6c6c8a5452cd57db5",
-  "LeanRein.Bridge.finalized_total_guard": "2d8e1182b4835bac04e8e3d586dc9aec4465005ce469f6205209203dd2a99d79",
-  "LeanRein.Bridge.fsm_approval_pending_only": "7f250e32ea5e4d5afeb47f074d2d0b635132dfd44379180288f0b13b8d3796bb",
-  "LeanRein.Bridge.fsm_collab_chain_terminal": "6967256bffd702d5d15723a2920c65ba774e5529981d34ba0bf73e0f4f69edc4",
-  "LeanRein.Bridge.fsm_collab_chain_transitions": "599c5ca87adc97928aefab6d6581702ebc86c9d81557fce6199606bcc5243c07",
-  "LeanRein.Bridge.fsm_effect_canceled_immutable": "500069ddc57fda9fd64d9f8ff012c71092ae526472f32bd33a17cfa13b926b63",
-  "LeanRein.Bridge.fsm_merge_queue_terminal": "035f3c9211e0cfb89161e29e65b6661c0997544db10c06d0dcc13bdacc9ac2b6",
-  "LeanRein.Bridge.fsm_merge_queue_transitions": "f57b7b91baa94be46cce8fe4af11b8a431f1b329dc30975e60092702e80cbb58",
-  "LeanRein.Bridge.fsm_paired_device_active": "9bb7ba91899646d0d253c4144987200e1555acd0d6baedcabd24019cbf3bd5e9",
-  "LeanRein.Bridge.fsm_paired_device_terminal": "b45e4d6a6c5457ed82c61358f4a18c1720e64046b7480979fb4b65636519683f",
-  "LeanRein.Bridge.fsm_paired_device_transitions": "8b0fe5aa5173327420d9ca7131eddaf82353fcde8eeb1a29c712fc016784c05a",
-  "LeanRein.Bridge.fsm_release_stage_monotonic": "fc062b48aecfc5a38926040c7ff70717cf4d62139c1003902b448ae7ba3e7018",
-  "LeanRein.Bridge.fsm_release_terminal_yanked": "26be4977a63b60105b463a0d253a3ebe870a23fe888d8a77d590ab75ae5af506",
-  "LeanRein.Bridge.fsm_run_can_step_guard": "1df4b1a2a4a65267e31d86410d532f4b1b232293003c6ec9265b3eca6d0ed62b",
-  "LeanRein.Bridge.fsm_run_terminal_absorbing": "509f025a81e85afae22251f49c2525f55499768db6d75baa82e97043fe97d8ec",
-  "LeanRein.Bridge.fsm_stall_cliff_sound": "92d807ff279002bdd03a77b30975cbfd59bca340df5736ae3d4a3f65fc3ce67e",
-  "LeanRein.Bridge.fsm_usage_ledger_reserved_only": "f6c953c4a5483b47fb6d8a8bdc79332189199a8977db32d3039bcd55cef8f589",
-  "LeanRein.Bridge.identity_fork_visibility": "a5ccb164f5805372e24a68c2675feaf5f9acca469502d9cb4153a5260406ce6d",
-  "LeanRein.Bridge.identity_human_role_guard": "5137380febd8281d9a3ffe9fbe3dc32c14eceb821db774b534d7eeea19289a41",
-  "LeanRein.Bridge.identity_same_project_share": "4d541eece665a618bf7afe6eb1bab43c3d117d3d8b6caaf487ca7b7358fab072",
-  "LeanRein.Bridge.identity_tombstone_irreversible": "f503c89dc29e4dec50bc0deb6a0b911e01fe52180bb42123d802b516d4af2ace",
-  "LeanRein.Bridge.isSafeTargetRef_refines": "5fb739889185a8f72ff84ad8dbbc331ee9a3f8d6a0ff5ec5c5827cbdbc7f5f56",
-  "LeanRein.Bridge.isValidPeerConnectorSpec_refines": "112eb2763e9fbb126c4526d8d3d2c2e3d748f5d59f1e89beebe50d48b26cbdc1",
-  "LeanRein.Bridge.loop_bounded_scan_guard": "0355c2e7f329820b81399b77d6f1b6b65475f2ea0fd3618bb9e6dd31cb06789e",
-  "LeanRein.Bridge.loop_progress_scan_guard": "ff073272cadb8d9c12eeffd4d99f30c9db2b589b6cf0235503488fa53fecfe30",
-  "LeanRein.Bridge.loop_retry_step_guard": "fb6edd6838f2e46252486f7652b2100c593daaacd5a05e82ec6b315deb8bc4c2",
-  "LeanRein.Bridge.matchesReleaseRecheck_refines": "96474dd7409fa2efe62ac1ad6a4af0eb2100222298187074e939a36d913a7330",
-  "LeanRein.Bridge.merge_policy_guard": "711697779cc0336cf98f69c2fc9464f403b3f5407780575fd1f9fa0851797d49",
-  "LeanRein.Bridge.owner_playbook_guard": "b64b49d780054aac0bf5010b392e86e65886a7c3923b766824714a8088de0b85",
-  "LeanRein.Bridge.pair_device_guard": "362c4bbb70087e011b280ced4822d224aca4610f748dec1e72004e0687f38c23",
-  "LeanRein.Bridge.peer_joint_refund_guard_sound": "d7c0daf3bcb45ed29f56215157f51dbdc4a27d143e387f552051ffc29b5e7f2b",
-  "LeanRein.Bridge.reconcile_chain_balance_safe": "0409855c69b4b8a33eac8d73f1f2e0866781c8ab826198e04213893110dfda2b",
-  "LeanRein.Bridge.releaseReceiptsFrozen_refines": "4eec45e93cd04d9b1fb03c8113b04ea14ffcbf9d1fde4b5daad3c95cfec54d0a",
-  "LeanRein.Bridge.release_receipts_guard": "ef8d713dc68dd1c7b9e369f36797dfc24aa973017f9a22af76c9311d33801374",
-  "LeanRein.Bridge.release_recheck_guard": "3bf70edf90e43364049c16eebe8247b0464efe84b7f0b2735cc46297c3e8645a",
-  "LeanRein.Bridge.release_recheck_result_guard": "763e8f69b6984fe9a891d5cb4d758fd6aa0b0b807f98c4e87ee705745668a2a3",
-  "LeanRein.Bridge.replay_classify_decision_closed": "68a14e29996a465aa212f45113821345526afc4a85b821d0f416790ff3343ca4",
-  "LeanRein.Bridge.replay_compare_fingerprint_guard": "39ea046474cc95e7b5cb9e0625fc1f70cebb355b5c9d9a997d6096ba92eaa310",
-  "LeanRein.Bridge.shouldYankRelease_refines": "7b3863d19b55158a2363b45da7003674bb92037ec7d3fc2606a7ca3bf6564fd8",
-  "LeanRein.Bridge.space_external_egress_guard": "cd717562e754b6d752ac173486b99833c350bba556fda9ad1364496c11a0da20",
-  "LeanRein.Bridge.space_join_member_guard": "66f9337556e35ac6931552dfdbb4d7a87dd2375ecf435dded95872bb40d1ef46",
-  "LeanRein.Bridge.v132_prefix_origin_not_refines": "bf14ecfc18e02829945f4c9e6b70d9e6db90ed2ea5b9365e602da7368082c595",
-  "LeanRein.Bridge.verdict_guard": "4265d1a9547ba42772ecb8169db112a5de9783bf5f57567075965f08355ea111",
-  "LeanRein.Bridge.verdict_refines": "78bf995ebc454db7c31cebb481196f8f9053fb8c27c2c91dd4ccad532e07cee5",
-  "LeanRein.Bridge.verifyHardwareBiometric_refines": "904c2c0820997b5f28c35f32a7ca9723807bf44dcd6302990c862ea516e5f729",
-  "LeanRein.Bridge.verifyOriginExact_refines": "ddbae54688ac8baae6e094bdfafae081e94a66b17dad1a08cb0c63e1d605c221",
-  "LeanRein.BudgetLedger.no_overspend": "96a05b0da8ef710a640cc8762a5da912fddd8b2467b6b415ad63311ec2411991",
-  "LeanRein.BudgetLedger.parallel_unsettled_blocks_overrun": "96061fb69306de90cfa3c22e845dd1ecbaff98258a2dff5c61b56b7d242467aa",
-  "LeanRein.BudgetLedger.quota_evacuates_before_exhaustion": "166a932679d73e5ee1dbb02c42c501920b7bdf1ef5dfff590872197295c9a32e",
-  "LeanRein.BudgetLedger.tier3_automation_cap_clamps_down": "70df7aa57be34386ef7a8dd06c2ed19ca73f5519107f443dde54cadcbf63fcde",
-  "LeanRein.BudgetLedger.unknown_outcome_no_refund_and_conserves": "24a38749a99c04a81da630314859d9df5708bbd653a3acdad6b545ed0dbad46d",
-  "LeanRein.CapabilityRouter.egress_no_leak": "cb7c35dd1e5bd51e4fca8cc9c9fa3db860f2e81dceb310773d527f91d06b941f",
-  "LeanRein.CapabilityRouter.transport_zone_sound": "6d6763597fe8ac2e5f050a661eb2b228c3bc3a7e58c5f8dd940e8a1f510796b1",
-  "LeanRein.ClientSurface.approval_bound": "4e8a58c3fd54bb81359f250297a979c84a8dda492be2991c31f2df6b805ca8a8",
-  "LeanRein.ClientSurface.cancel_preserves_terminal": "dfd41b4977339e7e2c25e414371b000e4524cabe7cd986dbe8093578a55a1dfe",
-  "LeanRein.ClientSurface.cursor_never_regresses": "55584fb21fb0d0dccd48e4b89671aaaa7c763c65db7f8633ca9ccdde1fdb05bf",
-  "LeanRein.ClientSurface.override_requires_review": "7cd84c9bcf40d4aecb9bf4cbda8285a9a292289eb349991db6d052942db92af8",
-  "LeanRein.ClientSurface.read_only_ceiling": "1804a83aeb0c5e7cf1f1847385ce8d8dc650cfc5c86d450d40de8e93f1684918",
-  "LeanRein.ClientSurface.replay_is_idempotent": "bea15e7ea8874f7d5bddd9aadbffafb4c19cc35b14ef23c6d5580f4680914162",
-  "LeanRein.ClientSurface.success_is_confirmed": "4660900f8f279215b54e130d16aad745b0e8cd60c57c6f5c0bd4c7483e203c56",
-  "LeanRein.ConfigSchema.canonical_leaf_count": "9c43d761bdb0cd83e98ee754e68fae7a5f0990e592684d39f1f14cd0d0a80486",
-  "LeanRein.ConfigSchema.ceiling_idempotent": "e85993ec7bedb3c16ad13fa88cca2cce29184577945e26f6c19abf218da6c5a8",
-  "LeanRein.ConfigSchema.ceiling_monotone": "21769b47d0b091ffbdaaa5cde3b2875dd53c64d21c802007ee38db298f0d908c",
-  "LeanRein.Constants.loop_and_ttl_cliffs_sound": "26e00dd1f37112c710ff4a334d17433afc7db727480fc9b0d2e5502d36fbb6fb",
-  "LeanRein.Constants.playbook_and_merge_policy_cliffs_sound": "48194a684e0ca86cca932946779ad46f181edad6b3841fb6ee9d6cbd2c11566d",
-  "LeanRein.Constants.risk_cliffs_strictly_ordered": "b8c05a9b6c46bb994278b2211a8a2879c6bca8b98b0f66509e7746130ab9ffae",
-  "LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed": "a1600bff09705908c6684cf5e068c735efaa3be4e4836c58b5885ce65dc227b1",
-  "LeanRein.GoRefinement.go_compute_risk_refines_spec": "393619dc901579538a7ecaa77aa1c71a118e7bb16858e39040280c437b3d543a",
-  "LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed": "67f12cfa854609f069d1f86c2b859410a387519a755665e60116be6d2bb64425",
-  "LeanRein.HashEdit.atomic_preserve_on_mismatch": "ccf47978c27af350fb840ca2d5e4285e05a13cbb7c01e45758d9d5a6479b433c",
-  "LeanRein.HashEdit.rewind_restores_exact_tree": "9b25797c05704e573b1106931d7e605ae512d7f6a534d0bdc4c45fa9ffd7d45d",
-  "LeanRein.LoopGuards.bounded_scan_measure_decreases": "a1d7aed7cc2e06325ce181fd1c35c5c167d08d4f8fccf61036ae3714ef899b6b",
-  "LeanRein.LoopGuards.bounded_scan_terminates": "0adf88532fdd6d5332830e24e77c35db0d342bdfc92023cd56edb0684c1cb341",
-  "LeanRein.LoopGuards.progress_scan_halts_on_overflow": "d5069f79559621cab9e7460844a1f29f1ef9b3f34b791d00c1572982a9c4127e",
-  "LeanRein.LoopGuards.progress_scan_terminates_at_limit": "7a00254cd5db7322b6aeea3309425ba8de532ab74bafcacb999392eb7e4737c1",
-  "LeanRein.LoopGuards.retry_loop_halts_non_retryable": "34feb9f2d6240013955542f1f51aaf90473be8c050048c591b09bd46a74ecc38",
-  "LeanRein.LoopGuards.retry_loop_terminates_at_cap": "0f7bd8c69c6c2180e1fee826aedb0cf1604246d98b5d9dcf9259f47b58b84860",
-  "LeanRein.LoopGuards.retry_measure_decreases": "b8f31cda1be8b91b93da5309f712e0d11b72c585ebfb21857499f8b4811b27ba",
-  "LeanRein.LoopGuards.stall_step_halts_after_warn_or_cliff": "74133fdd9873a7be4fc2a9cfbf4b7c0839b8deea684001baa7eea369e997a993",
-  "LeanRein.OracleKernel.egress_all_36_kernel_sound": "9b38389be178fc9a9ff313e7a68edc10ba32b2360bd374dc86aaf1a46e3a943d",
-  "LeanRein.OracleKernel.risk_all_480_kernel_sound": "bc8ea7e15e31688ef2cdd0369526bc0ac5c29bb80fc48bb5099ed3294183a2c7",
-  "LeanRein.Policy.CanPreparePeerDispatchEgress.correct": "af28811a1682ef7f6ce244cd6d33e0cbbf8de7c1bf0ff9104805c26e724d39c3",
-  "LeanRein.Policy.CanRecordCanary.correct": "4f948ff53e033628ea677b9be66bc7e8ed4030c07d07af48bc42b1603752da78",
-  "LeanRein.Policy.CanResumeParkedRun.correct": "6b3b4a1aad70878c585a297e9d01f81b27ada9f5ae6079a5bc9ba7cf735edf0c",
-  "LeanRein.Policy.CanReturnToolArtifact.correct": "f019b3ec87cd690b9d7d0aeaa0c381ae424017695acd5499f1ff645211bd9e80",
-  "LeanRein.Policy.CanUpdatePeerDispatchEgress.correct": "a796144103d8315c0cf419bb572acb59446393601e2b341d53f323d928ab039c",
-  "LeanRein.Policy.ClampTaintRank.correct": "432513b3b7d1a04ba36b68a5ecb2753957560fe73f53c2651a895dca5304b811",
-  "LeanRein.Policy.IsTerminalRunStatus.correct": "ac6b1c382d388785c5ec0ef917324e68a25cc4d9747c3fa442866d971691dc15",
-  "LeanRein.Policy.IsValidPeerConnectorSpec.correct": "0a9dde0d1a5daede71c84b2e7df18350f7b8d36b56cc2ba5b8b86db6af368db8",
-  "LeanRein.Policy.approval_delegated_release_forbids_external_taint": "8d10c721c43e4db5dbbd1ead40ac44a1525258fb2a8049c76e8dc45d80e9a4ee",
-  "LeanRein.Policy.approval_high_risk_interactive_requires_biometric": "5ba8f87eb7c19dd93c53faaec0f32cc412af26b15cfa211b3c2bddada3456ec1",
-  "LeanRein.Policy.approval_non_human_denied": "f976ad295c014081545d5cf4e093282bb77a5e1a6770c376f4ddb0eab5a49814",
-  "LeanRein.Policy.approval_protected_scope_requires_owner": "e654b4562f10647a1ec3522c148f3e8682e2fd60b1bbe82e0ad7376f1b8572b5",
-  "LeanRein.Policy.approval_trust_core_requires_visual_diff": "cca3626fac0ae5b68e23f8b9953257eb0b558bdc60136f45b0b8c5102702e92d",
-  "LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl": "71cd631ba0fe1146e3494bfe8ce8f849aea165b197f9adc26f9b49ae089192f5",
-  "LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff": "0820a7c5b32dee6a8aeb9a34455c4be3b92c0e2a30a582c946f6b5eadf94f126",
-  "LeanRein.Policy.pair_device_wearable_forbids_visual_diff": "2f8c3091b5c5621d1261e14c32d5401c65297771110e38b42f638d270618968b",
-  "LeanRein.Policy.peer_acp_requires_owner": "6a278100d5b848264e306a423ed636afb029e096f5e95b31ee6c237ea6b0a12f",
-  "LeanRein.Policy.peer_cloud_both_axes": "9ac00b8a6ea9c45445bc60b6bbeaa62e543ac8f5dd3f93438e8cda5b45a05999",
-  "LeanRein.Policy.peer_disabled_denied": "0f3fcac6da22f48df9392b3de5d39f93b6114a63a4e0bed756e6dc17190ac8bd",
-  "LeanRein.Policy.peer_settlement_after_revocation": "acd0cc9e286a5c7a87c111befb77164bfcb65276175ad8581c3f47d893f66dfa",
-  "LeanRein.Policy.peer_update_preserves_binding": "0b93c83076f22490ed8245ac83f8323c950caf4503517a988e56c386626f7f2b",
-  "LeanRein.Policy.space_cloud_and_acp_forbid_worktree": "3d9592ea23dcb417a612f5e9a9a36bb85d57fed48f17cfe657dd07750d846801",
-  "LeanRein.Policy.space_external_requires_both_egress_axes": "6add0b1ceb6e5499bff463a39fb190a09139d08f4dc64bd3b740d5fb81b092d4",
-  "LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows": "5535555a3ab856aad4b1e90d04b0fe4123e35d9904b29b255aeefc9d0d3e4625",
-  "LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique": "6459b9d88eb7250169739afbfee98dfb8c3af292ca6d956dd0f28328b436191b",
-  "LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves": "a1cc1c57bdf2d1543f418df224274644e84a79ee2ba25eb974532bca342bfaba",
-  "LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger": "3826b796c22d4a5ab35e7b70f3d99fa05ccbd571a9b8fc3168c77d5ea63d1373",
-  "LeanRein.RelationalSqlSpec.relational_fork_cte_monotone": "f9f92e9e4d3c4c2ac6abadbf289b29f9781c1818aae37ca93f4ee53731ec58f3",
-  "LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated": "161d5f47576a46dd4d838a0d4df4d5669bc9a95e3f1b7ecdd3265345e2438a95",
-  "LeanRein.RelationalSqlSpec.relational_usage_summary_conserves": "c7707e913753e27e6255e40550f0e322580df48e12ef43e66fe0e80ce9bfce4a",
-  "LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match": "55746a02f0ec613afc766d3ede8b20a18e87354e2b9ffa97fa8447b6f35d26f6",
-  "LeanRein.ReplayAudit.replay_compare_symmetric": "85fe261f05d3f2961dd39b48e0ef1ef266ce2bdc92128befbefbdc079b66ab27",
-  "LeanRein.ReplayAudit.replay_decision_class_closed": "41a2c0c316986ad468b5c799a9a0a0eb0e1243eb07e2d0a3b83a82f7844ceb8b",
-  "LeanRein.ReplayAudit.replay_decision_class_exclusive": "1a19e035dbe37f6b11f620ff1a80af8f833c24d0cb9955ba0275668a88e92b1c",
-  "LeanRein.ReplayAudit.replay_metrics_independent": "027bf76da63f67541bcdd8998a242f01b78f855bcb12c0e641e437377e585fbe",
-  "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty": "1498413d32966014325c8fc3f462bddc0290f8e38dbddeeb00e77703704a48aa",
-  "LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete": "acea36fcf228b1583d79cc2b101a143be254a32bb00068eba64e11a96936b72e",
-  "LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval": "f4802bc111fe9142406f29b99c1f60d1bcecc29f7f0848a7ad904498fc8bf60b",
-  "LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade": "63ab77b3689fe9f639a07916553020cd7b4437b89deae1b0cc72c4ce2a57734b",
-  "LeanRein.SSOTIr.all_fsm_terminals_absorbing": "eea51edfa33e517105791edfe55723bb1fe4d53c56ad4bf004c80a9ce5835df9",
-  "LeanRein.SSOTIr.all_fsms_well_formed": "5e6df47d98c0ee1b58b60dc79fa31d7f53422ac2771b81c34bf5bc3ed9efae7f",
-  "LeanRein.SSOTIr.approvals_pending_only_transitions": "9ae7bde1269ccbb4369189ea4b422c3dba1a4b4fb65855ebb3574a2e71533642",
-  "LeanRein.SSOTIr.ast_wiring_covers_all_fsms": "11ed2b5ec662585694aa1b41818636de25588adae9e27ae3c26c81cbc1b48d91",
-  "LeanRein.SSOTIr.collab_chain_terminals_absorbing": "10cfd459b1d8e16697855b52b1e33e0a4f29a93b622a9f0392955ba38006535d",
-  "LeanRein.SSOTIr.editor_changed_iff": "4d3c5257bc3da5cba5326d8496228e6fab520723fa0b4d2fcda5838168568598",
-  "LeanRein.SSOTIr.editor_epoch_increases": "4be2976c0efd8b01bcb8bf51e35f969ed4689e50a5102c48e07257bfc475a492",
-  "LeanRein.SSOTIr.editor_epoch_nondecreasing": "a6e6c0d6bd83473c6516d614c644afcc6d8a125832fef740e581e831587d9e58",
-  "LeanRein.SSOTIr.effect_terminal_and_reconcile_sound": "ed701f30a7108aa7aa53243d680ae73fbe725ac4e0128134cfd924c24a355d3d",
-  "LeanRein.SSOTIr.first_publication_requires_stamp": "61b5aef1ba8d0c76c22801847d98ef2f9273c106f36f3638fd169033e2088c17",
-  "LeanRein.SSOTIr.merge_queue_terminals_absorbing": "e324738c1de332cc6665c8908ba1c0d428800ee797c4af221f00fa86f254053a",
-  "LeanRein.SSOTIr.paired_devices_revoked_absorbing": "78f63fa14c585a64c248f26463987a35fa746ad1fd8777c6f090e0bb786c67e8",
-  "LeanRein.SSOTIr.peer_joint_budget_reject_zero_res": "230bbe7eb77bc7e71060e5033909d879b9bbf30c20dba8097edd656d1329c23e",
-  "LeanRein.SSOTIr.peer_joint_no_orphan_reserved": "8bab3b5c556e04cd21fbf5710f6ae0f5335d241cd5d9ae6ad97475cbd79edc47",
-  "LeanRein.SSOTIr.peer_joint_recovery_idempotent": "936d567ef50f833b2324f2f46f33b7dbda7e4dd865b3a65b212e8b966a4c6258",
-  "LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile": "5a4fc53436f3361af1c98b4883964fae23c67399f3e91461fb6cc1d16ab199fa",
-  "LeanRein.SSOTIr.publication_timestamp_permanent": "f234a8b32645716a6a29e6b37abe4066c567d75201af409a45b3a7f55d9bee19",
-  "LeanRein.SSOTIr.recheck_agrees_with_approval": "c36405e6273b7ab3bc5c15c1a4ade5ff4c961509aaf1a710493790fc9649fb05",
-  "LeanRein.SSOTIr.recheck_published_failures_only": "5ca350152a2dc43b930ddacb43fc0816d9c7f2e14f823a5e226f8eaf45a62a8e",
-  "LeanRein.SSOTIr.recheck_result_exact": "f19adf621f425c86114802b24361d3dd5e502ee9f1b8610ca7c09378b7e4ee26",
-  "LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only": "04db7b8990685c702e6d42450e506513db026e4d180cbd6f49b5c391f75b3836",
-  "LeanRein.SSOTIr.round_connector_priority": "452bc5f3a315895f9900bcf26e1a6a303e52f45d5397a2ee3c0a9482f2d5fb92",
-  "LeanRein.SSOTIr.round_immutable": "4eb07c6d5a59a1e70789b7d9aaba858285eebc2123e8457ea5766125bd34e7d0",
-  "LeanRein.SSOTIr.round_insert_iff": "a5baf06f5f283d5a1d7fc0c8130c6692abdede804c51b516f1cd97e9200b8779",
-  "LeanRein.SSOTIr.round_recorded_fallback": "461dfa681930657fa27786b9769be4b2b69e6624da2ff164c7394740beb82475",
-  "LeanRein.SSOTIr.round_without_binding": "84909923dff0f5f016be2a98bc292870fc2f32b34517f5344597d35b69bd76d6",
-  "LeanRein.SSOTIr.run_reconcile_cancel_only": "eb5991fdc6a72e107ccac01a79e4667c96cc67c30c28e5310279a98b6aac3cd6",
-  "LeanRein.SSOTIr.run_reconcile_cannot_step": "0ad09e91c7c266efbe9b06200f9562b055e1415946338c9d651b2f60694eefb9",
-  "LeanRein.SSOTIr.schema_enum_registry_complete": "93d94707781ffb0176efea0fe415803e3398e565bf8de94cca6d4a3eedbfd79d",
-  "LeanRein.SSOTIr.signing_deadline": "045c96265654acb4ddc365ade2dcfae4c5cc860e7c3cd344a6cfe3181cd3cdba",
-  "LeanRein.SSOTIr.taint_domain_strictly_ranked": "7b3dd9e4574cbeeb8e04dd7cffc173d2f71140a599fed81975477a79cf5c43e4",
-  "LeanRein.SSOTIr.usage_ledger_reserved_only_transitions": "a1c2d0394dad21e617f3c6be3e80189357aeafa6349a20addce0a13cc9d29178",
-  "LeanRein.SSOTIr.verdict_requires_independent_reviewer": "6aab8e175bc16210c59a89ec887d0354dc9b5ab3e3f655d8e40f138550ec0e73",
-  "LeanRein.SSOTIr.withdrawn_receipts_follow_history": "256c7d993ee8b4b1087e905ee0bf7e7818b11104feefad1c6af930a1b71856a7",
-  "LeanRein.SessionRun.fork_point_in_time_isolated": "31c6650187337979f4ca93a00fbc3b3a047c37cf578d7315d7c384eff1e48cfd",
-  "LeanRein.SessionRun.multi_level_fork_preserves_ancestry": "671c9db9bec0b1f689b3991e8a63fbf51a02718766e98af17f1a60eea3e6d257",
-  "LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel": "badb26d31e48faa470c671c0dc3d78fe62e1e916c024f283510091b817126f55",
-  "LeanRein.SessionRun.packet_files_confined": "e0cdb3d3916f71859178daa7d70a0915c8a3afbdccace7305b61fb65fbe793c2",
-  "LeanRein.SessionRun.share_same_project_and_frozen": "55df7bb5083973d13d02dc1958b4f76e2a8e6aa60568dc512eef295601f6f4c2",
-  "LeanRein.SessionRun.tombstone_irreversible": "1a6eb41ed9a198f45bdb5643717ad83875fc400ed901cd18717eb132bcef0705",
-  "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent": "176dd4c2c699aa282ee84065119a5bc6496b1eb74deb84be1d04b6ebc92aadea",
-  "LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm": "e19a566d33342ba508cf324c7cffe13947ce69ca3b60a193a1050bf95409a92f",
-  "LeanRein.StatefulConformance.stateful_step_preserves_invariants": "5d377dfa57ba7f2091bac27c8b426a3be146414043a9c7b5d573e4d0bf3f0169",
-  "LeanRein.StatefulConformance.stateful_trace_preserves_invariants": "ea13043d3375a0646c9934121af2889a0e3ca624e2f244835758b7998ea0694e",
-  "LeanRein.StatementAbort.allowed_writes_both": "27cec0c6d0fa668042b1d873d83d72714eace4d911995409e06dc26912a44c71",
-  "LeanRein.StatementAbort.rejected_can_continue": "89a91edfa296aa0d1e7b8bff60c90855f2fd0ad810d3eb46241654e28f42040a",
-  "LeanRein.StatementAbort.rejected_restores_statement": "0cd0621462bcc7136dbba8f48ec3197b171fbd6926b24c8c8fabe9ffdb1252c0",
-  "LeanRein.WebPilot.login_active": "9c53b466e2457b7d49a853154cfe3b2b170e34a0ceaeb611f9c7149e9bbbb00d",
-  "LeanRein.WebPilot.owned_write": "8379a24203383c1dee1fa3d5d19cd6043c73cd5982d0e7676cbcd0c89477b753",
-  "LeanRein.WebPilot.replay": "d5cff2a2ac6d586210b38a995df22ca51e8a11f7ff2cb87bcd2268805683d62b"
+  "LeanRein.AgentLoop.hop_limit_safe_checkpoint": {
+    "closure_sha256": "279ee0fb01e6afe6b324d88656719184c6361197d4df452afc5ae8eb374ffb54",
+    "statement_sha256": "ba92dd37b244174201d07f6e4b41d723701a8f45bb8371a113febaba1d0529a3"
+  },
+  "LeanRein.AgentLoop.stall_halts_after_warning": {
+    "closure_sha256": "36b737daca0a509ea526c76a8ce441937411c7aa80d8e967274dce0a3f6d2ab3",
+    "statement_sha256": "90342d975db0f4dea8dd2897eb484f0a8caf4e66c460294564ae7a2f32e4ee96"
+  },
+  "LeanRein.AgentLoop.terminates": {
+    "closure_sha256": "8d6298e6cb33df0fe12942e1beef4a91c2c3b621d5adf8978600155fc6539363",
+    "statement_sha256": "cdb6d4bd89f2aa8cd9de08c5d1fad0cbf46ec64df685b2c99f4651a63a75e5c9"
+  },
+  "LeanRein.ApprovalAcl.cross_family_quorum_sound": {
+    "closure_sha256": "a3e0bf55e2f84f4077f7877484933c2b6b205de9019a58ff2833287c6ae7e9a9",
+    "statement_sha256": "48ddd93358956f5571d9706f31d10cdbd3724a3c727ca34e114c871da88ba5dc"
+  },
+  "LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release": {
+    "closure_sha256": "9bdf241159b90850da1af4996a4da6b7ccf630df2b1ba021ba9133935ab7a11a",
+    "statement_sha256": "561554b16143da5ddf2bb63e2a933271cffe840bc8d64e7c8ac41d58107d39b4"
+  },
+  "LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge": {
+    "closure_sha256": "392299f3f7379c99a8274a487ac597b9063966300d4e28140194c08879d017b8",
+    "statement_sha256": "73a27ac7c1cacfdd78c19baba6e4ea5dc6857db476b0b7e80e6942d077525967"
+  },
+  "LeanRein.ApprovalAcl.memory_write_taint_join_monotone": {
+    "closure_sha256": "78b6dd8f57b9ae801a7027b0b8aef923df3cbbce5498022ff6712cd2a4f96f3d",
+    "statement_sha256": "a5201050197c2382a669add77d12d5d315dea84b23837d68f97109627783a408"
+  },
+  "LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks": {
+    "closure_sha256": "13136d420b2190809f0d3a57e09ff405db816ab51e2852cb2f7bbf34e795bd7c",
+    "statement_sha256": "57cad896d4de9938ab931b24824c684659c723f60cec6ac5c57789eb07005864"
+  },
+  "LeanRein.ApprovalAcl.taint_monotonic": {
+    "closure_sha256": "caf286873c8a1b208971151d9bfd04e6fd4ab241f9c95f42a988b8ff6b822fcb",
+    "statement_sha256": "8a593ff3d4dc58836900d89394345f9d4ab09a348b74ee907c8fcedc6f7c4949"
+  },
+  "LeanRein.ApprovalAcl.write_local_no_approval_fatigue": {
+    "closure_sha256": "214ab74582155f31f0525a636ea45e36df429451103bc1603a026905df3cfb30",
+    "statement_sha256": "584e4ffbb8a62409316c7eda65d90adcc74fdf20bee9ac4ad990b97149c95f4b"
+  },
+  "LeanRein.Bridge.allowExternalEffect_refines": {
+    "closure_sha256": "c5fefd3a92430e1c363a46d4795d8b00c1b590cecc93eca128d04bde5961ce98",
+    "statement_sha256": "9d03d6c84ebdda846be0e838ed29a4f21fed82252bf4313d135b62eebe653189"
+  },
+  "LeanRein.Bridge.approval_delegated_guard": {
+    "closure_sha256": "e42af4bfe0d49774085e73b0f96052a4614b4fb89871a86324cf4f2db597c94b",
+    "statement_sha256": "92d1350f15f5467a65371375712207163aa9b86d88b8f22fb07d23a232568f72"
+  },
+  "LeanRein.Bridge.approval_device_key_guard": {
+    "closure_sha256": "d7bd6c540658438aaefcb089cfc546370c62736cd62c57a6ec835f146d78b3e8",
+    "statement_sha256": "e27722406169374fcc3b0691f99391bec36fb8dc3be2dbfce34d0241e3c72158"
+  },
+  "LeanRein.Bridge.approval_hardware_device_kind_guard": {
+    "closure_sha256": "0e15e01cb3c9fb177e0860475da45f8755b8d29b467b33cffbc1e2ebbc473024",
+    "statement_sha256": "97b2a47343eb20c2de6af4a86e76590b990cfbd493bdca4d24ea3e8e92c9e64f"
+  },
+  "LeanRein.Bridge.approval_interactive_guard": {
+    "closure_sha256": "11f5a06ea1f01172f7607f87e34311dfdcf839360d6440a0c75abb1d224105d0",
+    "statement_sha256": "006b3ce03ae4d968e13d3a5658c76e19e4304ac79152f782795f91e35d26549c"
+  },
+  "LeanRein.Bridge.approval_session_token_guard": {
+    "closure_sha256": "8bae73cc15677fa9f31e8c447a50a65282e6e7277eda295279bd9281194bd0d0",
+    "statement_sha256": "f50e25c6b74ea1c3b6b6627bd045b1bec1342679fa486e26ed6ba55125d0d0fd"
+  },
+  "LeanRein.Bridge.budget_bounded_settlement_conserves": {
+    "closure_sha256": "bccf0ecce21ab8cb3e19c9e352709932b66661e646e09ba4fed173081a0e72b8",
+    "statement_sha256": "3ba59c7b7fed1dc2edd134c96ee245946632ce393cb8c4df0c1ed26bd47072eb"
+  },
+  "LeanRein.Bridge.budget_chain_reserved_nonneg": {
+    "closure_sha256": "1fd45a2bca024a620709c9fd56cde3dbe2207f23afd786e007c24e096f399dd8",
+    "statement_sha256": "489945f19b81af9c83f0e54243918a15f638a204aa3e29c4b652e87d70ddef3e"
+  },
+  "LeanRein.Bridge.budget_project_airgap_and_cap": {
+    "closure_sha256": "2ff6972104f2d1581ca1493b99bd25df2996ec47cda905623088a6779196942c",
+    "statement_sha256": "d9d4aea88ad93c71952223ed862826b8ac241fe7f76c46da457149e57d8c61d7"
+  },
+  "LeanRein.Bridge.budget_quota_evacuate_cliff": {
+    "closure_sha256": "d0f2b2b550e0ba274fa50b0ba8ea3aad27514750f7762af94831f651bb9dbad6",
+    "statement_sha256": "13f46e9c57ad88f5e686d948080f99bf1f8a07ca3acfdf287b620aa5066f73c3"
+  },
+  "LeanRein.Bridge.canAuthorizeApprovalDelegated_refines": {
+    "closure_sha256": "7dc18d1fbe1a6908aac4620d2b393396a5d7aad5ff7dd32c4294b4cc38320fb5",
+    "statement_sha256": "c0b5f55a187698a24c163b94a7471e3e06526fe03bac8bd91bc3947bdffcddaa"
+  },
+  "LeanRein.Bridge.canDecideApprovalRole_refines": {
+    "closure_sha256": "bacd090d37210711a52b34ef07d95cf93681cbc82b197757b82e36795cb542bc",
+    "statement_sha256": "8debc160bea924c9d731b4825342537c182d3713cd8d9895a60531a381567377"
+  },
+  "LeanRein.Bridge.canJoinSpaceMember_refines": {
+    "closure_sha256": "868478dc5d9ec4b3c6059fbce1f9b65f092a6d42a2fac8a9eb2bc85c66b15764",
+    "statement_sha256": "4b03a3a022a769481cfc7b6653c289f4476840eeeebbb0f407330719bb9c9c95"
+  },
+  "LeanRein.Bridge.canPairDevice_refines": {
+    "closure_sha256": "7b1dfa9f298e4e450c0250cb0192c3d3fd5d8e553bf948870b083d89cc9d6ca4",
+    "statement_sha256": "8fc69de63f0c53f004e568fedcd000221baeafd1c623149ea399ed3be61cc5c9"
+  },
+  "LeanRein.Bridge.canPreparePeerDispatchEgress_refines": {
+    "closure_sha256": "2485f6ab5a1978431ec383be3ad609f1040421cc1a332abd6766ad7c276a16df",
+    "statement_sha256": "e246f6f9a504094d0d8e553cee909d7d54039683b685b1d579ba74c6acac2dcf"
+  },
+  "LeanRein.Bridge.canRefundOnCancel_refines": {
+    "closure_sha256": "0046d3b1ba6e8097226c938d45ab8f61bde9201a724951dded55c54525ced1a3",
+    "statement_sha256": "77e719a11de92339a5071a9df0469c6ad482298c423492327ba4f3992a4d12fa"
+  },
+  "LeanRein.Bridge.canSetChainEditor_refines": {
+    "closure_sha256": "ef9268766046b14be25ab25c9421f709a1086b29e8b57ab06e795c36c9a7c6d5",
+    "statement_sha256": "1bf6dc37f8887956699a0873623dabe68253cfbbdac68211d7b1c0267a735d5b"
+  },
+  "LeanRein.Bridge.canUpdatePeerDispatchEgress_refines": {
+    "closure_sha256": "7847933dd970ea09d8d841f05507039f4561297d67d3ee046aac4be98142977c",
+    "statement_sha256": "c84450ad89c3d5ab18d512153b7889b07ce0873fa82721120553d02cc6331549"
+  },
+  "LeanRein.Bridge.canWriteCollabRound_refines": {
+    "closure_sha256": "869b70f678e11c10fc9c52022423646bf55c8115b1862c879b811afe3db23bf3",
+    "statement_sha256": "c44387d138e93138210ad595760489ca24c5dc07bebec130d4b01a1565e2e51b"
+  },
+  "LeanRein.Bridge.chain_editor_guard": {
+    "closure_sha256": "9996bd00853d8e96e8a7148e56a491dd8bfccf30c2bbae778d62668f92cf1540",
+    "statement_sha256": "ca654d0567074b4ba1e9bf4a164a11fd1b5fd426ae868a680f348ef6236f856d"
+  },
+  "LeanRein.Bridge.clampPositiveCap_refines": {
+    "closure_sha256": "c23f089980e78c40b2be569ec69351fae59284214ef7b8eec2281776c701de41",
+    "statement_sha256": "a6f7d2fef0ccaf8f7c1c5bfab45bd28eb07669adaaa2b440ec18b216943565c9"
+  },
+  "LeanRein.Bridge.collab_round_guard": {
+    "closure_sha256": "a3b1b5699fb07de87ae720e9f2e45b1a15049941589cc338a40d9f378e4a4865",
+    "statement_sha256": "b0f49ad42e9996b8116c6a5d6fbf73e5b77708d01ef715b60bdf405381af04bb"
+  },
+  "LeanRein.Bridge.escalateTaintRank_refines": {
+    "closure_sha256": "c8680ba0ef29a2540bd822749a25442e142d11a8a31b61595d3928199ad5b9fa",
+    "statement_sha256": "cc0fdc8ea1407828eca73ae773d77bab82bb5110e9c6021088b67b9d49d406de"
+  },
+  "LeanRein.Bridge.finalized_total_complete": {
+    "closure_sha256": "fdbaa85a7f23a770a3f7e5fde7b405398066f346f29cb7a5e1b4d10d3df20ae2",
+    "statement_sha256": "1fc5cf18d2b26e8f7e6fc8d685bb9264d0edfeba392834d6c6c8a5452cd57db5"
+  },
+  "LeanRein.Bridge.finalized_total_guard": {
+    "closure_sha256": "4fd1d4aea9c29071edad891cbd7269dde52f3ea843b86904ac72431b0eea0831",
+    "statement_sha256": "2d8e1182b4835bac04e8e3d586dc9aec4465005ce469f6205209203dd2a99d79"
+  },
+  "LeanRein.Bridge.fsm_approval_pending_only": {
+    "closure_sha256": "240bf1cb03046b8347051c55046de49f3e2ee069fbc0e7072212ca5fca5b6ef3",
+    "statement_sha256": "7f250e32ea5e4d5afeb47f074d2d0b635132dfd44379180288f0b13b8d3796bb"
+  },
+  "LeanRein.Bridge.fsm_collab_chain_terminal": {
+    "closure_sha256": "5d3c076858f8763ccd4ddee92ad7fe9840b16a642f7d16f1d25cfb017890483b",
+    "statement_sha256": "6967256bffd702d5d15723a2920c65ba774e5529981d34ba0bf73e0f4f69edc4"
+  },
+  "LeanRein.Bridge.fsm_collab_chain_transitions": {
+    "closure_sha256": "22944165971d216b29867c8bc5d4cc1fd41cb0e5573e7af850afedd88e6eb26d",
+    "statement_sha256": "599c5ca87adc97928aefab6d6581702ebc86c9d81557fce6199606bcc5243c07"
+  },
+  "LeanRein.Bridge.fsm_effect_canceled_immutable": {
+    "closure_sha256": "823ad44fe3635064326dd57068154d76e9a96865267b97ab0a0e41fa7fd80c6e",
+    "statement_sha256": "500069ddc57fda9fd64d9f8ff012c71092ae526472f32bd33a17cfa13b926b63"
+  },
+  "LeanRein.Bridge.fsm_merge_queue_terminal": {
+    "closure_sha256": "9d9b75f47d551245428c266d8262bf67c35615eb878c4ce9a027429caf34e136",
+    "statement_sha256": "035f3c9211e0cfb89161e29e65b6661c0997544db10c06d0dcc13bdacc9ac2b6"
+  },
+  "LeanRein.Bridge.fsm_merge_queue_transitions": {
+    "closure_sha256": "bde366c3f03faf693647471b90eda5b25f9b292ebd69c7b3a19b6fa3fc0a6b95",
+    "statement_sha256": "f57b7b91baa94be46cce8fe4af11b8a431f1b329dc30975e60092702e80cbb58"
+  },
+  "LeanRein.Bridge.fsm_paired_device_active": {
+    "closure_sha256": "924cdec2c97357bef4571aa967c7073ec85ff3e5db0a550645302de6bf5203c8",
+    "statement_sha256": "9bb7ba91899646d0d253c4144987200e1555acd0d6baedcabd24019cbf3bd5e9"
+  },
+  "LeanRein.Bridge.fsm_paired_device_terminal": {
+    "closure_sha256": "f2f2f7f102c5df9e735b29a4786aa8e440c6f8556986ea0e1851621bf44d1179",
+    "statement_sha256": "b45e4d6a6c5457ed82c61358f4a18c1720e64046b7480979fb4b65636519683f"
+  },
+  "LeanRein.Bridge.fsm_paired_device_transitions": {
+    "closure_sha256": "0a4a174eb8e2220028acfbb861c80f1d6da4e8de0b9c7f47f690380cd8ed00fb",
+    "statement_sha256": "8b0fe5aa5173327420d9ca7131eddaf82353fcde8eeb1a29c712fc016784c05a"
+  },
+  "LeanRein.Bridge.fsm_release_stage_monotonic": {
+    "closure_sha256": "15673cb562547f6f88a3c9673850c36cab1a97d50bb16cecb8a7d8e2232715e5",
+    "statement_sha256": "fc062b48aecfc5a38926040c7ff70717cf4d62139c1003902b448ae7ba3e7018"
+  },
+  "LeanRein.Bridge.fsm_release_terminal_yanked": {
+    "closure_sha256": "e334d740c4d8e02d461ad15aa421798e9eec8aab4003d8d0dd7372c3ad235909",
+    "statement_sha256": "26be4977a63b60105b463a0d253a3ebe870a23fe888d8a77d590ab75ae5af506"
+  },
+  "LeanRein.Bridge.fsm_run_can_step_guard": {
+    "closure_sha256": "119157c9daff224d395bfec6178bb32d6ad874b2c05b04914569fea52a9d1fe5",
+    "statement_sha256": "1df4b1a2a4a65267e31d86410d532f4b1b232293003c6ec9265b3eca6d0ed62b"
+  },
+  "LeanRein.Bridge.fsm_run_terminal_absorbing": {
+    "closure_sha256": "e08c0ea2f227ce66db7af3ca3ef0971c151bae1ba99c365b35013fc8c1f35309",
+    "statement_sha256": "509f025a81e85afae22251f49c2525f55499768db6d75baa82e97043fe97d8ec"
+  },
+  "LeanRein.Bridge.fsm_stall_cliff_sound": {
+    "closure_sha256": "dadb650f64fcd1aeab95f6deaf653f91008e79eb252e33d20174e593c577a1f8",
+    "statement_sha256": "92d807ff279002bdd03a77b30975cbfd59bca340df5736ae3d4a3f65fc3ce67e"
+  },
+  "LeanRein.Bridge.fsm_usage_ledger_reserved_only": {
+    "closure_sha256": "cbb9cb3d54adf456aed4043234885f03b8bf849f7f3ea25fae924b6537ca50ee",
+    "statement_sha256": "f6c953c4a5483b47fb6d8a8bdc79332189199a8977db32d3039bcd55cef8f589"
+  },
+  "LeanRein.Bridge.identity_fork_visibility": {
+    "closure_sha256": "3695402ae90a658aa34525086568a414e737227144da272745910dbf486c1482",
+    "statement_sha256": "a5ccb164f5805372e24a68c2675feaf5f9acca469502d9cb4153a5260406ce6d"
+  },
+  "LeanRein.Bridge.identity_human_role_guard": {
+    "closure_sha256": "50655ca79fd06b79c4bccf8a9e7635a1d5cca9d2f115c935bb87cac9ea69d1c2",
+    "statement_sha256": "5137380febd8281d9a3ffe9fbe3dc32c14eceb821db774b534d7eeea19289a41"
+  },
+  "LeanRein.Bridge.identity_same_project_share": {
+    "closure_sha256": "6dcbb36a4aea4b2740c93031fcd55805a222949cc3555618dd342b5b50a031cf",
+    "statement_sha256": "4d541eece665a618bf7afe6eb1bab43c3d117d3d8b6caaf487ca7b7358fab072"
+  },
+  "LeanRein.Bridge.identity_tombstone_irreversible": {
+    "closure_sha256": "0f9de85fec0190d4b2446c13647f59b0d1b567af63793fc6329ebd1e71f23b98",
+    "statement_sha256": "f503c89dc29e4dec50bc0deb6a0b911e01fe52180bb42123d802b516d4af2ace"
+  },
+  "LeanRein.Bridge.isSafeTargetRef_refines": {
+    "closure_sha256": "2eae15f6cf1b1c61b255aaa49f367cd7cdb9c59b8f063fab352fa6f76cbf0f97",
+    "statement_sha256": "5fb739889185a8f72ff84ad8dbbc331ee9a3f8d6a0ff5ec5c5827cbdbc7f5f56"
+  },
+  "LeanRein.Bridge.isValidPeerConnectorSpec_refines": {
+    "closure_sha256": "00be6ab2948ee9402b0b5a3e21b857c15922ebe61b0fe0bfea29a191fbaf48fc",
+    "statement_sha256": "112eb2763e9fbb126c4526d8d3d2c2e3d748f5d59f1e89beebe50d48b26cbdc1"
+  },
+  "LeanRein.Bridge.loop_bounded_scan_guard": {
+    "closure_sha256": "4e0dc3ce7ee5e546272472991a798335029e22ce3fd57350ccc77333ee01c517",
+    "statement_sha256": "0355c2e7f329820b81399b77d6f1b6b65475f2ea0fd3618bb9e6dd31cb06789e"
+  },
+  "LeanRein.Bridge.loop_progress_scan_guard": {
+    "closure_sha256": "b24a8c1a23718e2d3bd8ca17df60bd778b6fdc5a17c3048f5f54ec7dbad868c5",
+    "statement_sha256": "ff073272cadb8d9c12eeffd4d99f30c9db2b589b6cf0235503488fa53fecfe30"
+  },
+  "LeanRein.Bridge.loop_retry_step_guard": {
+    "closure_sha256": "0b9c9684e05212815709d9c60c09bc48771d2ac883054ebdb40b9efebc19b8e8",
+    "statement_sha256": "fb6edd6838f2e46252486f7652b2100c593daaacd5a05e82ec6b315deb8bc4c2"
+  },
+  "LeanRein.Bridge.matchesReleaseRecheck_refines": {
+    "closure_sha256": "0936aa6d4e3bd9450d04e146d0131b6f2b58acd0604adc0eec37d9ebdca03a46",
+    "statement_sha256": "96474dd7409fa2efe62ac1ad6a4af0eb2100222298187074e939a36d913a7330"
+  },
+  "LeanRein.Bridge.merge_policy_guard": {
+    "closure_sha256": "28fedf547123cddc52b4105a99cfd49470efa3216d1272b74736a21c112f6d22",
+    "statement_sha256": "711697779cc0336cf98f69c2fc9464f403b3f5407780575fd1f9fa0851797d49"
+  },
+  "LeanRein.Bridge.owner_playbook_guard": {
+    "closure_sha256": "730a21e19d7f24c72d42aa624efd665cf7f2fc606ff0900f3fb6855c14a4132d",
+    "statement_sha256": "b64b49d780054aac0bf5010b392e86e65886a7c3923b766824714a8088de0b85"
+  },
+  "LeanRein.Bridge.pair_device_guard": {
+    "closure_sha256": "a17354968fc043e7aa267b053e7c97628510cacf609ca70b435135e338d81ab6",
+    "statement_sha256": "362c4bbb70087e011b280ced4822d224aca4610f748dec1e72004e0687f38c23"
+  },
+  "LeanRein.Bridge.peer_joint_refund_guard_sound": {
+    "closure_sha256": "b0c650471dd3e0c12d5fff6c258a7fc0a16f6de250744d616aa694f5324c20a9",
+    "statement_sha256": "d7c0daf3bcb45ed29f56215157f51dbdc4a27d143e387f552051ffc29b5e7f2b"
+  },
+  "LeanRein.Bridge.reconcile_chain_balance_safe": {
+    "closure_sha256": "9a151187b369ba472f1ce73f47d284dedad59ca9286c439cf31353d3e39e9f0a",
+    "statement_sha256": "0409855c69b4b8a33eac8d73f1f2e0866781c8ab826198e04213893110dfda2b"
+  },
+  "LeanRein.Bridge.releaseReceiptsFrozen_refines": {
+    "closure_sha256": "43b18ead9cc2613057bdcd6ef57c7f1d6c8e4092483ae25b855737e600ae1fdc",
+    "statement_sha256": "4eec45e93cd04d9b1fb03c8113b04ea14ffcbf9d1fde4b5daad3c95cfec54d0a"
+  },
+  "LeanRein.Bridge.release_receipts_guard": {
+    "closure_sha256": "4ac1a22d98925635e3f810d3b1f446582f5152dcff695a7033b7d7cda5bf8887",
+    "statement_sha256": "ef8d713dc68dd1c7b9e369f36797dfc24aa973017f9a22af76c9311d33801374"
+  },
+  "LeanRein.Bridge.release_recheck_guard": {
+    "closure_sha256": "9f6f5b90ecef79975e2c33d3796b721ae2eeb09f5958283e7b9fe48cad995e89",
+    "statement_sha256": "3bf70edf90e43364049c16eebe8247b0464efe84b7f0b2735cc46297c3e8645a"
+  },
+  "LeanRein.Bridge.release_recheck_result_guard": {
+    "closure_sha256": "a5d2d9725fe8c3ceafba2b80ca79cb7d92364d989c24e6b8f830f76e4ff19db8",
+    "statement_sha256": "763e8f69b6984fe9a891d5cb4d758fd6aa0b0b807f98c4e87ee705745668a2a3"
+  },
+  "LeanRein.Bridge.replay_classify_decision_closed": {
+    "closure_sha256": "9c9cbce83cf484319f749ad398f82827fe049a3a769b1c5ec7b63b0baf071a17",
+    "statement_sha256": "68a14e29996a465aa212f45113821345526afc4a85b821d0f416790ff3343ca4"
+  },
+  "LeanRein.Bridge.replay_compare_fingerprint_guard": {
+    "closure_sha256": "3d691b6e5bea189f8374878e96ebff3237c8333030aa36a4427c53b4bc79ddf5",
+    "statement_sha256": "39ea046474cc95e7b5cb9e0625fc1f70cebb355b5c9d9a997d6096ba92eaa310"
+  },
+  "LeanRein.Bridge.shouldYankRelease_refines": {
+    "closure_sha256": "d8bb98d7f085a6aad0a822a586a2feb91e6c7dae75ca646a3af2e1c005a18296",
+    "statement_sha256": "7b3863d19b55158a2363b45da7003674bb92037ec7d3fc2606a7ca3bf6564fd8"
+  },
+  "LeanRein.Bridge.space_external_egress_guard": {
+    "closure_sha256": "adf0558b5e819b72c108a2b9c08d765092d5178fe68df0a4fe2a2a88b23ed3d6",
+    "statement_sha256": "cd717562e754b6d752ac173486b99833c350bba556fda9ad1364496c11a0da20"
+  },
+  "LeanRein.Bridge.space_join_member_guard": {
+    "closure_sha256": "f610450d0b00ff770aa16b0af5ea2b31e4423a615215a0de6ff0f27cec3e4047",
+    "statement_sha256": "66f9337556e35ac6931552dfdbb4d7a87dd2375ecf435dded95872bb40d1ef46"
+  },
+  "LeanRein.Bridge.v132_prefix_origin_not_refines": {
+    "closure_sha256": "5d6178ed8cd8eab8248da5380f0cbd88821fa813b8b2031714036b1af8afe7be",
+    "statement_sha256": "bf14ecfc18e02829945f4c9e6b70d9e6db90ed2ea5b9365e602da7368082c595"
+  },
+  "LeanRein.Bridge.verdict_guard": {
+    "closure_sha256": "40ab0a1f0613568dd4b0eacad0c53c71fdab67081040e1e81fcabfc6b786fa99",
+    "statement_sha256": "4265d1a9547ba42772ecb8169db112a5de9783bf5f57567075965f08355ea111"
+  },
+  "LeanRein.Bridge.verdict_refines": {
+    "closure_sha256": "e08d4687e2f178e06fabce8a03cc1b0497e8dda9d6ff1d3974e390978db74ae5",
+    "statement_sha256": "78bf995ebc454db7c31cebb481196f8f9053fb8c27c2c91dd4ccad532e07cee5"
+  },
+  "LeanRein.Bridge.verifyHardwareBiometric_refines": {
+    "closure_sha256": "96041aeae333c3cfbf89128eccc311bc88cec2d0a83aebfd640c024dc64c3490",
+    "statement_sha256": "904c2c0820997b5f28c35f32a7ca9723807bf44dcd6302990c862ea516e5f729"
+  },
+  "LeanRein.Bridge.verifyOriginExact_refines": {
+    "closure_sha256": "f09aa8faf3a793c84f6eede90644e6fae6158f9da080fc77cc7994887679c407",
+    "statement_sha256": "ddbae54688ac8baae6e094bdfafae081e94a66b17dad1a08cb0c63e1d605c221"
+  },
+  "LeanRein.BudgetLedger.no_overspend": {
+    "closure_sha256": "89d4063d04710d15bc115383fc9fc11635a45daf1720200b055112f20b0baa5a",
+    "statement_sha256": "96a05b0da8ef710a640cc8762a5da912fddd8b2467b6b415ad63311ec2411991"
+  },
+  "LeanRein.BudgetLedger.parallel_unsettled_blocks_overrun": {
+    "closure_sha256": "758bfc6a29240af80a61293e2241be8b9a4f5d2dedc69a70baa240dae0b21eda",
+    "statement_sha256": "96061fb69306de90cfa3c22e845dd1ecbaff98258a2dff5c61b56b7d242467aa"
+  },
+  "LeanRein.BudgetLedger.quota_evacuates_before_exhaustion": {
+    "closure_sha256": "d0584163eecec7367f2cf6a5b055403e838bc8f6ea1767f6a39ddc5ece63e2ee",
+    "statement_sha256": "166a932679d73e5ee1dbb02c42c501920b7bdf1ef5dfff590872197295c9a32e"
+  },
+  "LeanRein.BudgetLedger.tier3_automation_cap_clamps_down": {
+    "closure_sha256": "37ffe04e26d450a658a39f6a8cd608aefcc9825f82e7d622e50d78be73fb86a8",
+    "statement_sha256": "70df7aa57be34386ef7a8dd06c2ed19ca73f5519107f443dde54cadcbf63fcde"
+  },
+  "LeanRein.BudgetLedger.unknown_outcome_no_refund_and_conserves": {
+    "closure_sha256": "39e5a97104aaaa1a74443e67d70733014de346b291dc698e99f74f15dda1e9da",
+    "statement_sha256": "24a38749a99c04a81da630314859d9df5708bbd653a3acdad6b545ed0dbad46d"
+  },
+  "LeanRein.CapabilityRouter.egress_no_leak": {
+    "closure_sha256": "5cffa72e91aff0c74fa881bd1ecc66787caeecf9c67fe0d8a71ea085c8bb51ef",
+    "statement_sha256": "cb7c35dd1e5bd51e4fca8cc9c9fa3db860f2e81dceb310773d527f91d06b941f"
+  },
+  "LeanRein.CapabilityRouter.transport_zone_sound": {
+    "closure_sha256": "6548aedd021e09eb119c1f644d1f7dcdfbba93302c99be666fe8cd9f2b3fa62a",
+    "statement_sha256": "6d6763597fe8ac2e5f050a661eb2b228c3bc3a7e58c5f8dd940e8a1f510796b1"
+  },
+  "LeanRein.ClientSurface.approval_bound": {
+    "closure_sha256": "6edc6e87a587e5f782119faf4c3285f67f0a72454213a9ba4c072d86ec13c964",
+    "statement_sha256": "4e8a58c3fd54bb81359f250297a979c84a8dda492be2991c31f2df6b805ca8a8"
+  },
+  "LeanRein.ClientSurface.cancel_preserves_terminal": {
+    "closure_sha256": "96e604e880766a2483421fa9099c879cc15b5d2b63707757f58cb1fc6583d25b",
+    "statement_sha256": "dfd41b4977339e7e2c25e414371b000e4524cabe7cd986dbe8093578a55a1dfe"
+  },
+  "LeanRein.ClientSurface.cursor_never_regresses": {
+    "closure_sha256": "51304d9c396a9ed3ecd4800a3b6245fbeeb7bc0fb8676de3c21d1251134db19e",
+    "statement_sha256": "55584fb21fb0d0dccd48e4b89671aaaa7c763c65db7f8633ca9ccdde1fdb05bf"
+  },
+  "LeanRein.ClientSurface.override_requires_review": {
+    "closure_sha256": "95a2007b935467accb1bad0c2a6b23add103d2b5fd3bce138fcd609f91430bec",
+    "statement_sha256": "7cd84c9bcf40d4aecb9bf4cbda8285a9a292289eb349991db6d052942db92af8"
+  },
+  "LeanRein.ClientSurface.read_only_ceiling": {
+    "closure_sha256": "c7878fdc89e45f9750703c86d53b58678d387fb3acbc4fea26a21ab38dba93a8",
+    "statement_sha256": "1804a83aeb0c5e7cf1f1847385ce8d8dc650cfc5c86d450d40de8e93f1684918"
+  },
+  "LeanRein.ClientSurface.replay_is_idempotent": {
+    "closure_sha256": "1fd0eb26298bd617e6e73f61edced616855e252731a868f53298ef9692f8e38a",
+    "statement_sha256": "bea15e7ea8874f7d5bddd9aadbffafb4c19cc35b14ef23c6d5580f4680914162"
+  },
+  "LeanRein.ClientSurface.success_is_confirmed": {
+    "closure_sha256": "112afe4f1fe7955f4e5ffcb189042a457ed8d25a2eab66c4c6ab4c621ca76b2b",
+    "statement_sha256": "4660900f8f279215b54e130d16aad745b0e8cd60c57c6f5c0bd4c7483e203c56"
+  },
+  "LeanRein.ConfigSchema.canonical_leaf_count": {
+    "closure_sha256": "2f3655bf649a4833107d081e337ff66d221d324c718d8551f782399b215cd272",
+    "statement_sha256": "9c43d761bdb0cd83e98ee754e68fae7a5f0990e592684d39f1f14cd0d0a80486"
+  },
+  "LeanRein.ConfigSchema.ceiling_idempotent": {
+    "closure_sha256": "2cad46a4ce5a63adf16e4ec51738ea194d4ed6fa7d3add8412a43702e6f139ed",
+    "statement_sha256": "e85993ec7bedb3c16ad13fa88cca2cce29184577945e26f6c19abf218da6c5a8"
+  },
+  "LeanRein.ConfigSchema.ceiling_monotone": {
+    "closure_sha256": "9448fa9d346163d1befa684c244d4453af6b486d9309d07186452f846b0aa77c",
+    "statement_sha256": "21769b47d0b091ffbdaaa5cde3b2875dd53c64d21c802007ee38db298f0d908c"
+  },
+  "LeanRein.Constants.loop_and_ttl_cliffs_sound": {
+    "closure_sha256": "20186ed2dc83881dc5e7889aadf4248ccf485b1b6c927948aa7973ce9744cd80",
+    "statement_sha256": "26e00dd1f37112c710ff4a334d17433afc7db727480fc9b0d2e5502d36fbb6fb"
+  },
+  "LeanRein.Constants.playbook_and_merge_policy_cliffs_sound": {
+    "closure_sha256": "a12a9b6151ec441872ef88e2189f83b1417a5b761496d620e34765ef1558694d",
+    "statement_sha256": "48194a684e0ca86cca932946779ad46f181edad6b3841fb6ee9d6cbd2c11566d"
+  },
+  "LeanRein.Constants.risk_cliffs_strictly_ordered": {
+    "closure_sha256": "8718933623e89f448e6059c202f5e5ec4e25a11cf08b1f252aa85c08fd343589",
+    "statement_sha256": "b8c05a9b6c46bb994278b2211a8a2879c6bca8b98b0f66509e7746130ab9ffae"
+  },
+  "LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed": {
+    "closure_sha256": "14ff14e1513eacb7926e79e402c1fe6da6a9dd5594b5f9734880ecd987fbbbc6",
+    "statement_sha256": "a1600bff09705908c6684cf5e068c735efaa3be4e4836c58b5885ce65dc227b1"
+  },
+  "LeanRein.GoRefinement.go_compute_risk_refines_spec": {
+    "closure_sha256": "fbda4ad0bd29f4ddf9887238ab010baf460b5a5cd104cff72df8b710c85ff49f",
+    "statement_sha256": "393619dc901579538a7ecaa77aa1c71a118e7bb16858e39040280c437b3d543a"
+  },
+  "LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed": {
+    "closure_sha256": "936f62140bd3ee6a7644669973527e3a93dd8ec482bb562c169545c9cf0c2c83",
+    "statement_sha256": "67f12cfa854609f069d1f86c2b859410a387519a755665e60116be6d2bb64425"
+  },
+  "LeanRein.HashEdit.atomic_preserve_on_mismatch": {
+    "closure_sha256": "dcfc06a6de53099f829c852220f06a7d8d7bc5cd833043b902bdd8e5237e14ec",
+    "statement_sha256": "ccf47978c27af350fb840ca2d5e4285e05a13cbb7c01e45758d9d5a6479b433c"
+  },
+  "LeanRein.HashEdit.rewind_restores_exact_tree": {
+    "closure_sha256": "cc64517afb56873a3253662e2ad9c31720950bd556de31e51ce7b7d5e9122f84",
+    "statement_sha256": "9b25797c05704e573b1106931d7e605ae512d7f6a534d0bdc4c45fa9ffd7d45d"
+  },
+  "LeanRein.LoopGuards.bounded_scan_measure_decreases": {
+    "closure_sha256": "04978ef33574a396535a0a174b3784d5cf51a9f621d94319faaa502475081cee",
+    "statement_sha256": "a1d7aed7cc2e06325ce181fd1c35c5c167d08d4f8fccf61036ae3714ef899b6b"
+  },
+  "LeanRein.LoopGuards.bounded_scan_terminates": {
+    "closure_sha256": "a5a6aebc3a2369b643d672830a43fa5225629d43abf05b0e16a040e47c5aa19b",
+    "statement_sha256": "0adf88532fdd6d5332830e24e77c35db0d342bdfc92023cd56edb0684c1cb341"
+  },
+  "LeanRein.LoopGuards.progress_scan_halts_on_overflow": {
+    "closure_sha256": "e364df5c46dc0c7d133808a8fb463807c2769858a516e867c375c3389944c74e",
+    "statement_sha256": "d5069f79559621cab9e7460844a1f29f1ef9b3f34b791d00c1572982a9c4127e"
+  },
+  "LeanRein.LoopGuards.progress_scan_terminates_at_limit": {
+    "closure_sha256": "a1202e7f3d3f4fd13e28c38823ed318d856f55327cf0e8f5d894fd9a264ad228",
+    "statement_sha256": "7a00254cd5db7322b6aeea3309425ba8de532ab74bafcacb999392eb7e4737c1"
+  },
+  "LeanRein.LoopGuards.retry_loop_halts_non_retryable": {
+    "closure_sha256": "1d95ba6afe0c066bff9f1333697630ac0b21f7c58f6545a4154f4123144562c7",
+    "statement_sha256": "34feb9f2d6240013955542f1f51aaf90473be8c050048c591b09bd46a74ecc38"
+  },
+  "LeanRein.LoopGuards.retry_loop_terminates_at_cap": {
+    "closure_sha256": "63df3f724ec8100c3febc772f1cd1c1a1acfa45288df19c31e139f505ee4b1e9",
+    "statement_sha256": "0f7bd8c69c6c2180e1fee826aedb0cf1604246d98b5d9dcf9259f47b58b84860"
+  },
+  "LeanRein.LoopGuards.retry_measure_decreases": {
+    "closure_sha256": "29a15ca131844ddcafee3179286045de7308d6690dde79f84d143bff8d1421df",
+    "statement_sha256": "b8f31cda1be8b91b93da5309f712e0d11b72c585ebfb21857499f8b4811b27ba"
+  },
+  "LeanRein.LoopGuards.stall_step_halts_after_warn_or_cliff": {
+    "closure_sha256": "0cd91f1220a40f627d2f0409b1a9ef938280f2aa0eb034935ca958ce30ff61e7",
+    "statement_sha256": "74133fdd9873a7be4fc2a9cfbf4b7c0839b8deea684001baa7eea369e997a993"
+  },
+  "LeanRein.OracleKernel.egress_all_36_kernel_sound": {
+    "closure_sha256": "6de63d5d7b16527165625f02e5bda06eecebbb9bba7d83a31c5a29fa25fdc73e",
+    "statement_sha256": "9b38389be178fc9a9ff313e7a68edc10ba32b2360bd374dc86aaf1a46e3a943d"
+  },
+  "LeanRein.OracleKernel.risk_all_480_kernel_sound": {
+    "closure_sha256": "ceb3c334153b6d0a8ce7a2b09fb8e862c73b94a6e3d630397c2f61bb5df47c49",
+    "statement_sha256": "bc8ea7e15e31688ef2cdd0369526bc0ac5c29bb80fc48bb5099ed3294183a2c7"
+  },
+  "LeanRein.Policy.CanPreparePeerDispatchEgress.correct": {
+    "closure_sha256": "012433918d2a36085798be28e7a08f5cfced3f0b99ac21f2ee8b2c7398c5b99e",
+    "statement_sha256": "af28811a1682ef7f6ce244cd6d33e0cbbf8de7c1bf0ff9104805c26e724d39c3"
+  },
+  "LeanRein.Policy.CanRecordCanary.correct": {
+    "closure_sha256": "35c9be94fff61e9203a6022cdb9f7ea93a78d695229c7b539c4cd07254c92824",
+    "statement_sha256": "4f948ff53e033628ea677b9be66bc7e8ed4030c07d07af48bc42b1603752da78"
+  },
+  "LeanRein.Policy.CanResumeParkedRun.correct": {
+    "closure_sha256": "2558d3fa19c857cf08990079bd7e0cc17d54ab5f68d5a9676435dbbf51598b5a",
+    "statement_sha256": "6b3b4a1aad70878c585a297e9d01f81b27ada9f5ae6079a5bc9ba7cf735edf0c"
+  },
+  "LeanRein.Policy.CanReturnToolArtifact.correct": {
+    "closure_sha256": "b4466f9c2fe8cdf374a80d5501be7f8e27c32e7aa28402f19fbad6e176ee4b91",
+    "statement_sha256": "f019b3ec87cd690b9d7d0aeaa0c381ae424017695acd5499f1ff645211bd9e80"
+  },
+  "LeanRein.Policy.CanUpdatePeerDispatchEgress.correct": {
+    "closure_sha256": "78cc0a76bad9780b10ebd58551cb4307bbde940852e140da7c8b14f67408e8ce",
+    "statement_sha256": "a796144103d8315c0cf419bb572acb59446393601e2b341d53f323d928ab039c"
+  },
+  "LeanRein.Policy.ClampTaintRank.correct": {
+    "closure_sha256": "2f92b2e6e1f683dcf56bafcfbe38f6a55965e04f7393bc2c51fc030a8f11d834",
+    "statement_sha256": "432513b3b7d1a04ba36b68a5ecb2753957560fe73f53c2651a895dca5304b811"
+  },
+  "LeanRein.Policy.IsTerminalRunStatus.correct": {
+    "closure_sha256": "778d9465679f4376024f193466ebb685e077c202f22276a8fedc054cfa1aa23b",
+    "statement_sha256": "ac6b1c382d388785c5ec0ef917324e68a25cc4d9747c3fa442866d971691dc15"
+  },
+  "LeanRein.Policy.IsValidPeerConnectorSpec.correct": {
+    "closure_sha256": "e531bce7343e9e32a709a7b7fc8c94de904dd04aab07c12021982ef38b9ed350",
+    "statement_sha256": "0a9dde0d1a5daede71c84b2e7df18350f7b8d36b56cc2ba5b8b86db6af368db8"
+  },
+  "LeanRein.Policy.approval_delegated_release_forbids_external_taint": {
+    "closure_sha256": "107424463b145fa6cbbbb4b90cdbeebd86cd75a482b464e99155ac525197e7e2",
+    "statement_sha256": "8d10c721c43e4db5dbbd1ead40ac44a1525258fb2a8049c76e8dc45d80e9a4ee"
+  },
+  "LeanRein.Policy.approval_high_risk_interactive_requires_biometric": {
+    "closure_sha256": "23ef62b0c9568c79e5abb386e5e365a38166e12f30167981d95fa46f98d39d3e",
+    "statement_sha256": "5ba8f87eb7c19dd93c53faaec0f32cc412af26b15cfa211b3c2bddada3456ec1"
+  },
+  "LeanRein.Policy.approval_non_human_denied": {
+    "closure_sha256": "05f494fa0c6c13f9be3dba56f6b4e74144a854cf24245b87a02538bc99426591",
+    "statement_sha256": "f976ad295c014081545d5cf4e093282bb77a5e1a6770c376f4ddb0eab5a49814"
+  },
+  "LeanRein.Policy.approval_protected_scope_requires_owner": {
+    "closure_sha256": "d201228cfc3ce88e5f0ac0c4fafc78e2f8d451fff54fb61d21fdb24339c9f7e4",
+    "statement_sha256": "e654b4562f10647a1ec3522c148f3e8682e2fd60b1bbe82e0ad7376f1b8572b5"
+  },
+  "LeanRein.Policy.approval_trust_core_requires_visual_diff": {
+    "closure_sha256": "82205f9e03a4213f883d03210e37ab0a100eea85f37a7c43ec66bd66c36a82a9",
+    "statement_sha256": "cca3626fac0ae5b68e23f8b9953257eb0b558bdc60136f45b0b8c5102702e92d"
+  },
+  "LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl": {
+    "closure_sha256": "86c6f3a67d67933dd2586018bbef1d28d7d21b95efdccc55165db3d35a6d6288",
+    "statement_sha256": "71cd631ba0fe1146e3494bfe8ce8f849aea165b197f9adc26f9b49ae089192f5"
+  },
+  "LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff": {
+    "closure_sha256": "2981c6c3f29916de66e343c01090706eb9c83ff8074abfdb52132768c42d0aa7",
+    "statement_sha256": "0820a7c5b32dee6a8aeb9a34455c4be3b92c0e2a30a582c946f6b5eadf94f126"
+  },
+  "LeanRein.Policy.pair_device_wearable_forbids_visual_diff": {
+    "closure_sha256": "62da134e96749e626cf11768f6e60246650852a4549c7268d69753ae38e50b12",
+    "statement_sha256": "2f8c3091b5c5621d1261e14c32d5401c65297771110e38b42f638d270618968b"
+  },
+  "LeanRein.Policy.peer_acp_requires_owner": {
+    "closure_sha256": "2fa10af0b6f4507b3f780b3f5abc1a4d0a2841a8dfcbcb0f9accacfda3f9c25a",
+    "statement_sha256": "6a278100d5b848264e306a423ed636afb029e096f5e95b31ee6c237ea6b0a12f"
+  },
+  "LeanRein.Policy.peer_cloud_both_axes": {
+    "closure_sha256": "c4f4b5bb912ea8ce8a0bb0483bd75c6e18b0bc39ad3b24641f8b558188337fa5",
+    "statement_sha256": "9ac00b8a6ea9c45445bc60b6bbeaa62e543ac8f5dd3f93438e8cda5b45a05999"
+  },
+  "LeanRein.Policy.peer_disabled_denied": {
+    "closure_sha256": "21bcc7fa93c8d70889e3ec1145b71e97e77706c59cc3f645ed531e23db89a8e4",
+    "statement_sha256": "0f3fcac6da22f48df9392b3de5d39f93b6114a63a4e0bed756e6dc17190ac8bd"
+  },
+  "LeanRein.Policy.peer_settlement_after_revocation": {
+    "closure_sha256": "05236d851de4dd42ee8b395a39b4a3f175da36e10826f789c9af7b7c3274da79",
+    "statement_sha256": "acd0cc9e286a5c7a87c111befb77164bfcb65276175ad8581c3f47d893f66dfa"
+  },
+  "LeanRein.Policy.peer_update_preserves_binding": {
+    "closure_sha256": "67a30ab4b879b655c60f5a99afcf3981225b42be09e389a5973c3609684915fb",
+    "statement_sha256": "0b93c83076f22490ed8245ac83f8323c950caf4503517a988e56c386626f7f2b"
+  },
+  "LeanRein.Policy.space_cloud_and_acp_forbid_worktree": {
+    "closure_sha256": "f71a97e5ab41a7b9764fabbb6e518c19c4e8eb85bbbb2efce162439b8f4f1e72",
+    "statement_sha256": "3d9592ea23dcb417a612f5e9a9a36bb85d57fed48f17cfe657dd07750d846801"
+  },
+  "LeanRein.Policy.space_external_requires_both_egress_axes": {
+    "closure_sha256": "a1bc313fa882c3962021505e150a6d8ecde56f4bd5fa413a3fb10c8741e92f56",
+    "statement_sha256": "6add0b1ceb6e5499bff463a39fb190a09139d08f4dc64bd3b740d5fb81b092d4"
+  },
+  "LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows": {
+    "closure_sha256": "d6f4d409f53c2ba99a80f8b77889932c9352f345e784e88c3098734938557f7f",
+    "statement_sha256": "5535555a3ab856aad4b1e90d04b0fe4123e35d9904b29b255aeefc9d0d3e4625"
+  },
+  "LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique": {
+    "closure_sha256": "07dbda929ee7f3888d92702bd4e482ebb6defc3e66184959e7c2438ea6b1d0f8",
+    "statement_sha256": "6459b9d88eb7250169739afbfee98dfb8c3af292ca6d956dd0f28328b436191b"
+  },
+  "LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves": {
+    "closure_sha256": "1d8246a00d3bf774b521bbf0ee52888a8c08ce66e5f62c7df3eb35044bba86bf",
+    "statement_sha256": "a1cc1c57bdf2d1543f418df224274644e84a79ee2ba25eb974532bca342bfaba"
+  },
+  "LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger": {
+    "closure_sha256": "f2589072ca51987ee6467d6b60d8686d4573675d1887212fc21f8752efe9d63e",
+    "statement_sha256": "3826b796c22d4a5ab35e7b70f3d99fa05ccbd571a9b8fc3168c77d5ea63d1373"
+  },
+  "LeanRein.RelationalSqlSpec.relational_fork_cte_monotone": {
+    "closure_sha256": "96f8cbfcfe82613ff3b0534af5accdb4439112335fdde73cb8fc43ce641f51fb",
+    "statement_sha256": "f9f92e9e4d3c4c2ac6abadbf289b29f9781c1818aae37ca93f4ee53731ec58f3"
+  },
+  "LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated": {
+    "closure_sha256": "53dd7ce4d838df43e70deaa77227655269e5d9bfd7c5d4c0f3171a441e22a109",
+    "statement_sha256": "161d5f47576a46dd4d838a0d4df4d5669bc9a95e3f1b7ecdd3265345e2438a95"
+  },
+  "LeanRein.RelationalSqlSpec.relational_usage_summary_conserves": {
+    "closure_sha256": "bf89878609ee855c24bc435c3e6bd80b551a9199aff0734c39d53d7eb1034878",
+    "statement_sha256": "c7707e913753e27e6255e40550f0e322580df48e12ef43e66fe0e80ce9bfce4a"
+  },
+  "LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match": {
+    "closure_sha256": "8c7ffb1222623e2edba97541e0b934111394d787b143cb5a6fe2155e545700e0",
+    "statement_sha256": "55746a02f0ec613afc766d3ede8b20a18e87354e2b9ffa97fa8447b6f35d26f6"
+  },
+  "LeanRein.ReplayAudit.replay_compare_symmetric": {
+    "closure_sha256": "a5867291cede60798567314ca8d0f38226b896a888032a8c4e0348b5cf6d67fd",
+    "statement_sha256": "85fe261f05d3f2961dd39b48e0ef1ef266ce2bdc92128befbefbdc079b66ab27"
+  },
+  "LeanRein.ReplayAudit.replay_decision_class_closed": {
+    "closure_sha256": "9b2310d16af22422bd7f25f6265912cbd25d1928a2f1752a27462d41d90d3e9e",
+    "statement_sha256": "41a2c0c316986ad468b5c799a9a0a0eb0e1243eb07e2d0a3b83a82f7844ceb8b"
+  },
+  "LeanRein.ReplayAudit.replay_decision_class_exclusive": {
+    "closure_sha256": "7406436b4b7d0b320be10ebd0ff8931c32a0378f4f87ee4bdf53110c5b75478f",
+    "statement_sha256": "1a19e035dbe37f6b11f620ff1a80af8f833c24d0cb9955ba0275668a88e92b1c"
+  },
+  "LeanRein.ReplayAudit.replay_metrics_independent": {
+    "closure_sha256": "7f3964cb759053552447b0f99fdbd8d724971b08c869caa7c37abaa5089b2d48",
+    "statement_sha256": "027bf76da63f67541bcdd8998a242f01b78f855bcb12c0e641e437377e585fbe"
+  },
+  "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty": {
+    "closure_sha256": "98cee07963c7727ec9f588e3bd4e61fd62a6c30f5ffbc36290df9bf40a5f47f0",
+    "statement_sha256": "1498413d32966014325c8fc3f462bddc0290f8e38dbddeeb00e77703704a48aa"
+  },
+  "LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete": {
+    "closure_sha256": "4f82baee42df39f6185d6ca44bb191584b8ff87ce344e93df5dfb40129b42767",
+    "statement_sha256": "acea36fcf228b1583d79cc2b101a143be254a32bb00068eba64e11a96936b72e"
+  },
+  "LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval": {
+    "closure_sha256": "8650be74479511429bff9a10d0c804ea4b2da945cdfc5e717f19b4ee511eefbd",
+    "statement_sha256": "f4802bc111fe9142406f29b99c1f60d1bcecc29f7f0848a7ad904498fc8bf60b"
+  },
+  "LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade": {
+    "closure_sha256": "a10a584c010cf285ad8a1f7f1147b9083585b054d70a561748a33c6cb973570f",
+    "statement_sha256": "63ab77b3689fe9f639a07916553020cd7b4437b89deae1b0cc72c4ce2a57734b"
+  },
+  "LeanRein.SSOTIr.all_fsm_terminals_absorbing": {
+    "closure_sha256": "958a838422031fba116c3c35fb1106a640c6c53c4eb5a21009ef1fb195e6aaf1",
+    "statement_sha256": "eea51edfa33e517105791edfe55723bb1fe4d53c56ad4bf004c80a9ce5835df9"
+  },
+  "LeanRein.SSOTIr.all_fsms_well_formed": {
+    "closure_sha256": "b9629366d4fdcfb60b4b341616681a39258501c8590611a52c573d97cc81ba9f",
+    "statement_sha256": "5e6df47d98c0ee1b58b60dc79fa31d7f53422ac2771b81c34bf5bc3ed9efae7f"
+  },
+  "LeanRein.SSOTIr.approvals_pending_only_transitions": {
+    "closure_sha256": "ec0d264cc6cff70e2e3d740eb614707c342ac8e0d1efdb0008bc01ef5e56b13a",
+    "statement_sha256": "9ae7bde1269ccbb4369189ea4b422c3dba1a4b4fb65855ebb3574a2e71533642"
+  },
+  "LeanRein.SSOTIr.ast_wiring_covers_all_fsms": {
+    "closure_sha256": "7c0987bc14833ef7a4daf4e891e604cf4a3595a59055b4437423b0fc779d8066",
+    "statement_sha256": "11ed2b5ec662585694aa1b41818636de25588adae9e27ae3c26c81cbc1b48d91"
+  },
+  "LeanRein.SSOTIr.collab_chain_terminals_absorbing": {
+    "closure_sha256": "8c70737c02db1ae3c0511ab38c66697ebc98893c5215e0d4a5ff7d085914e717",
+    "statement_sha256": "10cfd459b1d8e16697855b52b1e33e0a4f29a93b622a9f0392955ba38006535d"
+  },
+  "LeanRein.SSOTIr.editor_changed_iff": {
+    "closure_sha256": "24331a67c42df20ea7c751894c34c4f01a648b28b8c3eda313ae2cb5328c36c1",
+    "statement_sha256": "4d3c5257bc3da5cba5326d8496228e6fab520723fa0b4d2fcda5838168568598"
+  },
+  "LeanRein.SSOTIr.editor_epoch_increases": {
+    "closure_sha256": "1533e51dc78a64f86f79cef81e464faa8516cdf9be6aebefd907967043c7291e",
+    "statement_sha256": "4be2976c0efd8b01bcb8bf51e35f969ed4689e50a5102c48e07257bfc475a492"
+  },
+  "LeanRein.SSOTIr.editor_epoch_nondecreasing": {
+    "closure_sha256": "97949e5af9a8012a10efd46ee1da9f33245f100b7f83ebbb7b04d41da64a8b6c",
+    "statement_sha256": "a6e6c0d6bd83473c6516d614c644afcc6d8a125832fef740e581e831587d9e58"
+  },
+  "LeanRein.SSOTIr.effect_terminal_and_reconcile_sound": {
+    "closure_sha256": "71df9d7d4f263783aa5d49881a7a7f7dcea726f027b6ea87f1be92c537e25450",
+    "statement_sha256": "ed701f30a7108aa7aa53243d680ae73fbe725ac4e0128134cfd924c24a355d3d"
+  },
+  "LeanRein.SSOTIr.first_publication_requires_stamp": {
+    "closure_sha256": "0e5566f3c5b7062a520c381adc457978d6270ad9f1a4a2ca367cf829c8e4d517",
+    "statement_sha256": "61b5aef1ba8d0c76c22801847d98ef2f9273c106f36f3638fd169033e2088c17"
+  },
+  "LeanRein.SSOTIr.merge_queue_terminals_absorbing": {
+    "closure_sha256": "3f846841b4faa00305ea6e064a8b1387d7a32d6ac228d6563f4d71c9e9eab832",
+    "statement_sha256": "e324738c1de332cc6665c8908ba1c0d428800ee797c4af221f00fa86f254053a"
+  },
+  "LeanRein.SSOTIr.paired_devices_revoked_absorbing": {
+    "closure_sha256": "26ea2a448b415d20ae338bbeb78cd16f7048e6ac63bd992c93f336849e9d3ad0",
+    "statement_sha256": "78f63fa14c585a64c248f26463987a35fa746ad1fd8777c6f090e0bb786c67e8"
+  },
+  "LeanRein.SSOTIr.peer_joint_budget_reject_zero_res": {
+    "closure_sha256": "ecdebf1fc559ce34f36120b1160fd457ffd82d1da8ffa57d9220d078a95aab87",
+    "statement_sha256": "230bbe7eb77bc7e71060e5033909d879b9bbf30c20dba8097edd656d1329c23e"
+  },
+  "LeanRein.SSOTIr.peer_joint_no_orphan_reserved": {
+    "closure_sha256": "0cd0249b2dfa4aa5ad80a0f05098774f6a8cb06f3670a48fcebb9d9d82d5baac",
+    "statement_sha256": "8bab3b5c556e04cd21fbf5710f6ae0f5335d241cd5d9ae6ad97475cbd79edc47"
+  },
+  "LeanRein.SSOTIr.peer_joint_recovery_idempotent": {
+    "closure_sha256": "94752a57e1b71786f5e92649ec273befa2b79d1cf9de2ffdc78c9bfc6d242dd9",
+    "statement_sha256": "936d567ef50f833b2324f2f46f33b7dbda7e4dd865b3a65b212e8b966a4c6258"
+  },
+  "LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile": {
+    "closure_sha256": "d48bd6ccb09ada34bc9398e042b8baacc193e96e80bf9d114c5dbff3bcefd021",
+    "statement_sha256": "5a4fc53436f3361af1c98b4883964fae23c67399f3e91461fb6cc1d16ab199fa"
+  },
+  "LeanRein.SSOTIr.publication_timestamp_permanent": {
+    "closure_sha256": "18aae0de84dce2d6112e8f3f4920a7c7596637e1b0b50cee78852f0c9550c34e",
+    "statement_sha256": "f234a8b32645716a6a29e6b37abe4066c567d75201af409a45b3a7f55d9bee19"
+  },
+  "LeanRein.SSOTIr.recheck_agrees_with_approval": {
+    "closure_sha256": "ff2e42eabea6a24f7b800ef36cf4d0f2ca85e311cb74a03758f42f9821969584",
+    "statement_sha256": "c36405e6273b7ab3bc5c15c1a4ade5ff4c961509aaf1a710493790fc9649fb05"
+  },
+  "LeanRein.SSOTIr.recheck_published_failures_only": {
+    "closure_sha256": "6c8d9d518eee0d8b2ee28b5ab4aed777d5179b071b387cdae4ae68f09e161a52",
+    "statement_sha256": "5ca350152a2dc43b930ddacb43fc0816d9c7f2e14f823a5e226f8eaf45a62a8e"
+  },
+  "LeanRein.SSOTIr.recheck_result_exact": {
+    "closure_sha256": "3913e299ae71346816babe420af4a4f45a422170efa51dbd32bef11846a94c4f",
+    "statement_sha256": "f19adf621f425c86114802b24361d3dd5e502ee9f1b8610ca7c09378b7e4ee26"
+  },
+  "LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only": {
+    "closure_sha256": "4a3bc406882997e2ddc288075b5b8a7830ca32097c8e85a9b79e1b287dcb940e",
+    "statement_sha256": "04db7b8990685c702e6d42450e506513db026e4d180cbd6f49b5c391f75b3836"
+  },
+  "LeanRein.SSOTIr.round_connector_priority": {
+    "closure_sha256": "4258350723b599bc418cff3fb17d8d6569829c1bea4bedb8bfbeaf9d7d79f0f2",
+    "statement_sha256": "452bc5f3a315895f9900bcf26e1a6a303e52f45d5397a2ee3c0a9482f2d5fb92"
+  },
+  "LeanRein.SSOTIr.round_immutable": {
+    "closure_sha256": "697af11d255a956c73381b485cbe3158f118c91a945ae6eaf6c5061a8f59f392",
+    "statement_sha256": "4eb07c6d5a59a1e70789b7d9aaba858285eebc2123e8457ea5766125bd34e7d0"
+  },
+  "LeanRein.SSOTIr.round_insert_iff": {
+    "closure_sha256": "b460ab6443fc33a92b18633d889ae6f4cd51464a863a89d86860d8ba06f25a30",
+    "statement_sha256": "a5baf06f5f283d5a1d7fc0c8130c6692abdede804c51b516f1cd97e9200b8779"
+  },
+  "LeanRein.SSOTIr.round_recorded_fallback": {
+    "closure_sha256": "4976addeba82e51268049a818c8a3a27eb75f116c215436eadb13ea8e9913ef2",
+    "statement_sha256": "461dfa681930657fa27786b9769be4b2b69e6624da2ff164c7394740beb82475"
+  },
+  "LeanRein.SSOTIr.round_without_binding": {
+    "closure_sha256": "660751be1d01f4d68fa74e6f0dda33bdfc174ee8cc0ef28f6dcfecc7fe263344",
+    "statement_sha256": "84909923dff0f5f016be2a98bc292870fc2f32b34517f5344597d35b69bd76d6"
+  },
+  "LeanRein.SSOTIr.run_reconcile_cancel_only": {
+    "closure_sha256": "f2c59c4cdbf6132ca9037a85064b72bb02c904d337f2dbc9dd5d3dc68571d8eb",
+    "statement_sha256": "eb5991fdc6a72e107ccac01a79e4667c96cc67c30c28e5310279a98b6aac3cd6"
+  },
+  "LeanRein.SSOTIr.run_reconcile_cannot_step": {
+    "closure_sha256": "81f158b0720b9864c132d2ae31001afdcd11a6eb5a3ff921dc67e42f04f4c19c",
+    "statement_sha256": "0ad09e91c7c266efbe9b06200f9562b055e1415946338c9d651b2f60694eefb9"
+  },
+  "LeanRein.SSOTIr.schema_enum_registry_complete": {
+    "closure_sha256": "5612b734b473dc7865f613c0a8b71383c3dae42c58e97261e379fbb32e520ba6",
+    "statement_sha256": "93d94707781ffb0176efea0fe415803e3398e565bf8de94cca6d4a3eedbfd79d"
+  },
+  "LeanRein.SSOTIr.signing_deadline": {
+    "closure_sha256": "a893b13e871377af2104528693319fdcd25915b0a8d52b6ce3c89a9905fd9836",
+    "statement_sha256": "045c96265654acb4ddc365ade2dcfae4c5cc860e7c3cd344a6cfe3181cd3cdba"
+  },
+  "LeanRein.SSOTIr.taint_domain_strictly_ranked": {
+    "closure_sha256": "0f6bc151e3d7757b84ec81dd4bae6148e37b5ddd5e049a7c68108a0919194d44",
+    "statement_sha256": "7b3dd9e4574cbeeb8e04dd7cffc173d2f71140a599fed81975477a79cf5c43e4"
+  },
+  "LeanRein.SSOTIr.usage_ledger_reserved_only_transitions": {
+    "closure_sha256": "58e4ca8b1aebfaf7538b0bcdfa00d90842bb479bf5f35efbd08fc59377149f89",
+    "statement_sha256": "a1c2d0394dad21e617f3c6be3e80189357aeafa6349a20addce0a13cc9d29178"
+  },
+  "LeanRein.SSOTIr.verdict_requires_independent_reviewer": {
+    "closure_sha256": "092a7fb6ac56c4a19407315e6aa1350743e4749965d106af61bb584372134678",
+    "statement_sha256": "6aab8e175bc16210c59a89ec887d0354dc9b5ab3e3f655d8e40f138550ec0e73"
+  },
+  "LeanRein.SSOTIr.withdrawn_receipts_follow_history": {
+    "closure_sha256": "19e5d67a72d7be910d912cb05ab2f6bee936cdd7b2a6fbc9f06b475faad2cf4b",
+    "statement_sha256": "256c7d993ee8b4b1087e905ee0bf7e7818b11104feefad1c6af930a1b71856a7"
+  },
+  "LeanRein.SessionRun.fork_point_in_time_isolated": {
+    "closure_sha256": "101124c604743297d5d7cf03dd5c3cacae703c5722649c5f85511b76d56fc1dd",
+    "statement_sha256": "31c6650187337979f4ca93a00fbc3b3a047c37cf578d7315d7c384eff1e48cfd"
+  },
+  "LeanRein.SessionRun.multi_level_fork_preserves_ancestry": {
+    "closure_sha256": "d0d2d845a5e09ba00b1dd68f69971f7cfa9d22a9cd19ec0e35820c40631f3a9c",
+    "statement_sha256": "671c9db9bec0b1f689b3991e8a63fbf51a02718766e98af17f1a60eea3e6d257"
+  },
+  "LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel": {
+    "closure_sha256": "c1cecbf37d7772ca0b027b077969df07be3a9c34bb40c70428ddc53efdced77e",
+    "statement_sha256": "badb26d31e48faa470c671c0dc3d78fe62e1e916c024f283510091b817126f55"
+  },
+  "LeanRein.SessionRun.packet_files_confined": {
+    "closure_sha256": "dd8a0563ab5cbcc7b9854a204af7bd23304fb8ff7818579d93169f723d84ef5b",
+    "statement_sha256": "e0cdb3d3916f71859178daa7d70a0915c8a3afbdccace7305b61fb65fbe793c2"
+  },
+  "LeanRein.SessionRun.share_same_project_and_frozen": {
+    "closure_sha256": "684731916fcbbdfe1d960df74a62dfca4e9f429ab541baa863a077826d1a5100",
+    "statement_sha256": "55df7bb5083973d13d02dc1958b4f76e2a8e6aa60568dc512eef295601f6f4c2"
+  },
+  "LeanRein.SessionRun.tombstone_irreversible": {
+    "closure_sha256": "357bbf54f2a5ceac4e8642ebf9be7b1bc175a6bf45e18b0876852abc88e9596f",
+    "statement_sha256": "1a6eb41ed9a198f45bdb5643717ad83875fc400ed901cd18717eb132bcef0705"
+  },
+  "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent": {
+    "closure_sha256": "60b5dd5149fa1acfbd6d83edc627a06af43af01b72a2c721d58568fae8ad5a19",
+    "statement_sha256": "176dd4c2c699aa282ee84065119a5bc6496b1eb74deb84be1d04b6ebc92aadea"
+  },
+  "LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm": {
+    "closure_sha256": "39d048c6a91604462d12928580f6c77c627ecea6068383319e9e8e30ec8164b6",
+    "statement_sha256": "e19a566d33342ba508cf324c7cffe13947ce69ca3b60a193a1050bf95409a92f"
+  },
+  "LeanRein.StatefulConformance.stateful_step_preserves_invariants": {
+    "closure_sha256": "f18a6a9fd23d0b2e122dbab27bb8c45dca5aa642f65979275af8e117903b04bb",
+    "statement_sha256": "5d377dfa57ba7f2091bac27c8b426a3be146414043a9c7b5d573e4d0bf3f0169"
+  },
+  "LeanRein.StatefulConformance.stateful_trace_preserves_invariants": {
+    "closure_sha256": "7446fe55a88087ac516918f6b110f6815448bd02536550f5c2a5805ae4da8dac",
+    "statement_sha256": "ea13043d3375a0646c9934121af2889a0e3ca624e2f244835758b7998ea0694e"
+  },
+  "LeanRein.StatementAbort.allowed_writes_both": {
+    "closure_sha256": "073c1de0144fd8c7ab6c10f1a90b9fce8488d4c14ce5f94c5c92f4eb3d7aaa24",
+    "statement_sha256": "27cec0c6d0fa668042b1d873d83d72714eace4d911995409e06dc26912a44c71"
+  },
+  "LeanRein.StatementAbort.rejected_can_continue": {
+    "closure_sha256": "a88524fdd603b7b8459ed5a708fe3267341672f119550a69cfde3f63e5888e93",
+    "statement_sha256": "89a91edfa296aa0d1e7b8bff60c90855f2fd0ad810d3eb46241654e28f42040a"
+  },
+  "LeanRein.StatementAbort.rejected_restores_statement": {
+    "closure_sha256": "1452648a3dd217c4596df3a2d7263806870350624a4c08586fcff034ecdaa9e9",
+    "statement_sha256": "0cd0621462bcc7136dbba8f48ec3197b171fbd6926b24c8c8fabe9ffdb1252c0"
+  },
+  "LeanRein.WebPilot.login_active": {
+    "closure_sha256": "557fb952984c39f821db0798ecde97728dda93c881af3c2ba5e79585d9370021",
+    "statement_sha256": "9c53b466e2457b7d49a853154cfe3b2b170e34a0ceaeb611f9c7149e9bbbb00d"
+  },
+  "LeanRein.WebPilot.owned_write": {
+    "closure_sha256": "eec848682501d4af741d09c1ccb7b96b5eedb847331fa89a31cbe40fedb74829",
+    "statement_sha256": "8379a24203383c1dee1fa3d5d19cd6043c73cd5982d0e7676cbcd0c89477b753"
+  },
+  "LeanRein.WebPilot.replay": {
+    "closure_sha256": "5d01a7610948216535d734d4d34976625c4e04efb2df4bff4110e818d349a8a4",
+    "statement_sha256": "d5cff2a2ac6d586210b38a995df22ca51e8a11f7ff2cb87bcd2268805683d62b"
+  }
 }
