@@ -1149,7 +1149,7 @@ def check_governance() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         mutant = pathlib.Path(tmp) / "machines_gen.go"
         overlay = pathlib.Path(tmp) / "overlay.json"
-        overlay.write_text(json.dumps({"Replace": {str(path): str(mutant)}}))
+        overlay.write_text(json.dumps({"Replace": {str(path.relative_to(ROOT)): str(mutant)}}))
         for fn in ("CanBindAIPeerConnector", "CanBindACPOwner", "CanAssignProjectRole", "CanMutateProjectOwner"):
             start = source.index("if ", source.index("func " + fn + "("))
             end = source.index(" {", start)
