@@ -57,3 +57,7 @@ We acknowledge the following public standards, papers, and permissively licensed
 - Issue #223 proposed continuous trace checking after [Lean Mean Tracing Machines](https://arxiv.org/abs/2612.24719) by Heidi Howard, Chris Jensen, Amaury Chamayou and Edward Ashton, and checker mutations after [FuzzTLA](https://arxiv.org/abs/2612.06013) by Igor Konnov. Protocol references include [MCP conformance](https://github.com/modelcontextprotocol/conformance) and the [Go SDK](https://github.com/modelcontextprotocol/go-sdk).
 
 The checks are original implementations based on the issue descriptions. No third-party research code was copied.
+
+### Nullable fork boundaries (#226)
+
+The issue draws on Wilmer Ricciotti and James Cheney, [A Formalization of SQL with Nulls](https://arxiv.org/abs/2003.11331), and Helen Sternbach and Sara Cohen, [How Can We Shrink the Family of Test Databases?](https://arxiv.org/abs/2609.16218) (CC BY 4.0). The NULL/zero/one cases and proofs were independently implemented from the issue.

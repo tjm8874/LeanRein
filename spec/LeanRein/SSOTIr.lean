@@ -1393,7 +1393,7 @@ def snapshotTrigger (update : Bool) : String :=
     "       AND NEW.share_id IS OLD.share_id AND NEW.project_id IS OLD.project_id\n" ++
     "       AND NEW.source_event_id IS OLD.source_event_id"
   "CREATE TRIGGER topic_share_item_bounds_" ++ (if update then
-    "upd\nBEFORE UPDATE OF share_id, project_id, source_event_id, artifact_id, scrubbed_tombstone ON topic_share_items\n" ++
+    "upd\nBEFORE UPDATE OF share_id, project_id, source_event_id, artifact_id, excerpt_text, scrubbed_tombstone ON topic_share_items\n" ++
     "WHEN NOT (" ++ scrub ++ ") AND (OLD.scrubbed_tombstone = 1 OR " ++ missing ++ ")\n" ++
     "BEGIN SELECT RAISE(ABORT, 'topic_share_item must reference a valid<=frozen_max source_event and tombstones are irreversible'); END;"
   else "ins\nBEFORE INSERT ON topic_share_items\nWHEN " ++ missing ++ "\n" ++

@@ -233,7 +233,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		}
 		if sqlText != want {
 			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
-			if previousSnapshotSHA[name] == digest {
+			if trg == policy.CanonicalTriggers && name == "topic_share_item_bounds_upd" && digest == snapshotUpdate220SHA {
+				// #220 kept the current INSERT guard. The pair check below rejects mixed generations.
+			} else if previousSnapshotSHA[name] == digest {
 				snapshots++
 			} else if previousGovernanceSHA[name] == digest {
 				governance++
@@ -327,7 +329,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {
 			return fmt.Errorf("post-migration integrity check failed (rolled back): %w", err)
 		}
-		return tx.Commit()
+		return finishSnapshotMigration(ctx, tx)
 	}
 
 	if len(existingTrgs) != policy.LegacyV110Triggers {
@@ -450,6 +452,16 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	// Verify full kernel integrity BEFORE committing so failed migrations roll back cleanly (#92).
 	if _, _, _, _, err := verifyKernelIntegrityOn(ctx, tx); err != nil {
 		return fmt.Errorf("post-migration integrity check failed (rolled back): %w", err)
+	}
+	return finishSnapshotMigration(ctx, tx)
+}
+
+// Run after kernel verification, inside the same transaction. The normal AFTER
+// UPDATE trigger removes text that an older schema let back into the FTS index.
+func finishSnapshotMigration(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE topic_share_items SET excerpt_text='[deleted_by_author]', artifact_id=NULL
+        WHERE scrubbed_tombstone=1 AND (excerpt_text <> '[deleted_by_author]' OR artifact_id IS NOT NULL)`); err != nil {
+		return fmt.Errorf("repair snapshot tombstones: %w", err)
 	}
 	return tx.Commit()
 }

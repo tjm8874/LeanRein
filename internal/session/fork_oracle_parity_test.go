@@ -249,3 +249,55 @@ func TestIssue140_ForkOraclePreservesSpecialCharSessionIDs(t *testing.T) {
 		t.Fatalf("#140 expected malformed rel-fork-batch line to fail closed with non-zero exit")
 	}
 }
+
+func TestForkOracleNullableBoundary226(t *testing.T) {
+	const oracle = "../../spec/.lake/build/bin/leanrein-oracle"
+	if _, err := os.Stat(oracle); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
+		t.Skip("build Lean oracle for parity")
+	}
+	ctx := context.Background()
+	for _, boundary := range []any{nil, 0, 1} {
+		t.Run(fmt.Sprint(boundary), func(t *testing.T) {
+			st, err := store.Open(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			must(st.BootstrapProject(ctx, store.BootstrapParams{ProjectID: "p"}))
+			sessions := [][]any{{"sess-p", nil, nil}, {"child", "sess-p", boundary}, {"grand", "child", 2}}
+			for _, s := range sessions[1:] {
+				_, err := st.DB().Exec("INSERT INTO sessions(id,project_id,space_kind,owner_principal_id,profile_id,profile_version,parent_session_id,forked_at_event_id,title,created_at,updated_at) VALUES (?,'p','personal_dm','human:owner','default',1,?,?,'fork',1,1)", s...)
+				must(err)
+			}
+			var events [][]any
+			for i, ev := range [][]any{{1, "sess-p", "repo_pinned"}, {2, "child", "external"}} {
+				_, err := st.DB().Exec("INSERT INTO events(event_id,session_id,turn_seq,kind,taint_class,parts_json,text_content,created_at) VALUES (?,?,1,'user_msg',?,'[]','ev',1)", ev...)
+				must(err)
+				events = append(events, ev)
+				want := "0"
+				if boundary == 1 {
+					want = "1"
+				}
+				if i == 1 {
+					want = "2"
+				}
+				for _, leaf := range []string{"child", "grand"} {
+					cmd := exec.Command(oracle, "rel-fork-batch")
+					cmd.Stdin = strings.NewReader(encodeRelForkJSON(t, relForkOracleReq{leaf, sessions, events}) + "\n")
+					out, err := cmd.Output()
+					must(err)
+					got := rankOfTaint(MaxVisibleSessionTaint(ctx, st, leaf))
+					if got != want || strings.TrimSpace(string(out)) != want {
+						t.Errorf("leaf=%s childEvent=%v SQL=%s Lean=%q want=%s", leaf, i == 1, got, out, want)
+					}
+				}
+			}
+		})
+	}
+}
