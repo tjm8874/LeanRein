@@ -455,4 +455,29 @@ theorem CanMutateProjectOwner.correct : CanMutateProjectOwner.spec := by
   go_verify [CanMutateProjectOwner]
 go_spec CanMutateProjectOwner.correct
 
+theorem ValidSnapshotEvent.correct : ValidSnapshotEvent.spec := by
+  intro found sameProject source within
+  go_verify [ValidSnapshotEvent]
+go_spec ValidSnapshotEvent.correct
+
+theorem CanCollectMCP.correct : CanCollectMCP.spec := by
+  intro valid caller project active
+  go_verify [CanCollectMCP]
+go_spec CanCollectMCP.correct
+
+theorem ResolveStreamResumeCursor.correct : ResolveStreamResumeCursor.spec := by
+  intro queryOK headerOK consistent
+  go_verify [ResolveStreamResumeCursor]
+go_spec ResolveStreamResumeCursor.correct
+
+theorem CanConsultMCP.correct : CanConsultMCP.spec := by
+  intro peer model run tokens
+  go_verify [CanConsultMCP]
+go_spec CanConsultMCP.correct
+
+theorem CanScheduleMCP.correct : CanScheduleMCP.spec := by
+  intro automation slot encoded bounded
+  go_verify [CanScheduleMCP]
+go_spec CanScheduleMCP.correct
+
 end LeanRein.Policy

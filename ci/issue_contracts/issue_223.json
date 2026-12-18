@@ -1,0 +1,14 @@
+{
+  "issue": 223,
+  "base_commit": "a2bc9c337c8d48e753ee56596067a03c99634888",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/stream_replay_test.go",
+  "repro_test": "TestStreamReplay223",
+  "required_production_callsites": [
+    {
+      "file": "internal/api/session_stream.go",
+      "pattern": "policy\\.ResolveStreamResumeCursor"
+    }
+  ],
+  "expected_failure": "REPLAY_STATUS"
+}

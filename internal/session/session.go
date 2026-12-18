@@ -216,15 +216,17 @@ func CreateFrozenShare(ctx context.Context, st *store.Store, shareID, projectID,
 			return err
 		}
 		for _, eid := range eventIDs {
-			if !policy.IsEventVisibleInFork(int(eid), int(frozenMaxEventID)) {
-				return fmt.Errorf("share event %d exceeds frozen_max_event_id %d", eid, frozenMaxEventID)
+			var txt, owner, eventProject string
+			err := tx.QueryRowContext(ctx,
+				`SELECT e.text_content, e.session_id, s.project_id FROM events e
+				 JOIN sessions s ON s.id = e.session_id WHERE e.event_id = ?`, eid,
+			).Scan(&txt, &owner, &eventProject)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
 			}
-			var txt string
-			if err := tx.QueryRowContext(ctx,
-				"SELECT text_content FROM events WHERE session_id = ? AND event_id = ?",
-				srcSession, eid,
-			).Scan(&txt); err != nil {
-				txt = "[missing]"
+			if !policy.ValidSnapshotEvent(err == nil, eventProject == projectID && dstProj == projectID,
+				owner == srcSession, policy.IsEventVisibleInFork(int(eid), int(frozenMaxEventID))) {
+				return fmt.Errorf("share event %d missing, outside source session or beyond frozen_max_event_id %d", eid, frozenMaxEventID)
 			}
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO topic_share_items(share_id, project_id, source_event_id, excerpt_text, artifact_id, scrubbed_tombstone)

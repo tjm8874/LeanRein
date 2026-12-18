@@ -91,6 +91,14 @@ def criticalTriggerContracts : List TriggerGuardContract :=
       tableName := "runs"
       timing := "BEFORE UPDATE"
       mustContainSQL := ["CASE NEW.taint_class", "CASE OLD.taint_class", "RAISE(ABORT"] }
+  , { triggerName := "topic_share_item_bounds_upd"
+      tableName := "topic_share_items"
+      timing := "BEFORE UPDATE"
+      mustContainSQL := ["e.session_id = ts.source_session_id", "ts.project_id = NEW.project_id", "e.event_id <= ts.frozen_max_event_id", "RAISE(ABORT"] }
+  , { triggerName := "topic_share_item_bounds_ins"
+      tableName := "topic_share_items"
+      timing := "BEFORE INSERT"
+      mustContainSQL := ["e.session_id = ts.source_session_id", "ts.project_id = NEW.project_id", "e.event_id <= ts.frozen_max_event_id", "RAISE(ABORT"] }
   , { triggerName := "ai_peer_requires_connector_upd"
       tableName := "principals"
       timing := "BEFORE UPDATE"
@@ -332,7 +340,7 @@ theorem sql_ssot_external_kinds_complete :
 theorem sql_ssot_critical_tables_and_triggers_nonempty :
     criticalTableContracts.length = 12 ∧
     closedEnumContracts.length = 59 ∧
-    criticalTriggerContracts.length = 55 ∧
+    criticalTriggerContracts.length = 57 ∧
     criticalTableContracts.all (fun t => t.requiredColumns.length > 0) = true ∧
     criticalTriggerContracts.all (fun t => t.mustContainSQL.length > 0) = true := by
   decide

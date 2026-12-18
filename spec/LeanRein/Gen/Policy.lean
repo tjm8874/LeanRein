@@ -722,6 +722,61 @@ abbrev ReleaseReceiptsFrozen.spec : Prop :=
   ∀ (stage : GoString) (stamped : Bool),
     ⦃ True ⦄ ReleaseReceiptsFrozen stage stamped ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∨ (stamped = true)) ⦄
 
+/-- `func ValidSnapshotEvent(found bool, sameProject bool, source bool, within bool) bool` (machines_gen.go:615) -/
+def ValidSnapshotEvent (found : Bool) (sameProject : Bool) (source : Bool) (within : Bool) : GoM Bool := do
+  if found && (sameProject && (source && within)) then
+    return true
+  return false
+
+/-- The contract of `ValidSnapshotEvent`. -/
+abbrev ValidSnapshotEvent.spec : Prop :=
+  ∀ (found : Bool) (sameProject : Bool) (source : Bool) (within : Bool),
+    ⦃ True ⦄ ValidSnapshotEvent found sameProject source within ⦃ fun result => (result = true) ↔ ((found = true) ∧ ((sameProject = true) ∧ ((source = true) ∧ (within = true)))) ⦄
+
+/-- `func CanConsultMCP(peer bool, model bool, run bool, tokens bool) bool` (machines_gen.go:623) -/
+def CanConsultMCP (peer : Bool) (model : Bool) (run : Bool) (tokens : Bool) : GoM Bool := do
+  if peer && (model && (run && tokens)) then
+    return true
+  return false
+
+/-- The contract of `CanConsultMCP`. -/
+abbrev CanConsultMCP.spec : Prop :=
+  ∀ (peer : Bool) (model : Bool) (run : Bool) (tokens : Bool),
+    ⦃ True ⦄ CanConsultMCP peer model run tokens ⦃ fun result => (result = true) ↔ ((peer = true) ∧ ((model = true) ∧ ((run = true) ∧ (tokens = true)))) ⦄
+
+/-- `func CanScheduleMCP(automation bool, slot bool, encoded bool, bounded bool) bool` (machines_gen.go:631) -/
+def CanScheduleMCP (automation : Bool) (slot : Bool) (encoded : Bool) (bounded : Bool) : GoM Bool := do
+  if automation && (slot && (encoded && bounded)) then
+    return true
+  return false
+
+/-- The contract of `CanScheduleMCP`. -/
+abbrev CanScheduleMCP.spec : Prop :=
+  ∀ (automation : Bool) (slot : Bool) (encoded : Bool) (bounded : Bool),
+    ⦃ True ⦄ CanScheduleMCP automation slot encoded bounded ⦃ fun result => (result = true) ↔ ((automation = true) ∧ ((slot = true) ∧ ((encoded = true) ∧ (bounded = true)))) ⦄
+
+/-- `func CanCollectMCP(valid bool, caller bool, project bool, active bool) bool` (machines_gen.go:639) -/
+def CanCollectMCP (valid : Bool) (caller : Bool) (project : Bool) (active : Bool) : GoM Bool := do
+  if valid && (caller && (project && active)) then
+    return true
+  return false
+
+/-- The contract of `CanCollectMCP`. -/
+abbrev CanCollectMCP.spec : Prop :=
+  ∀ (valid : Bool) (caller : Bool) (project : Bool) (active : Bool),
+    ⦃ True ⦄ CanCollectMCP valid caller project active ⦃ fun result => (result = true) ↔ ((valid = true) ∧ ((caller = true) ∧ ((project = true) ∧ (active = true)))) ⦄
+
+/-- `func ResolveStreamResumeCursor(queryOK bool, headerOK bool, consistent bool) bool` (machines_gen.go:647) -/
+def ResolveStreamResumeCursor (queryOK : Bool) (headerOK : Bool) (consistent : Bool) : GoM Bool := do
+  if queryOK && (headerOK && consistent) then
+    return true
+  return false
+
+/-- The contract of `ResolveStreamResumeCursor`. -/
+abbrev ResolveStreamResumeCursor.spec : Prop :=
+  ∀ (queryOK : Bool) (headerOK : Bool) (consistent : Bool),
+    ⦃ True ⦄ ResolveStreamResumeCursor queryOK headerOK consistent ⦃ fun result => (result = true) ↔ ((queryOK = true) ∧ ((headerOK = true) ∧ (consistent = true))) ⦄
+
 /-- `func VerifyOriginExact(clientOrigin string, expectedOrigin string) bool` (policy.go:18) -/
 def VerifyOriginExact (clientOrigin : GoString) (expectedOrigin : GoString) : GoM Bool := do
   if (expectedOrigin = (default : GoString)) ∨ (clientOrigin = (default : GoString)) then

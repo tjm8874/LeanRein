@@ -39,6 +39,26 @@
     "closure_sha256": "214ab74582155f31f0525a636ea45e36df429451103bc1603a026905df3cfb30",
     "statement_sha256": "584e4ffbb8a62409316c7eda65d90adcc74fdf20bee9ac4ad990b97149c95f4b"
   },
+  "LeanRein.Bridge.CanCollectMCP_refines": {
+    "closure_sha256": "694d0985f5c53afaf23673a91b1abf27a1205b9371b24d33ddb7d775a10f7488",
+    "statement_sha256": "588b016aa7eae74ee9f8b7442c43868482ec6595e6f4508288c39b4b667c187e"
+  },
+  "LeanRein.Bridge.CanConsultMCP_refines": {
+    "closure_sha256": "03d0dacd99964672c3d65cbc5399b00a9348310ecff7487bd9604c97c67a8a89",
+    "statement_sha256": "38f6cbce4df4bfedea9e68a37f46124dac31760d6bff5e82f7dba37bf68fabcd"
+  },
+  "LeanRein.Bridge.CanScheduleMCP_refines": {
+    "closure_sha256": "c44431a562457a5c8636320ba689a2aa898954944d77a3d5887ce87c1b9d3bce",
+    "statement_sha256": "a0aba4fa73156a7deb8827521a1e3eb6434b0b2b8b18fc8c875ffa70d0599b32"
+  },
+  "LeanRein.Bridge.ResolveStreamResumeCursor_refines": {
+    "closure_sha256": "7fd4d3a4d1cebe16d1677da71a1f5714b710414ae78a5d6abcb70e9bb0b5ec06",
+    "statement_sha256": "9e5f09ace807df47e2a21f08db59901e894f414a2ffee0a95d052b2a89bc6139"
+  },
+  "LeanRein.Bridge.ValidSnapshotEvent_refines": {
+    "closure_sha256": "6c526ec3e8c016b92ff92519c16a98282d10aa5721f239eee6513754265edce6",
+    "statement_sha256": "b2f036962ad7383587f073da594d9a3c4bd8a92bc4ba820b42521c4c874c298b"
+  },
   "LeanRein.Bridge.allowExternalEffect_refines": {
     "closure_sha256": "c5fefd3a92430e1c363a46d4795d8b00c1b590cecc93eca128d04bde5961ce98",
     "statement_sha256": "9d03d6c84ebdda846be0e838ed29a4f21fed82252bf4313d135b62eebe653189"
@@ -479,6 +499,18 @@
     "closure_sha256": "0cd91f1220a40f627d2f0409b1a9ef938280f2aa0eb034935ca958ce30ff61e7",
     "statement_sha256": "74133fdd9873a7be4fc2a9cfbf4b7c0839b8deea684001baa7eea369e997a993"
   },
+  "LeanRein.McpBoundary.bounded": {
+    "closure_sha256": "74e288ad21b9080728432849e8639148ad032f94134d324310065cffa16e258b",
+    "statement_sha256": "b82487055964bfd9366858c41acdbfd1af5cba189749e7024e56786f646795dd"
+  },
+  "LeanRein.McpBoundary.counterexamples": {
+    "closure_sha256": "d3c2a426dbd553c3e77f016d33166fe59886c4d18575771f0c62118bdce83dce",
+    "statement_sha256": "4c5e5f6b6140c05c8fd5ec1bf1de306fd8254c389e9e48630bea04d9145ba52e"
+  },
+  "LeanRein.McpBoundary.scope_sound": {
+    "closure_sha256": "260f995f4e800b1c6867ed8df77bd09dfa89096b8fe3dba4142b891bddb7487e",
+    "statement_sha256": "88788e5e9bf5dc31e9e6466006d27b58f3be66f913c6048eac1a8fbbf2dee847"
+  },
   "LeanRein.OracleKernel.egress_all_36_kernel_sound": {
     "closure_sha256": "6de63d5d7b16527165625f02e5bda06eecebbb9bba7d83a31c5a29fa25fdc73e",
     "statement_sha256": "9b38389be178fc9a9ff313e7a68edc10ba32b2360bd374dc86aaf1a46e3a943d"
@@ -628,8 +660,8 @@
     "statement_sha256": "027bf76da63f67541bcdd8998a242f01b78f855bcb12c0e641e437377e585fbe"
   },
   "LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty": {
-    "closure_sha256": "dcd571d6cc7744a199650a8637e65b74c1f0f19ccf0d63f86fd32acef8961f38",
-    "statement_sha256": "69960bbfdd9795658ff89687a2d3f4484350a97003a6ed88d3bbb7ab19da2800"
+    "closure_sha256": "dfdaa3c0ff1594c6240483f6322c075061f984dd00d4b073018cf3fe371fd732",
+    "statement_sha256": "43cc7083f1bbdebb14ffe51ade270243cfd45cc208aef3b0962f6e4c29b91819"
   },
   "LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete": {
     "closure_sha256": "4f82baee42df39f6185d6ca44bb191584b8ff87ce344e93df5dfb40129b42767",
@@ -660,7 +692,7 @@
     "statement_sha256": "9ae7bde1269ccbb4369189ea4b422c3dba1a4b4fb65855ebb3574a2e71533642"
   },
   "LeanRein.SSOTIr.ast_wiring_covers_all_fsms": {
-    "closure_sha256": "28fda0e6799a8ae37ad5e85aa0b8fdb0d1a7aceb3ed27f528d39e19264a0e29b",
+    "closure_sha256": "3cfba4e260df7120fbd403f9aca22e1d900a4cb3437563a64318d46ac9a44178",
     "statement_sha256": "11ed2b5ec662585694aa1b41818636de25588adae9e27ae3c26c81cbc1b48d91"
   },
   "LeanRein.SSOTIr.collab_chain_terminals_absorbing": {
@@ -812,8 +844,8 @@
     "statement_sha256": "e0cdb3d3916f71859178daa7d70a0915c8a3afbdccace7305b61fb65fbe793c2"
   },
   "LeanRein.SessionRun.share_same_project_and_frozen": {
-    "closure_sha256": "684731916fcbbdfe1d960df74a62dfca4e9f429ab541baa863a077826d1a5100",
-    "statement_sha256": "55df7bb5083973d13d02dc1958b4f76e2a8e6aa60568dc512eef295601f6f4c2"
+    "closure_sha256": "b182c7b04debdaa644031ebae86a6e56fa574b1d0e048229be4f04f384c67479",
+    "statement_sha256": "7ac433bff2c94e039c0c258e7283ad49e8922de03de06065fb24239c58b31615"
   },
   "LeanRein.SessionRun.tombstone_irreversible": {
     "closure_sha256": "357bbf54f2a5ceac4e8642ebf9be7b1bc175a6bf45e18b0876852abc88e9596f",
@@ -846,6 +878,18 @@
   "LeanRein.StatementAbort.rejected_restores_statement": {
     "closure_sha256": "1452648a3dd217c4596df3a2d7263806870350624a4c08586fcff034ecdaa9e9",
     "statement_sha256": "0cd0621462bcc7136dbba8f48ec3197b171fbd6926b24c8c8fabe9ffdb1252c0"
+  },
+  "LeanRein.StreamReplayLts.accepted_step": {
+    "closure_sha256": "727f3f333619ad2efc6ab615d11a16050ef542e33be781b0c68412a1da7bd523",
+    "statement_sha256": "f61350e05b12ff281f05ac4c3f974114ca0c6736a5af74bb035a411c4e09ab7a"
+  },
+  "LeanRein.StreamReplayLts.conflict_rejected": {
+    "closure_sha256": "c9740c9b72df2fe001b2b86ef7c927f1ad756e8ddbd1ca3d3e1355973e6b3226",
+    "statement_sha256": "08f203a9360c406bd3abb17db66c4d91f6f9054ed93df177d07ea60dcb635fc2"
+  },
+  "LeanRein.StreamReplayLts.empty_sync": {
+    "closure_sha256": "8ab21c658e69812e6d6b3d465cdaa1d1dde27d65f30cf01e9a1f4674876d11b4",
+    "statement_sha256": "3a93b3d336805b5eb6476c3f6bc0d42755b6868d14a25d9c3a9002cbec72f9a0"
   },
   "LeanRein.WebPilot.login_active": {
     "closure_sha256": "557fb952984c39f821db0798ecde97728dda93c881af3c2ba5e79585d9370021",

@@ -11,6 +11,11 @@
   ],
   "ast_method_wiring_rules": [
     {"file": "internal/store/ledger.go", "method": "preparePeerDispatchTx", "required_call": "policy.IsValidPeerConnectorSpec", "reason": "Validate transport, trust zone and authentication before dispatch"},
+    {"file": "internal/mcp/broker.go", "method": "handleConsultPeer", "required_call": "policy.CanConsultMCP", "reason": "#221 Validate optional run and model before routing"},
+    {"file": "internal/mcp/broker.go", "method": "handleStartScheduledTask", "required_call": "policy.CanScheduleMCP", "reason": "#221 Validate schedule and bounded parameters before hashing"},
+    {"file": "internal/mcp/broker.go", "method": "handleCollectRunResult", "required_call": "policy.CanCollectMCP", "reason": "#221 Bind results to the authenticated member"},
+    {"file": "internal/api/session_stream.go", "method": "handleSessionStreamSSE", "required_call": "policy.ResolveStreamResumeCursor", "reason": "#223 Reject ambiguous stream cursors"},
+    {"file": "internal/session/session.go", "method": "CreateFrozenShare", "required_call": "policy.ValidSnapshotEvent", "reason": "#220 Enforce source membership and inclusive bound"},
     {"file": "internal/store/store.go", "method": "BootstrapProject", "required_call": "policy.CanMutateProjectOwner", "reason": "#216 Check the previous membership before seeding a peer"},
     {"file": "internal/store/store.go", "method": "BootstrapProject", "required_call": "policy.CanBindAIPeerConnector", "reason": "#216 Validate principal and membership facts in the write transaction"},
     {"file": "internal/store/store.go", "method": "BootstrapProject", "required_call": "policy.CanBindACPOwner", "reason": "#216 Validate principal and membership facts in the write transaction"},

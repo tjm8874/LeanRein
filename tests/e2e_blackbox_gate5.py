@@ -1203,7 +1203,7 @@ def main() -> None:
             ast_mcp_by_name: dict[str, dict[str, Any]] = {t["name"]: t for t in ast_bundle["mcp_tools"]}
 
             mcp_proc = subprocess.Popen(
-                [str(bin_path), "mcp-serve", "--project", "e2e", "--workspace", str(ws_dir)],
+                [str(bin_path), "mcp-serve", "--project", "e2e", "--workspace", str(ws_dir), "--principal", "human:owner"],
                 cwd=ws_dir,
                 env=base_env,
                 stdin=subprocess.PIPE,
@@ -1284,6 +1284,8 @@ def main() -> None:
                 assert json.loads(st_res["result"]["content"][0]["text"])["taint_class"] == "external"
 
                 # Tool 4: collect_run_result (owner allowed vs non-member 403 blocked)
+                missing = mcp_call_tool("collect_run_result", {"run_id": run_sched_id})
+                assert missing["result"].get("isError") is True
                 col_ok = mcp_call_tool("collect_run_result", {"run_id": run_sched_id, "principal_id": "human:owner"})
                 assert json.loads(col_ok["result"]["content"][0]["text"])["run_id"] == run_sched_id
                 col_deny = mcp_call_tool("collect_run_result", {"run_id": run_sched_id, "principal_id": "human:stranger"})

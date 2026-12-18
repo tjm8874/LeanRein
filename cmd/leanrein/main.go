@@ -303,6 +303,7 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 	case "mcp-serve":
 		fs := flag.NewFlagSet("mcp-serve", flag.ExitOnError)
 		proj := fs.String("project", "default", "project ID scope for MCP broker")
+		principalID := fs.String("principal", "", "explicit stdio identity for collect_run_result")
 		ws := fs.String("workspace", "", "optional workspace root override (defaults to CWD)")
 		_ = fs.Parse(args)
 		rt, err := openRuntimeAt(ctx, *proj, "", *ws)
@@ -314,7 +315,7 @@ func dispatchCLI(ctx context.Context, cmd string, args []string) error {
 			ProjectID: *proj, WorkspaceRoot: rt.WorkspaceRoot, Cfg: rt.Cfg,
 			Store: rt.Store, Client: rt.Client, Peers: rt.Peers,
 		}
-		return broker.ServeStdio(ctx)
+		return broker.ServeStdioAs(ctx, *principalID)
 
 	case "serve":
 		fs := flag.NewFlagSet("serve", flag.ExitOnError)
@@ -451,6 +452,6 @@ Usage:
   leanrein ask         [--project <id>] <prompt>
   leanrein consult     [--peer local-qwen4|grok|gpt|claude|gemini] [--files a.go,b.go] <prompt>
   leanrein review      [--reviewers grok,gpt] [--file <path> | '<snippet>']
-  leanrein mcp-serve   [--project <id>]
+  leanrein mcp-serve   [--project <id>] [--principal <member-id>]
   leanrein serve       [--project <id>] [--addr 127.0.0.1:8420]`)
 }

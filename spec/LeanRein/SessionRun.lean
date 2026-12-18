@@ -43,15 +43,19 @@ theorem multi_level_fork_preserves_ancestry
   rcases hVis with ⟨⟨sid, b⟩, hMem, hSid, hSeq⟩
   exact ⟨(sid, b), hMem, hSid, Nat.le_min.mpr ⟨hSeq, hLe⟩⟩
 
-def validSnapshotEvent (targetSpaceProject snapProject : String) (snapMaxSeq : Nat) (ev : SessionEvent) : Bool :=
-  (targetSpaceProject == snapProject) && (ev.projectId == snapProject) && decide (ev.seq ≤ snapMaxSeq)
+def snapshotRule {α} (both : α → α → α) (found sameProject source within : α) : α :=
+  both found (both sameProject (both source within))
 
-theorem share_same_project_and_frozen (targetProj snapProj : String) (snapMaxSeq : Nat) (ev : SessionEvent)
-    (hOk : validSnapshotEvent targetProj snapProj snapMaxSeq ev = true) :
-    targetProj = snapProj ∧ ev.projectId = snapProj ∧ ev.seq ≤ snapMaxSeq := by
-  unfold validSnapshotEvent at hOk
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hOk
-  exact ⟨hOk.1.1, hOk.1.2, hOk.2⟩
+def validSnapshotEvent (target snap source : String) (limit : Nat) (event : Option SessionEvent) : Bool :=
+  match event with
+  | none => false
+  | some e => snapshotRule (· && ·) true (target == snap && e.projectId == snap)
+      (e.sessionId == source) (decide (e.seq ≤ limit))
+
+theorem share_same_project_and_frozen (target snap source : String) (limit : Nat)
+    (ev : Option SessionEvent) (h : validSnapshotEvent target snap source limit ev = true) :
+    ∃ e, ev = some e ∧ target = snap ∧ e.projectId = snap ∧ e.sessionId = source ∧ e.seq ≤ limit := by
+  cases ev <;> simp_all [validSnapshotEvent, snapshotRule, and_assoc]
 
 inductive EventContent where
   | active     : String → EventContent

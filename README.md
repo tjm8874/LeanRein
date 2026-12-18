@@ -130,6 +130,10 @@ Use the [server-side integration guide](doc/Embedding.md) for public API contrac
 }
 ```
 
+To use `collect_run_result` over stdio, add `"--principal", "<member-id>"` to the launch arguments. Pass the same active project member as `principal_id` in the tool call. Over HTTP, the ID must match the authenticated user. Omission never grants owner access.
+
+For SSE replay, pass `Last-Event-ID` or `after_event_id` as a nonnegative decimal integer. If both are present they must agree. Empty, repeated, conflicting or out-of-range cursors return HTTP 400.
+
 ### Verify Everything Locally (Formal Proofs, SQLite Triggers & 5-Target Go Builds)
 ```bash
 bash scripts/check_all_gates.sh && bash scripts/check_go_gates.sh
