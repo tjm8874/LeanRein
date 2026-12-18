@@ -163,7 +163,7 @@ private def parseEventJson (j : Lean.Json) : Except String LeanRein.RelationalSq
   else
     throw s!"event tuple must have 3 elements, got {arr.size}"
 
-private def evalRelForkLine (line : String) : Except String String := do
+private def evalRelForkLine (line : String) (showAncestors : Bool) : Except String String := do
   -- (#140) Reversible JSON per line so session IDs containing `,`, `:`, or `|` are preserved losslessly:
   -- {"leaf":"<sid>","sessions":[["<sid>","<parent|null>",<forkSeq|null>],...],"events":[[<eid>,"<sid>","<taint>"],...]}
   let root ← Lean.Json.parse line
@@ -175,6 +175,9 @@ private def evalRelForkLine (line : String) : Except String String := do
   -- (#137) For valid acyclic same-project session graphs, `sessions.length` is an exact
   -- upper bound on ancestor chain depth (no arbitrary 32-step truncation). Cycle safety
   -- and same-project isolation are enforced separately by `sessionAncestryCTE` in SQLite.
+  if showAncestors then
+    let rows := LeanRein.RelationalSqlSpec.ancClosure sessions leaf sessions.length
+    return (Lean.toJson (rows.map fun a => (a.sid, a.maxSeq))).compress
   return toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf sessions.length)
 
 private def checkBoundary (mode line : String) : Except String String := do
@@ -471,20 +474,20 @@ def main (args : List String) : IO UInt32 := do
           IO.eprintln s!"itf-trace-batch error: {msg}"
           return 2
     return 0
-  | ["rel-fork-batch"] =>
+  | ["rel-fork-batch"] | ["rel-anc-batch"] =>
     let stdin ← IO.getStdin
     let raw ← stdin.readToEnd
     for ln in raw.splitOn "\n" do
       let t := ln.trimAscii.toString
       if !t.isEmpty then
-        match evalRelForkLine t with
+        match evalRelForkLine t (args == ["rel-anc-batch"]) with
         | .ok out => IO.println out
         | .error msg =>
           IO.eprintln s!"rel-fork-batch decode error: {msg}"
           return 2
     return 0
   | _ =>
-    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall|peer-batch|trace-batch|rel-fork-batch> ..."
+    IO.eprintln "usage: leanrein-oracle <fork-taint|effect-abort|compact-pending|fsm-transition|is-external-target|step-stall|peer-batch|trace-batch|rel-fork-batch|rel-anc-batch> ..."
     return 2
 
 end LeanRein.OracleCli

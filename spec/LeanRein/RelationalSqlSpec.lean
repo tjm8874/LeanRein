@@ -52,13 +52,9 @@ def maxNatSentinel : Nat := 9223372036854775807
 def ancStep (sessions : List SessionRow) (cur : AncRow) : Option AncRow :=
   match sessions.find? (fun s => s.id == cur.sid) with
   | some s =>
-    match s.parentSessionId with
-    | some pid =>
-      let cap := match s.forkedAtEventId with
-        | some f => min cur.maxSeq f
-        | none   => cur.maxSeq
-      some { sid := pid, maxSeq := cap }
-    | none => none
+    match s.parentSessionId, s.forkedAtEventId with
+    | some pid, some f => some { sid := pid, maxSeq := min cur.maxSeq f }
+    | _, _ => none
   | none => none
 
 def ancClosure (sessions : List SessionRow) (startSid : String) (fuel : Nat) : List AncRow :=
@@ -72,6 +68,12 @@ def ancClosure (sessions : List SessionRow) (startSid : String) (fuel : Nat) : L
   let seed : AncRow := { sid := startSid, maxSeq := maxNatSentinel }
   go fuel seed [seed]
 
+/-- A missing cutoff stops recursion without dropping the current session. -/
+theorem null_cutoff_keeps_leaf (sessions : List SessionRow) (leaf parent : String) (fuel : Nat)
+    (h : sessions.find? (fun s => s.id == leaf) = some ⟨leaf, some parent, none⟩) :
+    ancClosure sessions leaf fuel = [⟨leaf, maxNatSentinel⟩] := by
+  cases fuel <;> simp [ancClosure, ancClosure.go, ancStep, h]
+
 /-- Relational join + selection + MAX aggregation mirroring SQLite fork taint query:
     `SELECT COALESCE(MAX(taintRank(e.taint_class)), 0) FROM events e JOIN anc ON e.session_id = anc.sid WHERE e.event_id <= anc.max_seq` -/
 def sqlForkTaintQuery (sessions : List SessionRow) (events : List EventRow) (leafSid : String) (fuel : Nat) : Nat :=
@@ -83,6 +85,12 @@ def sqlForkTaintQuery (sessions : List SessionRow) (events : List EventRow) (lea
       else
         [])
   visibleRanks.foldl max 0
+
+theorem null_cutoff_local_event (sessions : List SessionRow) (leaf parent tc : String) (fuel eid : Nat)
+    (h : sessions.find? (fun s => s.id == leaf) = some ⟨leaf, some parent, none⟩)
+    (bound : eid ≤ maxNatSentinel) :
+    sqlForkTaintQuery sessions [⟨eid, leaf, tc⟩] leaf fuel = taintRankOf tc := by
+  simp [sqlForkTaintQuery, null_cutoff_keeps_leaf sessions leaf parent fuel h, bound]
 
 /-! ## 3. Relational Algebra for `usage_ledger` Budget Aggregation -/
 

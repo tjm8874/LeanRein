@@ -1171,6 +1171,23 @@ def check_snapshot_mutations() -> None:
     import subprocess
     import tempfile
 
+    # Replay the real scrub regression against a schema missing just one watched column.
+    import runpy
+    suite = runpy.run_path(str(ROOT / "tests/sqlite_adversarial_test.py"))
+    schema = suite["SCHEMA_SQL"].read_text()
+    anchor = "artifact_id, excerpt_text, scrubbed_tombstone ON topic_share_items"
+    assert schema.count(anchor) == 1
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "schema.sql"
+        path.write_text(schema.replace(anchor, anchor.replace("excerpt_text, ", "")))
+        try:
+            suite["main"](path)
+        except AssertionError as exc:
+            if "excerpt-only tombstone rewrite" not in str(exc):
+                raise
+        else:
+            raise RuntimeError("surviving excerpt-only tombstone mutant")
+    print("Snapshot: omission of excerpt_text from UPDATE OF detected")
     cmd = ["go", "test", "-count=1", "-run", "^TestSnapshot220$"]
     subprocess.run(cmd + ["./internal/session"], cwd=ROOT, check=True)
     path = "internal/session/session.go"

@@ -375,11 +375,11 @@ def check_round_vectors(con: sqlite3.Connection) -> int:
     return len(rows) + 2
 
 
-def main() -> int:
+def main(schema_path: pathlib.Path = SCHEMA_SQL) -> int:
     con = sqlite3.connect(":memory:")
     con.execute("PRAGMA foreign_keys = ON;")
     assert con.execute("PRAGMA foreign_keys;").fetchone()[0] == 1
-    con.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
+    con.executescript(schema_path.read_text(encoding="utf-8"))
     con.execute("PRAGMA foreign_keys = ON;")
 
     reg_tables = con.execute(
@@ -634,7 +634,11 @@ def main() -> int:
         "restoring scrubbed_tombstone rejected",
         "UPDATE topic_share_items SET scrubbed_tombstone = 0, excerpt_text = 'restored' WHERE item_id = 1",
     )
-    assertions += 5
+    expect_abort(con, "excerpt-only tombstone rewrite",
+                 "UPDATE topic_share_items SET excerpt_text='形式証明' WHERE item_id=1")
+    assert con.execute("SELECT excerpt_text, scrubbed_tombstone FROM topic_share_items WHERE item_id=1").fetchone() == row_scrub
+    assert con.execute("SELECT count(*) FROM topic_share_items_fts WHERE topic_share_items_fts MATCH '形式証明'").fetchone()[0] == 0
+    assertions += 8
 
     # 5. Outbox 2-Axis Egress, Official ACP Owner-Run Guard, Consent Revocation & Project Egress Downgrade
     expect_abort(

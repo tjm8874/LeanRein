@@ -308,6 +308,17 @@ def check_100_relational_sql_trees() -> None:
             cases.append((f"special={special_child},ev={ev_id}", special_child, sessions, events))
             batch_lines.append(_encode_rel_fork_json(special_child, sessions, events))
 
+    # #226: the child's own event can mask an erroneous visit to its parent.
+    for cutoff in (None, 0, 1):
+        sessions = [("parent", "", None), ("child", "parent", cutoff), ("grand", "child", 2)]
+        for leaf in ("child", "grand"):
+            for local in (False, True):
+                events = [(1, "parent", "repo_pinned")]
+                if local:
+                    events.append((2, "child", "external"))
+                cases.append((f"cutoff={cutoff},local={local}", leaf, sessions, events))
+                batch_lines.append(_encode_rel_fork_json(leaf, sessions, events))
+
     for idx in range(100):
         n_sess = rng.randint(2, 7)
         sessions = [("t0", "", None)]
@@ -325,7 +336,8 @@ def check_100_relational_sql_trees() -> None:
         batch_lines.append(_encode_rel_fork_json(leaf, sessions, events))
 
     oracle_outs, oracle_ms = _run_oracle_batch("rel-fork-batch", batch_lines)
-    for (label, leaf, sessions, events), want_rank in zip(cases, oracle_outs):
+    ancestry, _ = _run_oracle_batch("rel-anc-batch", batch_lines)
+    for (label, leaf, sessions, events), want_rank, rows in zip(cases, oracle_outs, ancestry):
         con = _init_trace_db(1000)
         for sid, pid, fseq in sessions:
             if not pid:
@@ -338,7 +350,7 @@ def check_100_relational_sql_trees() -> None:
                 con.execute(
                     "INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, parent_session_id, forked_at_event_id, title, created_at, updated_at) "
                     "VALUES (?,'p1','personal_dm','human:owner','default',1,?,?,?,1,1)",
-                    (sid, pid, int(fseq), sid),
+                    (sid, pid, fseq, sid),
                 )
         for eid, sid, tc in events:
             con.execute(
@@ -346,6 +358,8 @@ def check_100_relational_sql_trees() -> None:
                 "VALUES (?, ?, NULL, ?, 'user_msg', ?, '[]', 'ev', 1)",
                 (eid, sid, eid, tc),
             )
+        actual = con.execute(prod_cte + " SELECT id, max_ev FROM anc ORDER BY length(path)", (leaf,)).fetchall()
+        assert [list(row) for row in actual] == json.loads(rows), (label, leaf, actual, rows)
         sql_rank = con.execute(prod_taint_sql, (leaf,)).fetchone()[0]
         con.close()
         assert str(sql_rank) == want_rank, (
@@ -359,7 +373,7 @@ def check_100_relational_sql_trees() -> None:
     assert bad.returncode != 0, "#140 malformed rel-fork-batch input must fail closed with non-zero exit!"
 
     print(
-        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 + 4/4 special-char IDs + 100/100 random fork trees "
+        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 + 4/4 special-char IDs + 12/12 nullable boundaries + 100/100 random fork trees "
         f"matched Lean RelationalSqlSpec via production sessionAncestryCTE (oracle batch={oracle_ms:.1f}ms)."
     )
 

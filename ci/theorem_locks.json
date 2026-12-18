@@ -627,12 +627,20 @@
     "closure_sha256": "f2589072ca51987ee6467d6b60d8686d4573675d1887212fc21f8752efe9d63e",
     "statement_sha256": "3826b796c22d4a5ab35e7b70f3d99fa05ccbd571a9b8fc3168c77d5ea63d1373"
   },
+  "LeanRein.RelationalSqlSpec.null_cutoff_keeps_leaf": {
+    "closure_sha256": "672ee9e021de3d6eda7056392ed4ee125cb3ebfde283eb894a719045a238474e",
+    "statement_sha256": "201fe2b1ffb31f2766d7c33a45f4ceac37dab2444ac2cc56b2d2d723cb9feb16"
+  },
+  "LeanRein.RelationalSqlSpec.null_cutoff_local_event": {
+    "closure_sha256": "a0dfdf90594bf1da82c71c6064a0e1d2b06c456574c5c66d92a2da74bd6ff899",
+    "statement_sha256": "db39de8d6623fa27fff464d7b27bdad8f46e7b26322535141b54336b6a82c957"
+  },
   "LeanRein.RelationalSqlSpec.relational_fork_cte_monotone": {
-    "closure_sha256": "96f8cbfcfe82613ff3b0534af5accdb4439112335fdde73cb8fc43ce641f51fb",
+    "closure_sha256": "57b55a9770d164b4171302c212ef1646834947c1b12521da6c26f54a9fc55aae",
     "statement_sha256": "f9f92e9e4d3c4c2ac6abadbf289b29f9781c1818aae37ca93f4ee53731ec58f3"
   },
   "LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated": {
-    "closure_sha256": "53dd7ce4d838df43e70deaa77227655269e5d9bfd7c5d4c0f3171a441e22a109",
+    "closure_sha256": "51139325e8a1e528db78e64dc5fa8e30d4af2da37a1921a8feeee1e83afb40ea",
     "statement_sha256": "161d5f47576a46dd4d838a0d4df4d5669bc9a95e3f1b7ecdd3265345e2438a95"
   },
   "LeanRein.RelationalSqlSpec.relational_usage_summary_conserves": {
