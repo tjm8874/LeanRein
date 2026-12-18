@@ -202,10 +202,14 @@ paths:
   /api/v1/sessions/{session_id}/stream:
     get:
       operationId: streamSessionSSE
+      parameters:
+        - { name: after_event_id, in: query, schema: { type: integer, format: int64, minimum: 0 } }
+        - { name: Last-Event-ID, in: header, schema: { type: integer, format: int64, minimum: 0 } }
       summary: Replay session events after watermark K and emit replay_sync SSE watermark
       x-required-keys: []
       responses:
         "200": { description: text/event-stream SSE replay }
+        "400": { description: Invalid or conflicting after_event_id and Last-Event-ID cursors }
   /api/v1/events/{event_id}:
     delete:
       operationId: deleteEventTombstone

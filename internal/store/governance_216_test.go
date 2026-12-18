@@ -8,7 +8,15 @@ import (
 )
 
 func TestIssue216GovernanceMigration(t *testing.T) {
-	old, err := os.ReadFile("../../tests/governance_before_216.sql")
+	checkGuardMigration(t, "governance_before_216.sql", "project_last_owner_guard_upd", "project_members")
+}
+
+func TestSnapshotMigration220(t *testing.T) {
+	checkGuardMigration(t, "snapshot_before_220.sql", "topic_share_item_bounds_upd", "topic_share_items")
+}
+
+func checkGuardMigration(t *testing.T, fixture, trigger, table string) {
+	old, err := os.ReadFile("../../tests/" + fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +28,7 @@ func TestIssue216GovernanceMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			var original string
-			if err := s.DB().QueryRow("SELECT sql FROM sqlite_master WHERE name='project_last_owner_guard_upd'").Scan(&original); err != nil {
+			if err := s.DB().QueryRow("SELECT sql FROM sqlite_master WHERE name=?", trigger).Scan(&original); err != nil {
 				t.Fatal(err)
 			}
 			if _, err = s.DB().Exec(string(old)); err != nil {
@@ -28,9 +36,9 @@ func TestIssue216GovernanceMigration(t *testing.T) {
 			}
 			if mode != "old" {
 				if mode == "tampered" {
-					original = "CREATE TRIGGER project_last_owner_guard_upd BEFORE UPDATE ON project_members BEGIN SELECT 1; END"
+					original = "CREATE TRIGGER " + trigger + " BEFORE UPDATE ON " + table + " BEGIN SELECT 1; END"
 				}
-				if _, err = s.DB().Exec("DROP TRIGGER project_last_owner_guard_upd;" + original); err != nil {
+				if _, err = s.DB().Exec("DROP TRIGGER " + trigger + ";" + original); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -44,7 +52,7 @@ func TestIssue216GovernanceMigration(t *testing.T) {
 			if mode != "old" {
 				if err == nil {
 					s.Close()
-					t.Fatal("accepted modified or partial governance history")
+					t.Fatal("accepted modified or partial trigger history")
 				}
 				return
 			}

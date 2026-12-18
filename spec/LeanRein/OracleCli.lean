@@ -177,6 +177,38 @@ private def evalRelForkLine (line : String) : Except String String := do
   -- and same-project isolation are enforced separately by `sessionAncestryCTE` in SQLite.
   return toString (LeanRein.RelationalSqlSpec.sqlForkTaintQuery sessions events leaf sessions.length)
 
+private def checkBoundary (mode line : String) : Except String String := do
+  let j ← Lean.Json.parse line
+  let str := fun k => j.getObjValAs? String k
+  let num := fun k => j.getObjValAs? Nat k
+  let flag := fun k => j.getObjValAs? Bool k
+  match mode with
+  | "snapshot-batch" =>
+    let e := SessionRun.SessionEvent.mk (← str "project") (← str "session") (← num "id") ""
+    let event := if ← flag "found" then some e else none
+    return toString (SessionRun.validSnapshotEvent (← str "target") (← str "snap")
+      (← str "source") (← num "limit") event)
+  | "mcp-batch" =>
+    match ← str "kind" with
+    | "consult" => return toString (McpBoundary.consult (← str "peer") (← str "model")
+        (← str "run") (← j.getObjValAs? Int "tokens"))
+    | "schedule" => return toString (McpBoundary.schedule (← str "automation") (← str "slot")
+        (← num "depth") (← num "bytes") (← flag "encoded"))
+    | "collect" => return toString (McpBoundary.collect (← str "caller") (← str "auth")
+        (← str "project") (← str "billing") (← flag "active"))
+    | _ => throw "unknown MCP operation"
+  | "stream-trace-batch" =>
+    let q ← j.getObjValAs? (Option String) "query"
+    let h ← j.getObjValAs? (Option String) "header"
+    let some k := StreamReplayLts.resolveStreamResumeCursor q h | return "REJECT"
+    let frames ← (← (← j.getObjVal? "events").getArr?).toList.mapM fun f => do
+      return StreamReplayLts.Frame.mk (← f.getObjValAs? Nat "id")
+        (← f.getObjValAs? Bool "deleted") (← f.getObjValAs? Bool "inherited")
+    let ok := StreamReplayLts.validateSseReplayTrace k (← j.getObjValAs? (Option Nat) "cutoff")
+      (← j.getObjValAs? (List Nat) "dead") frames (← num "watermark")
+    return if ok then "ACCEPT" else "REJECT"
+  | _ => throw "unknown batch"
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["fork-taint", depthStr, rootTaintStr] =>
@@ -217,6 +249,14 @@ def main (args : List String) : IO UInt32 := do
       let p := LeanRein.WebPilot.paidAfter (b 0) (b 1) (b 2) (b 3)
       let a := LeanRein.WebPilot.access (b 0) (b 1) (b 2) (b 3) (b 4)
       IO.println s!"{l} {p} {a}"
+    return 0
+  | ["stream-trace-batch"] | ["snapshot-batch"] | ["mcp-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if !line.isEmpty then
+        match checkBoundary args.head! line with
+        | .ok result => IO.println result
+        | .error msg => IO.eprintln msg; return 2
     return 0
   | ["governance-table"] =>
     for i in [:16] do

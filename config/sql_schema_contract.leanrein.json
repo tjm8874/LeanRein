@@ -84,6 +84,8 @@
   ],
   "critical_triggers": [
     {"trigger": "runs_taint_monotonic", "table": "runs", "timing": "BEFORE UPDATE", "must_contain_sql": ["CASE NEW.taint_class", "CASE OLD.taint_class", "RAISE(ABORT"]},
+    {"trigger": "topic_share_item_bounds_upd", "table": "topic_share_items", "timing": "BEFORE UPDATE", "must_contain_sql": ["e.session_id = ts.source_session_id", "ts.project_id = NEW.project_id", "e.event_id <= ts.frozen_max_event_id", "RAISE(ABORT"]},
+    {"trigger": "topic_share_item_bounds_ins", "table": "topic_share_items", "timing": "BEFORE INSERT", "must_contain_sql": ["e.session_id = ts.source_session_id", "ts.project_id = NEW.project_id", "e.event_id <= ts.frozen_max_event_id", "RAISE(ABORT"]},
     {"trigger": "ai_peer_requires_connector_upd", "table": "principals", "timing": "BEFORE UPDATE", "must_contain_sql": ["peer_connectors", "enabled", "trust_zone", "RAISE(ABORT"]},
     {"trigger": "ai_peer_requires_connector_ins", "table": "principals", "timing": "BEFORE INSERT", "must_contain_sql": ["peer_connectors", "enabled", "trust_zone", "RAISE(ABORT"]},
     {"trigger": "acp_owner_must_be_human_upd", "table": "peer_connectors", "timing": "BEFORE UPDATE", "must_contain_sql": ["owner_principal_id", "human", "RAISE(ABORT"]},

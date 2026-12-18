@@ -48,6 +48,7 @@
     "files": [
       "internal/store/store.go",
       "internal/store/migrate.go",
+      "internal/store/migration_hashes.go",
       "internal/store/schema_counts.go",
       "internal/store/session_index.go",
       "internal/store/chain_editor.go",
@@ -179,6 +180,7 @@
     "invariant": "Fork visibility is bounded by the selected event and untrusted content is quarantined.",
     "files": [
       "internal/session/session.go",
+      "internal/api/session_stream.go",
       "internal/profile/quarantine.go"
     ],
     "also_review": [

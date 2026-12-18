@@ -115,7 +115,7 @@ func (s *Server) Handler() http.Handler {
 		_, _, _ = s.Store.RecoverStaleRunsAndLeases(context.Background(), 300)
 	}
 	if s.Broker != nil {
-		mux.Handle("/api/v1/mcp", s.Broker.StreamableHTTPHandler())
+		mux.Handle("/api/v1/mcp", s.Broker.AuthenticatedHTTP(authenticatedPrincipal))
 	}
 	return s.securityAndOriginGuard(mux)
 }

@@ -1,0 +1,14 @@
+{
+  "issue": 221,
+  "base_commit": "a2bc9c337c8d48e753ee56596067a03c99634888",
+  "test_pkg": "./internal/mcp",
+  "test_file": "internal/mcp/boundary_test.go",
+  "repro_test": "TestMCPBoundaries221",
+  "required_production_callsites": [
+    {
+      "file": "internal/mcp/broker.go",
+      "pattern": "policy\\.CanCollectMCP"
+    }
+  ],
+  "expected_failure": "empty principal inherited owner"
+}

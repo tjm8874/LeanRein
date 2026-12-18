@@ -17,6 +17,11 @@
     "Go2Lean.Bytes"
   ],
   "functions": [
+    { "go_func": "ResolveStreamResumeCursor", "bridge_theorem": "LeanRein.Bridge.ResolveStreamResumeCursor_refines", "obligation": "LeanRein.Policy.ResolveStreamResumeCursor.spec" },
+    { "go_func": "CanCollectMCP", "bridge_theorem": "LeanRein.Bridge.CanCollectMCP_refines", "obligation": "LeanRein.Policy.CanCollectMCP.spec" },
+    { "go_func": "CanScheduleMCP", "bridge_theorem": "LeanRein.Bridge.CanScheduleMCP_refines", "obligation": "LeanRein.Policy.CanScheduleMCP.spec" },
+    { "go_func": "CanConsultMCP", "bridge_theorem": "LeanRein.Bridge.CanConsultMCP_refines", "obligation": "LeanRein.Policy.CanConsultMCP.spec" },
+    { "go_func": "ValidSnapshotEvent", "bridge_theorem": "LeanRein.Bridge.ValidSnapshotEvent_refines", "obligation": "LeanRein.Policy.ValidSnapshotEvent.spec" },
     { "go_func": "IsValidPeerConnectorSpec", "bridge_theorem": "LeanRein.Bridge.isValidPeerConnectorSpec_refines", "obligation": "LeanRein.Policy.IsValidPeerConnectorSpec.spec" },
     { "go_func": "CanPreparePeerDispatchEgress", "bridge_theorem": "LeanRein.Bridge.canPreparePeerDispatchEgress_refines", "obligation": "LeanRein.Policy.CanPreparePeerDispatchEgress.spec" },
     { "go_func": "CanUpdatePeerDispatchEgress", "bridge_theorem": "LeanRein.Bridge.canUpdatePeerDispatchEgress_refines", "obligation": "LeanRein.Policy.CanUpdatePeerDispatchEgress.spec" },

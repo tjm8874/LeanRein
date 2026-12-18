@@ -600,3 +600,53 @@ func ReleaseReceiptsFrozen(stage string, stamped bool) bool {
 	}
 	return false
 }
+
+const MCPAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-."
+const MCPSlotExtra = ":+"
+const MCPPrincipalExtra = ":"
+const MCPMaxTokens = 32768
+const MCPDefaultTokens = 512
+const MCPMaxName = 128
+const MCPMaxBytes = 65536
+const MCPMaxDepth = 8
+const StreamCursorDigits = 19
+
+//lean:ensures result == (found && (sameProject && (source && within)))
+func ValidSnapshotEvent(found, sameProject, source, within bool) bool {
+	if (found && (sameProject && (source && within))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (peer && (model && (run && tokens)))
+func CanConsultMCP(peer, model, run, tokens bool) bool {
+	if (peer && (model && (run && tokens))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (automation && (slot && (encoded && bounded)))
+func CanScheduleMCP(automation, slot, encoded, bounded bool) bool {
+	if (automation && (slot && (encoded && bounded))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (valid && (caller && (project && active)))
+func CanCollectMCP(valid, caller, project, active bool) bool {
+	if (valid && (caller && (project && active))) {
+		return true
+	}
+	return false
+}
+
+//lean:ensures result == (queryOK && (headerOK && consistent))
+func ResolveStreamResumeCursor(queryOK, headerOK, consistent bool) bool {
+	if (queryOK && (headerOK && consistent)) {
+		return true
+	}
+	return false
+}

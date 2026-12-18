@@ -487,4 +487,44 @@ theorem releaseReceiptsFrozen_refines (stage : GoString) (stamped : Bool) :
   · exact h
   · exact Bool.eq_false_iff.mpr h
 
+theorem ValidSnapshotEvent_refines (found project source within : Bool) :
+    LeanRein.Policy.ValidSnapshotEvent found project source within =
+      pure (SessionRun.snapshotRule (· && ·) found project source within) := by
+  unfold LeanRein.Policy.ValidSnapshotEvent
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem CanConsultMCP_refines (peer model run tokens : Bool) :
+    LeanRein.Policy.CanConsultMCP peer model run tokens =
+      pure (McpBoundary.access (· && ·) peer model run tokens) := by
+  unfold LeanRein.Policy.CanConsultMCP
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem CanScheduleMCP_refines (automation slot encoded bounded : Bool) :
+    LeanRein.Policy.CanScheduleMCP automation slot encoded bounded =
+      pure (McpBoundary.access (· && ·) automation slot encoded bounded) := by
+  unfold LeanRein.Policy.CanScheduleMCP
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem CanCollectMCP_refines (valid caller project active : Bool) :
+    LeanRein.Policy.CanCollectMCP valid caller project active =
+      pure (McpBoundary.access (· && ·) valid caller project active) := by
+  unfold LeanRein.Policy.CanCollectMCP
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
+theorem ResolveStreamResumeCursor_refines (queryOK headerOK consistent : Bool) :
+    LeanRein.Policy.ResolveStreamResumeCursor queryOK headerOK consistent =
+      pure (StreamReplayLts.resumeGuard (· && ·) queryOK headerOK consistent) := by
+  unfold LeanRein.Policy.ResolveStreamResumeCursor
+  split <;> rename_i h <;> apply congrArg (fun b : Bool => (pure b : GoM Bool)) <;> symm
+  · exact h
+  · exact Bool.eq_false_iff.mpr h
+
 end LeanRein.Bridge

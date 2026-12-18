@@ -14,6 +14,7 @@ Clean-room Veil / Plausible / SeQLean-inspired conformance verification:
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import random
 import sqlite3
@@ -477,7 +478,20 @@ def check_sqlite_tlp_and_partial_index_equivalence() -> None:
     )
 
 
+def check_wire_boundaries() -> None:
+    # Require the compiled oracle even when a developer runs this gate in isolation.
+    if not ORACLE_BIN.is_file():
+        raise RuntimeError("build leanrein-oracle before running boundary traces")
+    subprocess.run(
+        ["go", "test", "-count=1", "-v", "-run",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223)$",
+         "./internal/session", "./internal/mcp", "./internal/api"],
+        cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
+    )
+
+
 def main() -> int:
+    check_wire_boundaries()
     check_500_stateful_traces()
     check_100_relational_sql_trees()
     check_sqlite_tlp_and_partial_index_equivalence()

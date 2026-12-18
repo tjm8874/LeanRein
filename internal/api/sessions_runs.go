@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -115,31 +114,6 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 		"child_session_id":   body.ChildSessionID,
 		"forked_at_event_id": body.ForkedAtEventID,
 	})
-}
-
-// handleSessionStreamSSE (§6.2) replays `K < event_id <= W`, emits `event: replay_sync` `{"watermark_event_id": W}`.
-func (s *Server) handleSessionStreamSSE(w http.ResponseWriter, r *http.Request) {
-	sessID := r.PathValue("session_id")
-	afterK, _ := strconv.ParseInt(r.URL.Query().Get("after_event_id"), 10, 64)
-	evs, err := session.VisibleEvents(r.Context(), s.Store, sessID, afterK)
-	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-		return
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	watermark := afterK
-	for _, ev := range evs {
-		if ev.EventID > watermark {
-			watermark = ev.EventID
-		}
-		raw, _ := json.Marshal(ev)
-		fmt.Fprintf(w, "id: %d\nevent: session_event\ndata: %s\n\n", ev.EventID, string(raw))
-	}
-	fmt.Fprintf(w, "event: replay_sync\ndata: {\"watermark_event_id\":%d}\n\n", watermark)
-	if fl, ok := w.(http.Flusher); ok {
-		fl.Flush()
-	}
 }
 
 func (s *Server) handleDeleteEventTombstone(w http.ResponseWriter, r *http.Request) {

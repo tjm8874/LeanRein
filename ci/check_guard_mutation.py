@@ -1149,6 +1149,11 @@ def check_governance() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         mutant = pathlib.Path(tmp) / "machines_gen.go"
         overlay = pathlib.Path(tmp) / "overlay.json"
+        # Exercise #222 even when CI checked out the repo at its physical path.
+        if os.name == "posix":
+            alias = pathlib.Path(tmp) / "module"
+            alias.symlink_to(ROOT, target_is_directory=True)
+            env["PWD"] = str(alias)
         overlay.write_text(json.dumps({"Replace": {str(path.relative_to(ROOT)): str(mutant)}}))
         for fn in ("CanBindAIPeerConnector", "CanBindACPOwner", "CanAssignProjectRole", "CanMutateProjectOwner"):
             start = source.index("if ", source.index("func " + fn + "("))
@@ -1161,6 +1166,32 @@ def check_governance() -> None:
     print("Governance: 64 Lean/Go comparisons, 8 SQL and 4 Go mutants killed")
 
 
+def check_snapshot_mutations() -> None:
+    import json
+    import subprocess
+    import tempfile
+
+    cmd = ["go", "test", "-count=1", "-run", "^TestSnapshot220$"]
+    subprocess.run(cmd + ["./internal/session"], cwd=ROOT, check=True)
+    path = "internal/session/session.go"
+    src = (ROOT / path).read_text()
+    with tempfile.TemporaryDirectory() as tmp:
+        mutant = pathlib.Path(tmp) / "session.go"
+        overlay = pathlib.Path(tmp) / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {path: str(mutant)}}))
+        for before, after in [
+            ("owner == srcSession", "true"),
+            ("policy.IsEventVisibleInFork(int(eid), int(frozenMaxEventID))", "eid < frozenMaxEventID"),
+        ]:
+            assert src.count(before) == 1
+            mutant.write_text(src.replace(before, after))
+            out = subprocess.run(cmd + ["-overlay", str(overlay), "./internal/session"],
+                                 cwd=ROOT, capture_output=True, text=True)
+            if not out.returncode or "SNAPSHOT_MISMATCH" not in out.stdout:
+                raise RuntimeError(f"surviving or invalid snapshot mutant {before}: {out.stdout} {out.stderr}")
+    print("Snapshot: source and inclusive cutoff mutants killed in Go and both SQLite triggers")
+
+
 def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
@@ -1169,6 +1200,7 @@ def main() -> int:
     check_sql_schema_ssot_contract()
     check_l4_leanrein_oracle_diff()
     check_governance()
+    check_snapshot_mutations()
     check_verdict_and_time()
     check_go_behavioral_guard_mutations()
     return 0

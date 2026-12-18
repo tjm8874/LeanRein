@@ -130,6 +130,10 @@ run の取消後も、送信前の外部操作との対応を確認できない�
 }
 ```
 
+標準入出力で `collect_run_result` を使う場合は、起動引数に `"--principal", "<メンバーID>"` を追加し、呼び出し時の `principal_id` に同じ有効なプロジェクトメンバーを指定してください。HTTP では認証した本人の ID と一致する必要があります。省略時にオーナー権限は付与されません。
+
+SSE の再開位置は `Last-Event-ID` または `after_event_id` に非負の10進整数で指定します。両方を指定した場合は同じ値が必要です。空欄、重複、不一致、範囲外の値は HTTP 400 で拒否します。
+
 ### 手元での全自動ゲート検証（形式証明・SQLite トリガ・5 OS バイナリビルド＆単体テスト）
 ```bash
 bash scripts/check_all_gates.sh && bash scripts/check_go_gates.sh

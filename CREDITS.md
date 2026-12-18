@@ -50,3 +50,10 @@ We acknowledge the following public standards, papers, and permissively licensed
 - **[Conformance Testing of Relational DBMS Against SQL Specifications](https://arxiv.org/abs/2406.09469)** (Shuang Liu et al., 2024) inspired the use of independent reference semantics in #198. The Lean model and the Go tests for SQLite statement rollback were written independently. No research code was copied.
 
 - The Go Authors, [testing/synctest](https://pkg.go.dev/testing/synctest) (BSD-3-Clause). Virtual clock and quiescence testing pattern for #213. No source copied.
+
+### MCP and session replay validation
+
+- Issue #221 proposed role-specific input checks and negative controls inspired by [ToFu](https://arxiv.org/abs/2610.13651), [MCPShield](https://arxiv.org/abs/2604.05969), [VeGo and Anti-VeGo](https://arxiv.org/abs/2608.22630) by Tina Massoudi and Christopher Dutchyn, and [Sandlock](https://arxiv.org/abs/2605.26298) by Cong Wang and Yusheng Zheng.
+- Issue #223 proposed continuous trace checking after [Lean Mean Tracing Machines](https://arxiv.org/abs/2612.24719) by Heidi Howard, Chris Jensen, Amaury Chamayou and Edward Ashton, and checker mutations after [FuzzTLA](https://arxiv.org/abs/2612.06013) by Igor Konnov. Protocol references include [MCP conformance](https://github.com/modelcontextprotocol/conformance) and the [Go SDK](https://github.com/modelcontextprotocol/go-sdk).
+
+The checks are original implementations based on the issue descriptions. No third-party research code was copied.

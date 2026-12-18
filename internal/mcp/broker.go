@@ -17,9 +17,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tjm8874/LeanRein/internal/capability"
 	"github.com/tjm8874/LeanRein/internal/config"
+	"github.com/tjm8874/LeanRein/internal/policy"
 	"github.com/tjm8874/LeanRein/internal/router"
 	"github.com/tjm8874/LeanRein/internal/run"
 	"github.com/tjm8874/LeanRein/internal/store"
@@ -40,7 +42,7 @@ type ConsultPeerArgs struct {
 	Model        string   `json:"model,omitempty" jsonschema:"Optional explicit model slug override"`
 	Prompt       string   `json:"prompt" jsonschema:"Prompt or question to dispatch"`
 	ContextFiles []string `json:"context_files,omitempty" jsonschema:"Optional workspace-relative regular file paths (no symlinks, secrets/.env automatically excluded, 128 KiB cap)"`
-	MaxTokens    int      `json:"max_tokens,omitempty" jsonschema:"Maximum output tokens (default 512)"`
+	MaxTokens    *int     `json:"max_tokens,omitempty" jsonschema:"Maximum output tokens (default 512)"`
 }
 
 type CrossFamilyReviewArgs struct {
@@ -59,7 +61,7 @@ type StartScheduledTaskArgs struct {
 
 type RunIDArgs struct {
 	RunID       string `json:"run_id" jsonschema:"Target LeanRein run_id"`
-	PrincipalID string `json:"principal_id,omitempty" jsonschema:"Caller principal_id for active-role verification (default human:owner)"`
+	PrincipalID string `json:"principal_id,omitempty" jsonschema:"Required for result collection. Must match the authenticated caller."`
 }
 
 // NewServer constructs an official MCP SDK Server populated with Toolset A and Toolset B.
@@ -116,6 +118,14 @@ func (b *Broker) NewServer() *sdkmcp.Server {
 	return srv
 }
 
+// The local launcher supplies the identity for stdio. HTTP gets its identity
+// only from the already authenticated request via the SDK token verifier.
+type stdioPrincipal struct{}
+
+func (b *Broker) ServeStdioAs(ctx context.Context, principal string) error {
+	return b.ServeStdio(context.WithValue(ctx, stdioPrincipal{}, principal))
+}
+
 func (b *Broker) ServeStdio(ctx context.Context) error {
 	return b.NewServer().Run(ctx, &sdkmcp.StdioTransport{})
 }
@@ -127,9 +137,76 @@ func (b *Broker) StreamableHTTPHandler() http.Handler {
 	}, nil)
 }
 
+func (b *Broker) AuthenticatedHTTP(principal func(context.Context) (string, string)) http.Handler {
+	verify := func(ctx context.Context, _ string, _ *http.Request) (*auth.TokenInfo, error) {
+		id, _ := principal(ctx)
+		if id == "" {
+			return nil, auth.ErrInvalidToken
+		}
+		return &auth.TokenInfo{UserID: id}, nil
+	}
+	handler := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(b.StreamableHTTPHandler())
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.Clone(r.Context())
+		if r.Header.Get("Authorization") == "" {
+			r.Header.Set("Authorization", "Bearer "+r.Header.Get("X-LeanRein-Session"))
+		}
+		handler.ServeHTTP(w, r)
+	})
+}
+
+func validName(s, extra string) bool {
+	if s == "" || len(s) > policy.MCPMaxName || s == "." || strings.Contains(s, "..") {
+		return false
+	}
+	for _, r := range s {
+		if !strings.ContainsRune(policy.MCPAlphabet+extra, r) {
+			return false
+		}
+	}
+	return true
+}
+
+// Measure containers in the canonical encoding, ignoring delimiters in strings.
+func canonicalParams(v map[string]any) ([]byte, int, error) {
+	raw, err := json.Marshal(v)
+	if err != nil || len(raw) > policy.MCPMaxBytes {
+		return raw, 0, err
+	}
+	depth, peak := 0, 0
+	quoted := false
+	for i := 0; i < len(raw); i++ {
+		switch raw[i] {
+		case '\\':
+			if quoted {
+				i++
+			}
+		case '"':
+			quoted = !quoted
+		case '{', '[':
+			if !quoted {
+				depth++
+				peak = max(peak, depth)
+			}
+		case '}', ']':
+			if !quoted {
+				depth--
+			}
+		}
+	}
+	return raw, peak, nil
+}
+
 func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolRequest, in ConsultPeerArgs) (*sdkmcp.CallToolResult, any, error) {
 	if in.Peer == "" || in.Prompt == "" {
 		return nil, nil, errors.New("consult_peer requires non-empty 'peer' and 'prompt'")
+	}
+	tokens := policy.MCPDefaultTokens
+	if in.MaxTokens != nil {
+		tokens = *in.MaxTokens
+	}
+	if !policy.CanConsultMCP(validName(in.Peer, ""), in.Model == "" || validName(in.Model, ""), in.RunID == "" || validName(in.RunID, ""), tokens >= 1 && tokens <= policy.MCPMaxTokens) {
+		return errorResult("invalid consult peer, model, run_id or max_tokens"), nil, nil
 	}
 	peerKey := in.Peer
 	var routeInfo *router.RouteDecision
@@ -162,7 +239,7 @@ func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolReques
 	}
 
 	// (#95) Always bind an external peer consultation to a persisted run_id so external taint is recorded.
-	runID := strings.TrimSpace(in.RunID)
+	runID := in.RunID
 	if runID == "" {
 		if pt, ok := b.Peers[peerKey]; ok && pt.Endpoint.TrustZone != "loopback" {
 			return errorResult("consult_peer to external peer requires explicit run_id so external taint is persisted (#95)"), nil, nil
@@ -177,7 +254,7 @@ func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolReques
 		ModelOverride: in.Model,
 		Prompt:        in.Prompt,
 		ContextFiles:  in.ContextFiles,
-		MaxTokens:     in.MaxTokens,
+		MaxTokens:     tokens,
 		DailyCapMicro: b.Cfg.Security.DailyCloudBudgetMicroUSD.Setting,
 	})
 	if err != nil {
@@ -251,11 +328,11 @@ func (b *Broker) handleListModelsAndQuota(ctx context.Context, _ *sdkmcp.CallToo
 }
 
 func (b *Broker) handleStartScheduledTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in StartScheduledTaskArgs) (*sdkmcp.CallToolResult, any, error) {
-	if in.AutomationID == "" || in.FireSlotKey == "" {
-		return nil, nil, errors.New("automation_id and fire_slot_key required")
+	raw, depth, encErr := canonicalParams(in.Params)
+	if !policy.CanScheduleMCP(validName(in.AutomationID, ""), validName(in.FireSlotKey, policy.MCPSlotExtra), encErr == nil, depth <= policy.MCPMaxDepth && len(raw) <= policy.MCPMaxBytes) {
+		return errorResult("invalid schedule identifiers or parameters"), nil, nil
 	}
-	canonicalParams, _ := json.Marshal(in.Params)
-	sum := sha256.Sum256(canonicalParams)
+	sum := sha256.Sum256(raw)
 	pSHA := hex.EncodeToString(sum[:])
 
 	runID, conflict, err := b.startScheduledIdempotent(ctx, in.AutomationID, in.FireSlotKey, pSHA)
@@ -274,12 +351,12 @@ func (b *Broker) handleStartScheduledTask(ctx context.Context, _ *sdkmcp.CallToo
 }
 
 func (b *Broker) handleGetRunStatus(ctx context.Context, _ *sdkmcp.CallToolRequest, in RunIDArgs) (*sdkmcp.CallToolResult, any, error) {
-	if in.RunID == "" {
-		return nil, nil, errors.New("run_id required")
+	if !validName(in.RunID, "") {
+		return errorResult("invalid run_id"), nil, nil
 	}
 	var status, taint string
 	err := b.Store.DB().QueryRowContext(ctx,
-		"SELECT status, taint_class FROM runs WHERE run_id = ?", in.RunID,
+		"SELECT status, taint_class FROM runs WHERE run_id = ? AND billing_project_id = ?", in.RunID, b.ProjectID,
 	).Scan(&status, &taint)
 	if err != nil {
 		return errorResult("run not found: " + in.RunID), nil, nil
@@ -287,32 +364,25 @@ func (b *Broker) handleGetRunStatus(ctx context.Context, _ *sdkmcp.CallToolReque
 	return jsonResult(map[string]any{"run_id": in.RunID, "status": status, "taint_class": taint}), nil, nil
 }
 
-func (b *Broker) handleCollectRunResult(ctx context.Context, _ *sdkmcp.CallToolRequest, in RunIDArgs) (*sdkmcp.CallToolResult, any, error) {
-	if in.RunID == "" {
-		return nil, nil, errors.New("run_id required")
+func (b *Broker) handleCollectRunResult(ctx context.Context, req *sdkmcp.CallToolRequest, in RunIDArgs) (*sdkmcp.CallToolResult, any, error) {
+	if !validName(in.RunID, "") {
+		return errorResult("invalid run_id"), nil, nil
 	}
-	caller := in.PrincipalID
-	if caller == "" {
-		caller = "human:owner"
+	caller, _ := ctx.Value(stdioPrincipal{}).(string)
+	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
+		caller = req.Extra.TokenInfo.UserID
 	}
-	// Active non-revoked project role recheck (§12.7 Toolset B)
-	var activeCount int
-	if err := b.Store.DB().QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM project_members
-		  WHERE project_id = ? AND principal_id = ? AND role IN ('owner','admin','member','reviewer','viewer')`,
-		b.ProjectID, caller,
-	).Scan(&activeCount); err != nil || activeCount == 0 {
-		return errorResult("403 Forbidden: principal lacks active non-revoked project membership"), nil, nil
-	}
-
-	var status, taint string
+	// Read membership and result in the same SQLite snapshot.
+	var status, taint, billing string
 	var stopReason sql.NullString
+	var active bool
 	err := b.Store.DB().QueryRowContext(ctx,
-		"SELECT status, taint_class, stop_reason FROM runs WHERE run_id = ? AND billing_project_id = ?",
-		in.RunID, b.ProjectID,
-	).Scan(&status, &taint, &stopReason)
-	if err != nil {
-		return errorResult("run not found in project: " + in.RunID), nil, nil
+		`SELECT r.status,r.taint_class,r.stop_reason,r.billing_project_id,
+ EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=r.billing_project_id
+ AND m.principal_id=? AND m.role IN ('owner','admin','member','reviewer','viewer') AND m.revoked_at IS NULL)
+ FROM runs r WHERE r.run_id=? AND r.billing_project_id=?`, caller, in.RunID, b.ProjectID).Scan(&status, &taint, &stopReason, &billing, &active)
+	if !policy.CanCollectMCP(validName(in.PrincipalID, policy.MCPPrincipalExtra), caller == in.PrincipalID, billing == b.ProjectID, err == nil && active) {
+		return errorResult("403 Forbidden: authenticated project member and project run required"), nil, nil
 	}
 	return jsonResult(map[string]any{
 		"run_id":      in.RunID,
@@ -325,18 +395,7 @@ func (b *Broker) handleCollectRunResult(ctx context.Context, _ *sdkmcp.CallToolR
 }
 
 func (b *Broker) startScheduledIdempotent(ctx context.Context, autoID, slotKey, paramsSHA string) (string, bool, error) {
-	var existingSHA, existingRun string
-	err := b.Store.DB().QueryRowContext(ctx,
-		"SELECT params_sha256, run_id_audit FROM automation_fires WHERE automation_id = ? AND fire_slot_key = ?",
-		autoID, slotKey,
-	).Scan(&existingSHA, &existingRun)
-	if err == nil {
-		if existingSHA != paramsSHA {
-			return "", true, nil
-		}
-		return existingRun, false, nil
-	}
-
+	var conflict bool
 	now := time.Now().Unix()
 	runID := fmt.Sprintf("run-sched-%d", time.Now().UnixNano())
 	sessID := "sess-" + b.ProjectID
@@ -347,6 +406,20 @@ func (b *Broker) startScheduledIdempotent(ctx context.Context, autoID, slotKey, 
 			autoID, b.ProjectID,
 		); e != nil {
 			return e
+		}
+		var project string
+		if err := tx.QueryRowContext(ctx, "SELECT project_id FROM automations WHERE automation_id = ?", autoID).Scan(&project); err != nil || project != b.ProjectID {
+			return errors.New("automation unavailable in project")
+		}
+		var existingSHA, existingRun string
+		err := tx.QueryRowContext(ctx, "SELECT params_sha256, run_id_audit FROM automation_fires WHERE automation_id = ? AND fire_slot_key = ?", autoID, slotKey).Scan(&existingSHA, &existingRun)
+		if err == nil {
+			conflict = existingSHA != paramsSHA
+			runID = existingRun
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
 		if _, e := tx.ExecContext(ctx,
 			`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, automation_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at)
@@ -362,7 +435,7 @@ func (b *Broker) startScheduledIdempotent(ctx context.Context, autoID, slotKey, 
 		)
 		return e
 	})
-	return runID, false, txErr
+	return runID, conflict, txErr
 }
 
 func jsonResult(v any) *sdkmcp.CallToolResult {

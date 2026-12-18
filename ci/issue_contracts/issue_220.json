@@ -1,0 +1,14 @@
+{
+  "issue": 220,
+  "base_commit": "a2bc9c337c8d48e753ee56596067a03c99634888",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/mcp_identity_test.go",
+  "repro_test": "TestShareSource220",
+  "required_production_callsites": [
+    {
+      "file": "internal/session/session.go",
+      "pattern": "policy\\.ValidSnapshotEvent"
+    }
+  ],
+  "expected_failure": "inherited event is not owned by child"
+}
