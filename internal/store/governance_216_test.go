@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -71,12 +72,16 @@ func checkGuardMigration(t *testing.T, fixture, trigger, table string) {
 	}
 }
 
+func TestSnapshotMigration230(t *testing.T) {
+	checkGuardMigration(t, "snapshot_before_230.sql", "topic_share_item_bounds_upd", "topic_share_items")
+}
+
 func TestSnapshotMigration225(t *testing.T) {
 	old, err := os.ReadFile("../../tests/snapshot_before_225.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"old", "mixed", "tampered"} {
+	for _, mode := range []string{"old", "initial", "mixed", "tampered"} {
 		t.Run(mode, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "before225.db")
 			s, err := Open(path)
@@ -99,21 +104,37 @@ func TestSnapshotMigration225(t *testing.T) {
 					t.Fatal(err)
 				}
 				exec(string(older))
+				_, update, found := bytes.Cut(old, []byte("DROP TRIGGER topic_share_item_bounds_upd;"))
+				if !found {
+					t.Fatal("missing previous UPDATE")
+				}
+				exec("DROP TRIGGER topic_share_item_bounds_upd;" + string(update))
+			} else if mode == "initial" {
+				before230, err := os.ReadFile("../../tests/snapshot_before_230.sql")
+				if err != nil {
+					t.Fatal(err)
+				}
+				exec(string(before230))
+			} else {
+				exec(string(old))
 			}
-			exec(string(old))
 			if mode == "tampered" {
 				exec("DROP TRIGGER topic_share_item_bounds_upd; CREATE TRIGGER topic_share_item_bounds_upd BEFORE UPDATE ON topic_share_items BEGIN SELECT 1; END")
 			}
 			exec(`INSERT INTO events(event_id,session_id,turn_seq,kind,taint_class,parts_json,text_content,created_at) VALUES(1,'sess-p',1,'user_msg','none','[]','ev',1);
 			INSERT INTO topic_shares VALUES('share','p','sess-p',NULL,'sess-p','human:owner','snapshot_frozen',1,1);
-			INSERT INTO topic_share_items VALUES(1,'share','p',1,'original',NULL,0);
-			DELETE FROM events WHERE event_id=1;
+			INSERT INTO topic_share_items VALUES(1,'share','p',1,'original',NULL,0);`)
+			if mode == "initial" {
+				exec("UPDATE topic_share_items SET excerpt_text='reintroduced',scrubbed_tombstone=1 WHERE item_id=1")
+			} else {
+				exec(`DELETE FROM events WHERE event_id=1;
 			UPDATE topic_share_items SET excerpt_text='reintroduced' WHERE item_id=1;`)
+			}
 			if err = s.Close(); err != nil {
 				t.Fatal(err)
 			}
 			s, err = Open(path)
-			if mode != "old" {
+			if mode != "old" && mode != "initial" {
 				if err == nil {
 					s.Close()
 					t.Fatal("accepted invalid previous guards")

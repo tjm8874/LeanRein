@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -59,7 +60,11 @@ func TestOfficialMCPSDKStreamableHTTPAndGovernanceGuards(t *testing.T) {
 	}
 
 	// Spin up a real Streamable HTTP server and connect via official MCP StreamableClientTransport!
-	ts := httptest.NewServer(broker.StreamableHTTPHandler())
+	handler := broker.AuthenticatedHTTP(func(context.Context) (string, string) { return "human:owner", "test" })
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer test")
+		handler.ServeHTTP(w, r)
+	}))
 	defer ts.Close()
 
 	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test-ide", Version: "1.0.0"}, nil)

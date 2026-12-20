@@ -61,3 +61,12 @@ The checks are original implementations based on the issue descriptions. No thir
 ### Nullable fork boundaries (#226)
 
 The issue draws on Wilmer Ricciotti and James Cheney, [A Formalization of SQL with Nulls](https://arxiv.org/abs/2003.11331), and Helen Sternbach and Sara Cohen, [How Can We Shrink the Family of Test Databases?](https://arxiv.org/abs/2609.16218) (CC BY 4.0). The NULL/zero/one cases and proofs were independently implemented from the issue.
+
+### Tool admission, effect records and composition
+
+The following design references were supplied in the issues. Lean definitions, Go integration, Python tooling and trace fixtures are original.
+
+- #228 adapts the SOP equivalence and differential testing approach from Shao et al., [AI Agent Governance with Formal Verification](https://arxiv.org/abs/2612.19882).
+- #229 draws on Creadore, [From Proposal to Verified Effect](https://arxiv.org/abs/2610.00015), for separate dispatch, read-back, reconciliation and promotion evidence.
+- #231 uses equivalent input transformations inspired by Ce Lyu et al., [A Set-Theoretic Approach to Detecting Logic Bugs in DBMS Inner Join Optimizations](https://arxiv.org/abs/2606.23294). The parent ID renamings are specific to LeanRein.
+- #232 adapts action separation and protocol composition testing from [AgentRFC](https://arxiv.org/abs/2603.23801) and the state coverage method from [StateLens](https://arxiv.org/abs/2609.24550) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). LeanRein uses four deterministic SQLite observations and a separate key binding.

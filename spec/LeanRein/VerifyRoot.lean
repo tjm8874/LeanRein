@@ -14,6 +14,7 @@ import LeanRein.CapabilityRouter
 import LeanRein.BudgetLedger
 import LeanRein.SessionRun
 import LeanRein.McpBoundary
+import LeanRein.ProtocolComposition
 import LeanRein.StreamReplayLts
 import LeanRein.ApprovalAcl
 import LeanRein.ClientSurface

@@ -261,6 +261,13 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	var existingID, existingSHA string
 	var mismatch bool
 	if err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
+		var scheduled bool
+		if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM runs WHERE session_id=? AND idempotency_key=? AND automation_id IS NOT NULL)", sessID, body.IdempotencyKey).Scan(&scheduled); err != nil {
+			return err
+		}
+		if scheduled {
+			return fmt.Errorf("idempotency key bound to scheduler")
+		}
 		err := tx.QueryRowContext(r.Context(),
 			"SELECT run_id, request_sha256 FROM runs WHERE requester_principal_id = ? AND session_id = ? AND idempotency_key = ?",
 			body.RequesterID, sessID, body.IdempotencyKey,

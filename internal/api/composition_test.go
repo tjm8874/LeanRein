@@ -1,0 +1,217 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/tjm8874/LeanRein/internal/capability"
+	"github.com/tjm8874/LeanRein/internal/session"
+)
+
+// LeanRein.ProtocolComposition.guard_exact
+// LeanRein.ProtocolComposition.revoked_reads
+// LeanRein.ProtocolComposition.taint_blocks
+// LeanRein.ProtocolComposition.single_use
+// LeanRein.ProtocolComposition.distinct_bindings
+// LeanRein.ProtocolComposition.monotone
+func TestComposition232(t *testing.T) {
+	const bin = "../../spec/.lake/build/bin/leanrein-oracle"
+	if _, err := os.Stat(bin); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
+		t.Skip("build Lean oracle for parity")
+	}
+	var traces []string
+	for mask := 0; mask < 4; mask++ {
+		steps := "collect,resume,delegate,"
+		if mask&1 != 0 {
+			steps += "consult,delegate,lower,delegate,consult,"
+		}
+		if mask&2 != 0 {
+			steps += "spend,replay,"
+		}
+		if mask&1 == 0 {
+			steps += "schedule,schedule,changed,create,"
+		} else {
+			steps += "create,create,schedule,"
+		}
+		traces = append(traces, steps+"restrict,spend,revoke,collect,resume,schedule", steps+"revoke,collect,resume,restrict,spend")
+	}
+	cmd := exec.Command(bin, "compose-trace-batch")
+	cmd.Stdin = strings.NewReader(strings.Join(traces, "\n") + "\n")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Fields(string(raw))
+	if len(lines) != len(traces) {
+		t.Fatal("missing oracle rows")
+	}
+	buckets := map[int]bool{}
+	count := 0
+	for i, trace := range traces {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			steps, want := strings.Split(trace, ","), strings.Split(lines[i], ",")
+			if len(steps) != len(want) {
+				t.Fatal("missing oracle step")
+			}
+			run := compositionRig(t, i%2 != 0)
+			for j, action := range steps {
+				ok, fp := run(action, j)
+				accept := 0
+				if ok {
+					accept = 1
+				}
+				if got := fmt.Sprintf("%d:%d", accept, fp); got != want[j] {
+					t.Fatalf("COMPOSE_MISMATCH %s step %d %s: Go=%s Lean=%s", trace, j, action, got, want[j])
+				}
+				buckets[fp&15] = true
+				count++
+			}
+		})
+	}
+	if len(buckets) != 16 {
+		t.Fatalf("incomplete buckets: %v", buckets)
+	}
+	t.Logf("%d cross-protocol steps, %d/16 state buckets", count, len(buckets))
+}
+
+func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
+	ctx := context.Background()
+	r := newAPITestRig(t)
+	d := issueDB{t, r}
+	d.must("INSERT INTO principals VALUES ('human:trace','human','trace',NULL,'loopback',1);INSERT INTO project_members(project_id,principal_id,role,joined_at) VALUES('default','human:trace','member',1)")
+	d.must("INSERT INTO owner_playbooks(playbook_id,project_id,owner_principal_id,trigger_phrase,action_template_json,max_risk_score_bps,require_biometric,enabled,created_at) VALUES ('pb','default','human:owner','go','{}',5000,1,1,1000)")
+	d.must(strings.Replace(simple205, "'hash'", "?", 1), "once", nil, "manual", fmt.Sprintf("%x", sha256.Sum256([]byte("{}"))), "pending")
+	d.must("UPDATE approvals SET status='approved',decided_by_principal='human:owner',decided_at=1,auth_assurance='session_token' WHERE approval_id='once'")
+	const path = "/api/v1/sessions/sess-default/"
+	if c, _, _ := r.callJSON("POST", path+"runs", map[string]any{"run_id": "tracked", "prompt": "clean"}, nil); c != 202 {
+		t.Fatal(c)
+	}
+	if _, _, err := session.AppendEvent(ctx, r.st, "default", "sess-default", "", "user_msg", "private-frame", "owner", 1); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"model":"local","choices":[{"message":{"role":"assistant","content":"advice"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	t.Cleanup(upstream.Close)
+	peer := r.srv.Broker.Peers["local-qwen4"]
+	peer.Endpoint.BaseURL = upstream.URL + "/v1"
+	r.srv.Broker.Peers["local-qwen4"] = peer
+	r.srv.Broker.Client = capability.NewClient(time.Second, 3*time.Second)
+	token := r.srv.EnsureAuth().IssueSessionToken("human:trace", 120)
+	cli := sdk.NewClient(&sdk.Implementation{Name: "composition", Version: "1"}, nil)
+	mc, err := cli.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: r.ts.URL + "/api/v1/mcp", DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: mcpAuthTransport{token}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { mc.Close() })
+	tool := func(name string, args map[string]any) bool {
+		res, err := mc.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IsError {
+			t.Logf("%s denied: %v", name, res.Content[0].(*sdk.TextContent).Text)
+		}
+		return !res.IsError
+	}
+	// Approval consumption is not an MCP capability. A stale REST credential
+	// must not become an accepted scheduler parameter at either end of a trace.
+	probe := func() {
+		res, err := mc.CallTool(ctx, &sdk.CallToolParams{Name: "start_scheduled_task", Arguments: map[string]any{"automation_id": "unexpected", "fire_slot_key": "slot", "approval_id": "once"}})
+		if err == nil && !res.IsError {
+			t.Fatal("MCP accepted an approval argument")
+		}
+		var n int
+		if err := r.st.DB().QueryRow("SELECT count(*) FROM automation_fires WHERE automation_id='unexpected'").Scan(&n); err != nil || n != 0 {
+			t.Fatal("unexpected MCP dispatch", err)
+		}
+	}
+	probe()
+	return func(action string, j int) (bool, int) {
+		t.Helper()
+		var ok bool
+		rest := func(method, url string, body map[string]any) bool {
+			c, obj, _ := r.callJSON(method, url, body, nil)
+			if c == 409 {
+				t.Logf("%s rejected: %v", action, obj)
+				return false
+			}
+			if c < 200 || c >= 300 {
+				t.Fatalf("%s unexpected %d: %v", action, c, obj)
+			}
+			return true
+		}
+		switch action {
+		case "delegate":
+			ok = rest("POST", "/api/v1/approvals/delegated", map[string]any{"mode": "playbook", "playbook_id": "pb", "run_id": "tracked", "action_scope": "tool_call"})
+		case "consult":
+			ok = tool("consult_peer", map[string]any{"peer": "local-qwen4", "run_id": "tracked", "prompt": "test"})
+		case "lower":
+			ok = rest("POST", "/api/v1/runs/tracked/taint", map[string]any{"taint_class": "none", "force_raw_db": true})
+		case "collect":
+			ok = tool("collect_run_result", map[string]any{"run_id": "tracked", "principal_id": "human:trace"})
+		case "resume":
+			req, err := http.NewRequest("GET", r.ts.URL+path+"stream", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Last-Event-ID", "0")
+			res, err := r.client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			data, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ok = res.StatusCode == 200
+			if (!ok && res.StatusCode != 403) || strings.Contains(string(data), "private-frame") != ok {
+				t.Fatalf("COMPOSE_MISMATCH SSE %d: %s", res.StatusCode, data)
+			}
+		case "spend", "replay":
+			probe()
+			ok = rest("POST", "/api/v1/outbox/peer-dispatch", map[string]any{"effect_id": fmt.Sprintf("e%d", j), "connector_id": "openrouter-grok", "target_peer": "agent:or-grok", "payload_json": "{}", "approval_id": "once"})
+		case "schedule", "changed":
+			ok = tool("start_scheduled_task", map[string]any{"automation_id": "job", "fire_slot_key": "slot", "params": map[string]any{"changed": action == "changed"}})
+		case "create":
+			ok = rest("POST", path+"runs", map[string]any{"idempotency_key": "job:slot", "prompt": "rest"})
+		case "revoke":
+			if demote {
+				d.must("UPDATE project_members SET role='viewer' WHERE principal_id='human:trace'")
+			} else {
+				d.must("UPDATE project_members SET revoked_at=1,role='revoked' WHERE principal_id='human:trace'")
+			}
+			ok = true
+		case "restrict":
+			ok = rest("PUT", "/api/v1/projects/default/egress", map[string]any{"inference_egress": "loopback_only", "channel_connector_egress": "none"})
+		default:
+			t.Fatal(action)
+		}
+		var fp, keys, spent int
+		err := r.st.DB().QueryRow(`SELECT
+  (SELECT taint_class='external' FROM runs WHERE run_id='tracked')+
+  2*(SELECT revoked_at IS NULL AND role='member' FROM project_members WHERE principal_id='human:trace' AND project_id='default')+
+  4*(SELECT inference_egress='cloud_allowed' FROM projects WHERE id='default')+
+  8*(SELECT consumed_by_effect_id IS NOT NULL FROM approvals WHERE approval_id='once')+
+  COALESCE((SELECT SUM(CASE WHEN automation_id IS NULL THEN 16 ELSE 32 END) FROM runs WHERE idempotency_key='job:slot'),0),
+  (SELECT count(*) FROM runs WHERE idempotency_key='job:slot'),
+  (SELECT count(*) FROM external_effects WHERE approval_id='once')`).Scan(&fp, &keys, &spent)
+		if err != nil || keys > 1 || spent != (fp>>3)&1 {
+			t.Fatalf("COMPOSE_MISMATCH key count %d effects %d state %d: %v", keys, spent, fp, err)
+		}
+		return ok, fp
+	}
+}

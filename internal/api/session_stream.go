@@ -42,6 +42,11 @@ func (s *Server) handleSessionStreamSSE(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 		return
 	}
+	principal, _ := authenticatedPrincipal(r.Context())
+	if !s.Store.CanResume(r.Context(), s.ProjectID, principal, sessID) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "active project membership required"})
+		return
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	watermark := afterK

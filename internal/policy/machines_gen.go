@@ -601,6 +601,7 @@ func ReleaseReceiptsFrozen(stage string, stamped bool) bool {
 	return false
 }
 
+const MCPAdmission = "0000000000000000000000000000000000000000000000000000010100000001"
 const MCPAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-."
 const MCPSlotExtra = ":+"
 const MCPPrincipalExtra = ":"

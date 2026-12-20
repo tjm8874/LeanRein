@@ -15,8 +15,7 @@ echo "=== [Release Provenance] Clean clone checkout of ${TAG} (${TAG_SHA}) ==="
 git clone --quiet --no-hardlinks "$ROOT_DIR" "$WT_DIR"
 git -C "$WT_DIR" checkout --quiet --detach "$TAG_SHA"
 
-OUT_DIR="$ROOT_DIR/dist/release_${TAG}"
-rm -rf "$OUT_DIR"
+OUT_DIR="$WT_DIR/.git/leanrein-release"
 mkdir -p "$OUT_DIR"
 
 TARGETS=(
@@ -90,3 +89,6 @@ prov = {
 (out_dir / "PROVENANCE.json").write_text(json.dumps(prov, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 print(f"[Release Provenance] OK: wrote {out_dir / 'PROVENANCE.json'} (5 clean binaries bound to {tag_sha[:12]}).")
 PY
+
+# Only a reconciled bundle becomes visible at the conventional release path.
+python3 "$ROOT_DIR/scripts/release_effect.py" "$OUT_DIR" "$ROOT_DIR/dist" "$TAG" "$TAG_SHA"

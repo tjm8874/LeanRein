@@ -1279,6 +1279,18 @@ def main() -> None:
                 )
                 assert "error" in sched_conflict or sched_conflict.get("result", {}).get("isError") is True
 
+                # #232: the running REST server and stdio scheduler share the same SQLite store.
+                collision, _, _ = http_call(
+                    base_url, "POST", "/api/v1/sessions/sess-e2e/runs", admin_token,
+                    {"idempotency_key": "nightly-audit:2026-12-09T00:00Z", "prompt": "different action"},
+                )
+                assert collision == 409, f"REST reused an MCP schedule key: {collision}"
+                resumed, _, wire = http_call(
+                    base_url, "GET", "/api/v1/sessions/sess-e2e/stream", admin_token,
+                    extra_headers={"Last-Event-ID": "0"},
+                )
+                assert resumed == 200 and b"event: replay_sync" in wire
+
                 # Tool 3: get_run_status
                 st_res = mcp_call_tool("get_run_status", {"run_id": run_sched_id})
                 assert json.loads(st_res["result"]["content"][0]["text"])["taint_class"] == "external"

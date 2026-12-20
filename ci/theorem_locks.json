@@ -611,6 +611,30 @@
     "closure_sha256": "a1bc313fa882c3962021505e150a6d8ecde56f4bd5fa413a3fb10c8741e92f56",
     "statement_sha256": "6add0b1ceb6e5499bff463a39fb190a09139d08f4dc64bd3b740d5fb81b092d4"
   },
+  "LeanRein.ProtocolComposition.distinct_bindings": {
+    "closure_sha256": "bd71bef10eb306daf6b7b984bd4a6b113b298e1ce16db14060a43a13a9b0d582",
+    "statement_sha256": "c14e70a05fa7625e1c95ab40f477ea0d177e3bfbfcff3249d595c89db7e6d928"
+  },
+  "LeanRein.ProtocolComposition.guard_exact": {
+    "closure_sha256": "a5e7e6c8ca7011719fdaa6d49652fff0b309a0b73f4dcac01402f0d085d99010",
+    "statement_sha256": "0435d95a2b06c3ae0c90bbabb5dbff6315a94b0fa264daaa4f829c0357a77fb1"
+  },
+  "LeanRein.ProtocolComposition.monotone": {
+    "closure_sha256": "94be4388a12b35ae9c3e5eb3fb71fcbb8fcbed013119afceec64b5317e6bab7c",
+    "statement_sha256": "8028c1c1edd542015dc5a32156eb0944e495b13d1891fe8a72b1d4c8aa4c12ad"
+  },
+  "LeanRein.ProtocolComposition.revoked_reads": {
+    "closure_sha256": "009bd4776088f0b0250f96c8091e483f3f3cd4683ca9a6e4ac80433f8403ecbc",
+    "statement_sha256": "370ccd89aa3d4e1be16bacaf0c5ad38b356edf97bd7630ce55ba26e23585fa39"
+  },
+  "LeanRein.ProtocolComposition.single_use": {
+    "closure_sha256": "786dc5dbf3f5e77f9199921ba18138a2ec578e8587390899f2f7b3bfaa815a43",
+    "statement_sha256": "10c361005ef69a46d9bb88dc9b4b511e20e328f6f63892528b69255ced00c82f"
+  },
+  "LeanRein.ProtocolComposition.taint_blocks": {
+    "closure_sha256": "e2c61ebbd9f6c0c96523bbe8f6d17d0632b1926e9c2edf4392e8495a29e15183",
+    "statement_sha256": "01778a85ca5b84e50e5774b8ad393b67ccf1ad6e49f9f4cdaf70a39a07690f3c"
+  },
   "LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows": {
     "closure_sha256": "d6f4d409f53c2ba99a80f8b77889932c9352f345e784e88c3098734938557f7f",
     "statement_sha256": "5535555a3ab856aad4b1e90d04b0fe4123e35d9904b29b255aeefc9d0d3e4625"

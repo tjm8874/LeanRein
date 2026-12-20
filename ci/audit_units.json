@@ -195,7 +195,9 @@
     "invariant": "CLI and MCP callers route model operations through governed dispatch.",
     "files": [
       "cmd/leanrein/main.go",
-      "internal/mcp/broker.go"
+      "internal/mcp/broker.go",
+      "internal/mcp/admission.go",
+      "internal/store/admission.go"
     ],
     "also_review": [
       "internal/run/collab.go"

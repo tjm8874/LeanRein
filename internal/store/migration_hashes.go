@@ -1,6 +1,11 @@
 package store
 
 // #225 changed only the UPDATE trigger in the #220 pair.
+var snapshot225SHA = map[string]string{
+	"topic_share_item_bounds_ins": "3c2dcc122c919d073084bd0bcedf87d730d4237111ff9991af5d7221e13ac5c0",
+	"topic_share_item_bounds_upd": "21f057507d8ab592da8224e450237371a45a8c526737460b88e876b87d3c78e1",
+}
+
 const snapshotUpdate220SHA = "1e7c83390f07161943b9508bd8204fb7ad2bec83e4220e857a4f6d01d599b713"
 
 // Only an intact pair from before #220 may be upgraded.
