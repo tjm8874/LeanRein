@@ -1,7 +1,7 @@
 {
   "schema_version": "1.19.0",
   "issue": 169,
-  "description": "Machine-readable classification ledger of all 29 Critical Domain loops (internal/policy/**, internal/store/**, internal/run/control.go, db/schema.sql). Unclassified or drifted loops fail Gate 2G via ci/check_loop_inventory.py.",
+  "description": "Machine-readable classification ledger of all 30 Critical Domain loops (internal/policy/**, internal/store/**, internal/run/control.go, db/schema.sql). Unclassified or drifted loops fail Gate 2G via ci/check_loop_inventory.py.",
   "categories": {
     "a_bounded_scan": "Finite cursor/slice/map scan bounded by policy.MaxScanRows or finite collection length",
     "b_progress_guarded": "Finite scan with explicit early-halt progress/overflow guard",
@@ -37,6 +37,7 @@
     {"id": "L26", "file": "internal/store/store.go", "enclosing_fn": "Store.BootstrapProject", "ordinal": 1, "category": "a_bounded_scan", "measure": "fixed 2-element principal seed slice", "guard": "theorem_anchored", "theorem": "LeanRein.LoopGuards.bounded_scan_terminates"},
     {"id": "L27", "file": "internal/store/store.go", "enclosing_fn": "Store.BootstrapProject", "ordinal": 2, "category": "a_bounded_scan", "measure": "fixed 6-element peer connector seed slice", "guard": "theorem_anchored", "theorem": "LeanRein.LoopGuards.bounded_scan_terminates"},
     {"id": "L28", "file": "internal/store/store.go", "enclosing_fn": "Store.BootstrapProject", "ordinal": 3, "category": "a_bounded_scan", "measure": "fixed 6-element peer member seed slice", "guard": "theorem_anchored", "theorem": "LeanRein.LoopGuards.bounded_scan_terminates"},
-    {"id": "L29", "file": "internal/store/store.go", "enclosing_fn": "Store.BootstrapProject", "ordinal": 4, "category": "a_bounded_scan", "measure": "fixed 4-element reviewer seed slice", "guard": "theorem_anchored", "theorem": "LeanRein.LoopGuards.bounded_scan_terminates"}
+    {"id": "L29", "file": "internal/store/store.go", "enclosing_fn": "Store.BootstrapProject", "ordinal": 4, "category": "a_bounded_scan", "measure": "fixed 4-element reviewer seed slice", "guard": "theorem_anchored", "theorem": "LeanRein.LoopGuards.bounded_scan_terminates"},
+    {"id": "L30", "file": "internal/store/admission.go", "enclosing_fn": "Store.AdmitTool", "ordinal": 1, "category": "a_bounded_scan", "measure": "fixed 6-element MCP admission projection", "guard": "theorem_anchored", "theorem": "LeanRein.LoopGuards.bounded_scan_terminates"}
   ]
 }

@@ -11,6 +11,7 @@
 
 import LeanRein.SessionRun
 import LeanRein.McpBoundary
+import LeanRein.ProtocolComposition
 import LeanRein.StreamReplayLts
 import LeanRein.LoopGuards
 import LeanRein.ApprovalAcl
@@ -1388,19 +1389,21 @@ def snapshotTrigger (update : Bool) : String :=
     "e.session_id = ts.source_session_id" "e.event_id <= ts.frozen_max_event_id"
   let missing := "NOT EXISTS (SELECT 1 FROM topic_shares ts JOIN events e ON ts.share_id = NEW.share_id\n" ++
     "     WHERE " ++ ok ++ ")"
-  let scrub := "NEW.scrubbed_tombstone = 1 AND NEW.artifact_id IS NULL\n" ++
-    "       AND NEW.excerpt_text = '[deleted_by_author]'\n" ++
+  let clean := "NEW.artifact_id IS NULL\n" ++
+    "       AND NEW.excerpt_text = '[deleted_by_author]'"
+  let scrub := "NEW.scrubbed_tombstone = 1 AND " ++ clean ++ "\n" ++
     "       AND NEW.share_id IS OLD.share_id AND NEW.project_id IS OLD.project_id\n" ++
     "       AND NEW.source_event_id IS OLD.source_event_id"
   "CREATE TRIGGER topic_share_item_bounds_" ++ (if update then
     "upd\nBEFORE UPDATE OF share_id, project_id, source_event_id, artifact_id, excerpt_text, scrubbed_tombstone ON topic_share_items\n" ++
-    "WHEN NOT (" ++ scrub ++ ") AND (OLD.scrubbed_tombstone = 1 OR " ++ missing ++ ")\n" ++
+    "WHEN NOT (" ++ scrub ++ ") AND (NEW.scrubbed_tombstone = 1 OR OLD.scrubbed_tombstone = 1 OR " ++ missing ++ ")\n" ++
     "BEGIN SELECT RAISE(ABORT, 'topic_share_item must reference a valid<=frozen_max source_event and tombstones are irreversible'); END;"
-  else "ins\nBEFORE INSERT ON topic_share_items\nWHEN " ++ missing ++ "\n" ++
+  else "ins\nBEFORE INSERT ON topic_share_items\nWHEN (NEW.scrubbed_tombstone = 1 AND NOT (" ++ clean ++ ")) OR " ++ missing ++ "\n" ++
     "BEGIN SELECT RAISE(ABORT, 'topic_share_item source_event_id must belong to source_session and be <= frozen_max_event_id'); END;")
 
 def renderBoundaryGo : String :=
   let both := (peerSyntax false).both
+  "const MCPAdmission = \"" ++ ProtocolComposition.table ++ "\"\n" ++
   "const MCPAlphabet = \"" ++ McpBoundary.alphabet ++ "\"\n" ++
   "const MCPSlotExtra = \"" ++ McpBoundary.extraSlot ++ "\"\n" ++
   "const MCPPrincipalExtra = \"" ++ McpBoundary.extraPrincipal ++ "\"\n" ++

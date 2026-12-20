@@ -219,7 +219,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	existingTrgs := map[string]string{}
 	var replace []string
-	oldPublication, previous, governance, snapshots := 0, 0, 0, 0
+	oldPublication, previous, governance, snapshots, recent := 0, 0, 0, 0, 0
 	for rows.Next() {
 		var name, sqlText string
 		if err := rows.Scan(&name, &sqlText); err != nil {
@@ -233,8 +233,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		}
 		if sqlText != want {
 			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
-			if trg == policy.CanonicalTriggers && name == "topic_share_item_bounds_upd" && digest == snapshotUpdate220SHA {
-				// #220 kept the current INSERT guard. The pair check below rejects mixed generations.
+			if trg == policy.CanonicalTriggers && (snapshot225SHA[name] == digest || name == "topic_share_item_bounds_upd" && digest == snapshotUpdate220SHA) {
+				recent++ // #220 and #225 used the same INSERT guard.
 			} else if previousSnapshotSHA[name] == digest {
 				snapshots++
 			} else if previousGovernanceSHA[name] == digest {
@@ -260,6 +260,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
+	if recent != 0 && recent != len(snapshot225SHA) {
+		return fmt.Errorf("incomplete recent snapshot guards: %d", recent)
+	}
 	if snapshots != 0 && snapshots != len(previousSnapshotSHA) {
 		return fmt.Errorf("incomplete previous snapshot guards: %d", snapshots)
 	}

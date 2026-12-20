@@ -197,7 +197,10 @@ func canonicalParams(v map[string]any) ([]byte, int, error) {
 	return raw, peak, nil
 }
 
-func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolRequest, in ConsultPeerArgs) (*sdkmcp.CallToolResult, any, error) {
+func (b *Broker) handleConsultPeer(ctx context.Context, req *sdkmcp.CallToolRequest, in ConsultPeerArgs) (*sdkmcp.CallToolResult, any, error) {
+	if denied := b.admit(ctx, req, "consult_peer", in); denied != nil {
+		return denied, nil, nil
+	}
 	if in.Peer == "" || in.Prompt == "" {
 		return nil, nil, errors.New("consult_peer requires non-empty 'peer' and 'prompt'")
 	}
@@ -266,7 +269,10 @@ func (b *Broker) handleConsultPeer(ctx context.Context, _ *sdkmcp.CallToolReques
 	return jsonResult(res), nil, nil
 }
 
-func (b *Broker) handleCrossFamilyReview(ctx context.Context, _ *sdkmcp.CallToolRequest, in CrossFamilyReviewArgs) (*sdkmcp.CallToolResult, any, error) {
+func (b *Broker) handleCrossFamilyReview(ctx context.Context, req *sdkmcp.CallToolRequest, in CrossFamilyReviewArgs) (*sdkmcp.CallToolResult, any, error) {
+	if denied := b.admit(ctx, req, "run_cross_family_review", in); denied != nil {
+		return denied, nil, nil
+	}
 	if in.ArtifactText == "" {
 		return nil, nil, errors.New("run_cross_family_review requires non-empty 'artifact_text'")
 	}
@@ -287,7 +293,10 @@ func (b *Broker) handleCrossFamilyReview(ctx context.Context, _ *sdkmcp.CallTool
 	return jsonResult(res), nil, nil
 }
 
-func (b *Broker) handleListModelsAndQuota(ctx context.Context, _ *sdkmcp.CallToolRequest, _ EmptyArgs) (*sdkmcp.CallToolResult, any, error) {
+func (b *Broker) handleListModelsAndQuota(ctx context.Context, req *sdkmcp.CallToolRequest, in EmptyArgs) (*sdkmcp.CallToolResult, any, error) {
+	if denied := b.admit(ctx, req, "list_models_and_quota", in); denied != nil {
+		return denied, nil, nil
+	}
 	usage, _ := b.Store.GetUsageReport(ctx, b.ProjectID)
 	var infEg, chEg string
 	_ = b.Store.DB().QueryRowContext(ctx,
@@ -327,7 +336,10 @@ func (b *Broker) handleListModelsAndQuota(ctx context.Context, _ *sdkmcp.CallToo
 	}), nil, nil
 }
 
-func (b *Broker) handleStartScheduledTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in StartScheduledTaskArgs) (*sdkmcp.CallToolResult, any, error) {
+func (b *Broker) handleStartScheduledTask(ctx context.Context, req *sdkmcp.CallToolRequest, in StartScheduledTaskArgs) (*sdkmcp.CallToolResult, any, error) {
+	if denied := b.admit(ctx, req, "start_scheduled_task", in); denied != nil {
+		return denied, nil, nil
+	}
 	raw, depth, encErr := canonicalParams(in.Params)
 	if !policy.CanScheduleMCP(validName(in.AutomationID, ""), validName(in.FireSlotKey, policy.MCPSlotExtra), encErr == nil, depth <= policy.MCPMaxDepth && len(raw) <= policy.MCPMaxBytes) {
 		return errorResult("invalid schedule identifiers or parameters"), nil, nil
@@ -350,7 +362,10 @@ func (b *Broker) handleStartScheduledTask(ctx context.Context, _ *sdkmcp.CallToo
 	}), nil, nil
 }
 
-func (b *Broker) handleGetRunStatus(ctx context.Context, _ *sdkmcp.CallToolRequest, in RunIDArgs) (*sdkmcp.CallToolResult, any, error) {
+func (b *Broker) handleGetRunStatus(ctx context.Context, req *sdkmcp.CallToolRequest, in RunIDArgs) (*sdkmcp.CallToolResult, any, error) {
+	if denied := b.admit(ctx, req, "get_run_status", in); denied != nil {
+		return denied, nil, nil
+	}
 	if !validName(in.RunID, "") {
 		return errorResult("invalid run_id"), nil, nil
 	}
@@ -365,13 +380,13 @@ func (b *Broker) handleGetRunStatus(ctx context.Context, _ *sdkmcp.CallToolReque
 }
 
 func (b *Broker) handleCollectRunResult(ctx context.Context, req *sdkmcp.CallToolRequest, in RunIDArgs) (*sdkmcp.CallToolResult, any, error) {
+	if denied := b.admit(ctx, req, "collect_run_result", in); denied != nil {
+		return denied, nil, nil
+	}
 	if !validName(in.RunID, "") {
 		return errorResult("invalid run_id"), nil, nil
 	}
-	caller, _ := ctx.Value(stdioPrincipal{}).(string)
-	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
-		caller = req.Extra.TokenInfo.UserID
-	}
+	caller := identity(ctx, req)
 	// Read membership and result in the same SQLite snapshot.
 	var status, taint, billing string
 	var stopReason sql.NullString
@@ -379,7 +394,7 @@ func (b *Broker) handleCollectRunResult(ctx context.Context, req *sdkmcp.CallToo
 	err := b.Store.DB().QueryRowContext(ctx,
 		`SELECT r.status,r.taint_class,r.stop_reason,r.billing_project_id,
  EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=r.billing_project_id
- AND m.principal_id=? AND m.role IN ('owner','admin','member','reviewer','viewer') AND m.revoked_at IS NULL)
+ AND m.principal_id=? AND m.role IN ('owner','admin','member','reviewer') AND m.revoked_at IS NULL)
  FROM runs r WHERE r.run_id=? AND r.billing_project_id=?`, caller, in.RunID, b.ProjectID).Scan(&status, &taint, &stopReason, &billing, &active)
 	if !policy.CanCollectMCP(validName(in.PrincipalID, policy.MCPPrincipalExtra), caller == in.PrincipalID, billing == b.ProjectID, err == nil && active) {
 		return errorResult("403 Forbidden: authenticated project member and project run required"), nil, nil
@@ -420,6 +435,13 @@ func (b *Broker) startScheduledIdempotent(ctx context.Context, autoID, slotKey, 
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
+		}
+		var collision bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM runs WHERE session_id=? AND idempotency_key=?)", sessID, autoID+":"+slotKey).Scan(&collision); err != nil {
+			return err
+		}
+		if collision {
+			return errors.New("409 Conflict: key already bound to another run")
 		}
 		if _, e := tx.ExecContext(ctx,
 			`INSERT INTO runs(run_id, session_id, requester_principal_id, billing_project_id, automation_id, idempotency_key, request_sha256, profile_id, profile_version, tainted, taint_class, status, started_at)

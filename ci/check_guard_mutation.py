@@ -1176,18 +1176,23 @@ def check_snapshot_mutations() -> None:
     suite = runpy.run_path(str(ROOT / "tests/sqlite_adversarial_test.py"))
     schema = suite["SCHEMA_SQL"].read_text()
     anchor = "artifact_id, excerpt_text, scrubbed_tombstone ON topic_share_items"
-    assert schema.count(anchor) == 1
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "schema.sql"
-        path.write_text(schema.replace(anchor, anchor.replace("excerpt_text, ", "")))
-        try:
-            suite["main"](path)
-        except AssertionError as exc:
-            if "excerpt-only tombstone rewrite" not in str(exc):
-                raise
-        else:
-            raise RuntimeError("surviving excerpt-only tombstone mutant")
-    print("Snapshot: omission of excerpt_text from UPDATE OF detected")
+        for before, after, failure in [
+            (anchor, anchor.replace("excerpt_text, ", ""), "excerpt-only tombstone rewrite"),
+            ("NEW.scrubbed_tombstone = 1 OR OLD.scrubbed_tombstone", "OLD.scrubbed_tombstone", "dirty first tombstone"),
+            ("WHEN (NEW.scrubbed_tombstone = 1 AND NOT (NEW.artifact_id", "WHEN (0 AND NOT (NEW.artifact_id", "dirty tombstone insert"),
+        ]:
+            assert schema.count(before) == 1
+            path.write_text(schema.replace(before, after))
+            try:
+                suite["main"](path)
+            except AssertionError as exc:
+                if failure not in str(exc):
+                    raise
+            else:
+                raise RuntimeError(f"surviving snapshot mutant: {failure}")
+    print("Snapshot: INSERT, first scrub and excerpt-only rewrite mutants detected")
     cmd = ["go", "test", "-count=1", "-run", "^TestSnapshot220$"]
     subprocess.run(cmd + ["./internal/session"], cwd=ROOT, check=True)
     path = "internal/session/session.go"

@@ -67,6 +67,11 @@ func TestAPIBoundary_ShareTombstoneAndOutboxTheorems(t *testing.T) {
 		t.Fatalf("valid frozen share failed: %d", c)
 	}
 
+	_, before, _ := rig.callJSON(http.MethodGet, "/api/v1/topics/share/sh-valid", nil, nil)
+	first := int64(before["items"].([]any)[0].(map[string]any)["item_id"].(float64))
+	if c, _, _ := rig.callJSON(http.MethodPatch, "/api/v1/topics/share-items/"+jsonNumber(first), map[string]any{"excerpt_text": "sampletext", "scrubbed_tombstone": 1}, nil); c != http.StatusConflict {
+		t.Fatalf("dirty initial tombstone: got %d", c)
+	}
 	// Theorem 14: LeanRein.SessionRun.tombstone_irreversible
 	if c, _, _ := rig.callJSON(http.MethodDelete, "/api/v1/events/"+jsonNumber(id1), nil, nil); c != http.StatusOK {
 		t.Fatalf("delete event failed: %d", c)

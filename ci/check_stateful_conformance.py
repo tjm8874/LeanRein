@@ -15,6 +15,8 @@ Clean-room Veil / Plausible / SeQLean-inspired conformance verification:
 from __future__ import annotations
 
 import os
+import json
+import tempfile
 import pathlib
 import random
 import sqlite3
@@ -271,13 +273,12 @@ def check_100_relational_sql_trees() -> None:
         + "  FROM events e JOIN anc ON e.session_id = anc.id WHERE e.event_id <= anc.max_ev"
     )
 
-    import json
 
-    def _encode_rel_fork_json(leaf_sid: str, sess_rows: list[tuple[str, str, int | None]], ev_rows: list[tuple[int, str, str]]) -> str:
+    def _encode_rel_fork_json(leaf_sid: str, sess_rows: list[tuple[str, str | None, int | None]], ev_rows: list[tuple[int, str, str]]) -> str:
         return json.dumps(
             {
                 "leaf": leaf_sid,
-                "sessions": [[sid, pid or None, fseq] for sid, pid, fseq in sess_rows],
+                "sessions": [[sid, pid, fseq] for sid, pid, fseq in sess_rows],
                 "events": [[eid, sid, tc] for eid, sid, tc in ev_rows],
             },
             separators=(",", ":"),
@@ -292,7 +293,7 @@ def check_100_relational_sql_trees() -> None:
     # with root repo_pinned event at event_id=1 and fork boundary exact (1) vs after (event_id=2 > 1).
     for depth in (0, 31, 32, 33):
         for ev_id in (1, 2):
-            sessions: list[tuple[str, str, int | None]] = [("d0", "", None)]
+            sessions: list[tuple[str, str | None, int | None]] = [("d0", None, None)]
             for step in range(1, depth + 1):
                 sessions.append((f"d{step}", f"d{step - 1}", 1))
             events = [(ev_id, "d0", "repo_pinned")]
@@ -303,14 +304,22 @@ def check_100_relational_sql_trees() -> None:
     # (#140) Special-character session IDs containing `,`, `:`, and `|` (lossless JSON oracle encoding).
     for special_child in ("child,one", "sub:a|b,c"):
         for ev_id in (1, 2):
-            sessions = [("sp0", "", None), (special_child, "sp0", 1)]
+            sessions = [("sp0", None, None), (special_child, "sp0", 1)]
             events = [(ev_id, "sp0", "repo_pinned")]
             cases.append((f"special={special_child},ev={ev_id}", special_child, sessions, events))
             batch_lines.append(_encode_rel_fork_json(special_child, sessions, events))
 
+    # #231: injective renamings preserve the edge, only JSON null removes it.
+    for parent in ("p", "", "a,b", None):
+        sid = parent if parent is not None else "detached"
+        sessions = [(sid, None, None), ("c", parent, 1)]
+        events = [(1, sid, "external")]
+        cases.append((f"rename={parent!r}", "c", sessions, events))
+        batch_lines.append(_encode_rel_fork_json("c", sessions, events))
+
     # #226: the child's own event can mask an erroneous visit to its parent.
     for cutoff in (None, 0, 1):
-        sessions = [("parent", "", None), ("child", "parent", cutoff), ("grand", "child", 2)]
+        sessions = [("parent", None, None), ("child", "parent", cutoff), ("grand", "child", 2)]
         for leaf in ("child", "grand"):
             for local in (False, True):
                 events = [(1, "parent", "repo_pinned")]
@@ -321,7 +330,7 @@ def check_100_relational_sql_trees() -> None:
 
     for idx in range(100):
         n_sess = rng.randint(2, 7)
-        sessions = [("t0", "", None)]
+        sessions = [("t0", None, None)]
         for i in range(1, n_sess):
             parent = f"t{rng.randint(0, i - 1)}"
             fork_seq = rng.randint(1, 5)
@@ -340,7 +349,7 @@ def check_100_relational_sql_trees() -> None:
     for (label, leaf, sessions, events), want_rank, rows in zip(cases, oracle_outs, ancestry):
         con = _init_trace_db(1000)
         for sid, pid, fseq in sessions:
-            if not pid:
+            if pid is None:
                 con.execute(
                     "INSERT INTO sessions(id, project_id, space_kind, owner_principal_id, profile_id, profile_version, title, created_at, updated_at) "
                     "VALUES (?,'p1','personal_dm','human:owner','default',1,?,1,1)",
@@ -352,6 +361,8 @@ def check_100_relational_sql_trees() -> None:
                     "VALUES (?,'p1','personal_dm','human:owner','default',1,?,?,?,1,1)",
                     (sid, pid, fseq, sid),
                 )
+            stored = con.execute("SELECT parent_session_id FROM sessions WHERE id=?", (sid,)).fetchone()
+            assert stored == (pid,), (label, sid, pid, stored)
         for eid, sid, tc in events:
             con.execute(
                 "INSERT INTO events(event_id, session_id, run_id, turn_seq, kind, taint_class, parts_json, text_content, created_at) "
@@ -361,6 +372,15 @@ def check_100_relational_sql_trees() -> None:
         actual = con.execute(prod_cte + " SELECT id, max_ev FROM anc ORDER BY length(path)", (leaf,)).fetchall()
         assert [list(row) for row in actual] == json.loads(rows), (label, leaf, actual, rows)
         sql_rank = con.execute(prod_taint_sql, (leaf,)).fetchone()[0]
+        if label.startswith("rename="):
+            parent = sessions[-1][1]
+            assert [r[0] for r in actual] == (["c"] if parent is None else ["c", parent])
+            assert sql_rank == (0 if parent is None else 2)
+            con.execute("SAVEPOINT detach")
+            con.execute("DELETE FROM sessions WHERE id=?", (sessions[0][0],))
+            assert con.execute(prod_taint_sql, (leaf,)).fetchone() == (0,)
+            con.execute("ROLLBACK TO detach")
+            assert con.execute(prod_taint_sql, (leaf,)).fetchone() == (sql_rank,)
         con.close()
         assert str(sql_rank) == want_rank, (
             f"Relational SQL CTE mismatch on {label} (leaf={leaf}): prod_sqlite={sql_rank} vs lean={want_rank}"
@@ -373,7 +393,7 @@ def check_100_relational_sql_trees() -> None:
     assert bad.returncode != 0, "#140 malformed rel-fork-batch input must fail closed with non-zero exit!"
 
     print(
-        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 + 4/4 special-char IDs + 12/12 nullable boundaries + 100/100 random fork trees "
+        f"[Gate 3 Relational SQL Diff] OK: 8/8 depth 0/31/32/33 + 4/4 special-char IDs + 12/12 nullable boundaries + 4/4 parent renamings + 100/100 random fork trees "
         f"matched Lean RelationalSqlSpec via production sessionAncestryCTE (oracle batch={oracle_ms:.1f}ms)."
     )
 
@@ -498,14 +518,41 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP228|SOPRoutes228|Composition232|ForkParentIdentity231)$",
          "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
 
 
+def check_composition_mutants() -> None:
+    # Each overlay must run the same regression to a semantic mismatch.
+    cases = [
+        ("api", "devices_approvals.go", "principal.TaintClass(runTaint), body.ActionScope",
+         "principal.TaintNone, body.ActionScope", "Composition232", "COMPOSE_MISMATCH"),
+        ("mcp", "broker.go", 'if denied := b.admit(ctx, req, "start_scheduled_task", in); denied != nil {',
+         'if denied := b.admit(ctx, req, "start_scheduled_task", in); false && denied != nil {',
+         "SOP228", "SOP_BYPASS"),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        for package, name, before, after, test, marker in cases:
+            src = ROOT / "internal" / package / name
+            source = src.read_text()
+            assert source.count(before) == 1, before
+            mutant = pathlib.Path(tmp) / name
+            mutant.write_text(source.replace(before, after))
+            overlay = pathlib.Path(tmp) / "overlay.json"
+            overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
+            out = subprocess.run(["go", "test", "-count=1", "-overlay", str(overlay), "-run",
+                                  f"^Test{test}$", f"./internal/{package}"], cwd=ROOT, capture_output=True,
+                                 text=True, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"))
+            if not out.returncode or marker not in out.stdout:
+                raise RuntimeError(f"invalid or surviving mutant: {test}: {out.stdout} {out.stderr}")
+    print("[Gate 3] REST taint bypass and scheduler admission bypass killed")
+
+
 def main() -> int:
     check_wire_boundaries()
+    check_composition_mutants()
     check_500_stateful_traces()
     check_100_relational_sql_trees()
     check_sqlite_tlp_and_partial_index_equivalence()

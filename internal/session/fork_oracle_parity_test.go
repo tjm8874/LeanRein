@@ -301,3 +301,55 @@ func TestForkOracleNullableBoundary226(t *testing.T) {
 		})
 	}
 }
+
+func TestForkParentIdentity231(t *testing.T) {
+	const oracle = "../../spec/.lake/build/bin/leanrein-oracle"
+	if _, err := os.Stat(oracle); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
+		t.Skip("build Lean oracle for parity")
+	}
+	ctx := context.Background()
+	for _, id := range []string{"p", "", "a,b"} {
+		t.Run("parent="+id, func(t *testing.T) {
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			st, err := store.Open(":memory:")
+			must(err)
+			defer st.Close()
+			must(st.BootstrapProject(ctx, store.BootstrapParams{ProjectID: "p"}))
+			runSQL := func(q string, args ...any) { t.Helper(); _, err := st.DB().Exec(q, args...); must(err) }
+			runSQL("INSERT INTO sessions(id,project_id,owner_principal_id,parent_session_id,forked_at_event_id,title,created_at,updated_at) VALUES (?,'p','human:owner',NULL,NULL,'parent',1,1),('c','p','human:owner',?,1,'child',1,1)", id, id)
+			runSQL("INSERT INTO events(event_id,session_id,turn_seq,kind,taint_class,parts_json,text_content,created_at) VALUES (1,?,1,'user_msg','external','[]','ev',1)", id)
+			check := func(parent any, want string) {
+				t.Helper()
+				var stored any
+				must(st.DB().QueryRow("SELECT parent_session_id FROM sessions WHERE id='c'").Scan(&stored))
+				if stored != parent {
+					t.Fatalf("parent=%#v want %#v", stored, parent)
+				}
+				req := relForkOracleReq{"c", [][]any{{"c", parent, 1}}, [][]any{}}
+				if parent != nil {
+					req.Sessions = append([][]any{{id, nil, nil}}, req.Sessions...)
+					req.Events = [][]any{{1, id, "external"}}
+				}
+				cmd := exec.Command(oracle, "rel-fork-batch")
+				cmd.Stdin = strings.NewReader(encodeRelForkJSON(t, req) + "\n")
+				out, err := cmd.Output()
+				must(err)
+				if got := rankOfTaint(MaxVisibleSessionTaint(ctx, st, "c")); got != want || strings.TrimSpace(string(out)) != want {
+					t.Fatalf("Go=%s Lean=%s want=%s", got, out, want)
+				}
+			}
+			check(id, "2")
+			runSQL("SAVEPOINT detach")
+			runSQL("DELETE FROM sessions WHERE id=?", id)
+			check(nil, "0")
+			runSQL("ROLLBACK TO detach")
+			check(id, "2")
+			runSQL("RELEASE detach")
+		})
+	}
+}

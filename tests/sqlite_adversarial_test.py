@@ -613,8 +613,19 @@ def main(schema_path: pathlib.Path = SCHEMA_SQL) -> int:
         "topic_share_item beyond frozen_max_event_id rejected",
         "INSERT INTO topic_share_items VALUES (1,'sh1','proj1',2,'完了しました',NULL,0)",
     )
+    for text, artifact in (("sampletext", "NULL"), ("[deleted_by_author]", "'art1'")):
+        expect_abort(con, "dirty tombstone insert",
+                     f"INSERT INTO topic_share_items VALUES (1,'sh1','proj1',1,'{text}',{artifact},1)")
     with con:
         con.execute("INSERT INTO topic_share_items VALUES (1,'sh1','proj1',1,'日本語の設計書とLean4形式証明を同期する','art1',0)")
+    for text in ("sampletext", "[deleted_by_author]"):
+        expect_abort(con, "dirty first tombstone",
+                     f"UPDATE topic_share_items SET excerpt_text='{text}', scrubbed_tombstone=1 WHERE item_id=1")
+    expect_abort(con, "dirty first tombstone without attachment",
+                 "UPDATE topic_share_items SET excerpt_text='sampletext',artifact_id=NULL,scrubbed_tombstone=1 WHERE item_id=1")
+    assert con.execute("SELECT count(*) FROM topic_share_items_fts WHERE topic_share_items_fts MATCH 'sampletext'").fetchone() == (0,)
+    assertions += 6
+    with con:
         # Safe detach on topic & artifact deletion (Astra ②)
         con.execute("DELETE FROM topics WHERE topic_id = 'top1'")
         con.execute("DELETE FROM artifacts WHERE artifact_id = 'art1'")

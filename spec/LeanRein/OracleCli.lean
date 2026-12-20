@@ -138,7 +138,6 @@ private def parseSessionJson (j : Lean.Json) : Except String LeanRein.Relational
     let sid ← arr[0].getStr?
     let pid ← match arr[1] with
       | .null => pure none
-      | .str "" => pure none
       | .str s => pure (some s)
       | _ => throw "session parent_session_id must be string or null"
     let fseq ← match arr[2] with
@@ -473,6 +472,18 @@ def main (args : List String) : IO UInt32 := do
         | .error msg =>
           IO.eprintln s!"itf-trace-batch error: {msg}"
           return 2
+    return 0
+  | ["compose-trace-batch"] | ["sop-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      if args == ["sop-batch"] then
+        let some i := line.toNat? | return 2
+        if i ≥ 64 then return 2
+        IO.println (ProtocolComposition.atIndex i)
+      else
+        let some out := ProtocolComposition.trace line | return 2
+        IO.println out
     return 0
   | ["rel-fork-batch"] | ["rel-anc-batch"] =>
     let stdin ← IO.getStdin

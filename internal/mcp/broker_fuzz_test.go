@@ -20,7 +20,7 @@ import (
 // Exercise the actual ingress. Use an unregistered peer to stop accepted
 // consultations locally, before any network I/O, and distinguish that error.
 func TestMCPOracle221(t *testing.T) {
-	ctx := context.Background()
+	ctx := context.WithValue(context.Background(), stdioPrincipal{}, "human:owner")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +45,12 @@ func TestMCPOracle221(t *testing.T) {
 		results = append(results, strconv.FormatBool(ok))
 	}
 	names := []string{"", "run-1", "..", "../x?y", "a@b", "a#b", "a/b", "\\x", "x\x00", "a b", "x\t", "x\n", "a..b", "é", "model.v1", "a:b", strings.Repeat("a", 128), strings.Repeat("a", 129)}
+	// Keep order satisfied so this matrix still isolates the #221 syntax decision.
+	for _, id := range []string{"run-1", "model.v1", strings.Repeat("a", 128)} {
+		if _, err := st.DB().Exec("INSERT INTO runs(run_id,session_id,requester_principal_id,billing_project_id,idempotency_key,request_sha256,profile_id,profile_version,tainted,taint_class,status,started_at) VALUES(?,'sess-p','human:owner','p',?,'hash','default',1,0,'none','queued',1)", id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i, name := range names {
 		for _, n := range []int{-1, 0, 1, 512, 32768, 32769, math.MaxInt} {
 			for _, args := range []ConsultPeerArgs{{Model: name}, {RunID: name}} {
