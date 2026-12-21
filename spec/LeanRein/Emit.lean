@@ -410,6 +410,14 @@ def main (args : List String) : IO UInt32 := do
     else
       IO.eprintln s!"[leanrein-gen] GO CONSTANTS DRIFT DETECTED in {targetPath}; re-run `lake exe leanrein-gen --emit-go-constants {targetPath}`"
       return 1
+  | ["--emit-store", file] =>
+    IO.FS.writeFile file LeanRein.SSOTIr.storeBindings
+    return 0
+  | ["--check-store", file] =>
+    if (← IO.FS.readFile file) != LeanRein.SSOTIr.storeBindings then
+      IO.eprintln "Store bindings drift"
+      return 1
+    return 0
   | ["--emit-go-machines", outPath] =>
     let expected := LeanRein.SSOTIr.renderGoMachines
     IO.FS.writeFile outPath expected

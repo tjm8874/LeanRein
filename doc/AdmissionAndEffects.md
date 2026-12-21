@@ -54,3 +54,25 @@ The command assumes exclusive control of the release directory. It refuses an ex
 ## Data regressions (#230, #231)
 
 `python3 tests/sqlite_adversarial_test.py` and `python3 ci/check_guard_mutation.py` cover first scrub, inserts, later rewrites and FTS cleanup. Run `go test ./internal/store -run TestSnapshotMigration` for pinned historical triggers and repair, and `go test ./internal/session -run Fork` for NULL, empty and punctuation-bearing identifiers. The relational batch checks both ranks and capped ancestor rows.
+
+## Persisted decisions and SQL boundaries (#234–237)
+
+Run these checks from the repository root after building the Lean project.
+
+```sh
+(cd spec && lake build && lake exe leanrein-gen --check-store ../internal/store/store_bindings.go)
+python3 scripts/check_policy_wiring.py
+python3 ci/check_sql_sibling_profiles.py --self-test
+python3 ci/check_stateful_conformance.py
+python3 scripts/verify_issue_close.py --check-red-on-base 236
+```
+
+**Admission.** The Lean fact layout generates the Go encoder and indexes the decision table. The same integer is stored in the span. The oracle enumerates all 64 masks. A writer is a member, so only 48 rows can be produced by the store. Swapping the last two inputs must fail the read-back check even if the decision is unchanged.
+
+**Settlement.** Reserved and refunded rows have zero paid. Ordinary settlements allow partial payment. An unknown outcome consumes the full reservation. SQLite enforces integer amounts on both insert and update. Migration checks the old guard pair and the existing rows in the upgrade path. If a row violates the new predicate, opening the store fails before replacing the triggers. Preserve the database and reconcile the reservation against billing evidence before retrying. The migration never infers a payment.
+
+**Histories.** The test enables WAL explicitly and reserves four units. Eight pinned client connections compete on one file. A blocker forces at least one busy retry per client. Four clients apply one unit each, two renew a lease and two consume approvals. A test overlay moves the ledger reads ahead of the writer lock. Gate 3 requires the resulting balance of one and a cycle. A build failure or an unused overlay fails the gate.
+
+Each line for `leanrein-oracle isolation-batch` is an array of up to 32 transactions. Committed entries contain `[start, finish, retries, writeKey, writeVersion, readKey, readVersion, ...]`. The last field can have alternatives. The oracle considers up to 128 combinations for the whole history. Aborts contain only the first three fields. Logical timestamps order nonoverlapping intervals. Busy retries are inside the interval. Version zero is initial, and a same-key increment advances by one. A feasible observation must have a serial order consistent with the dependency edges. The proof establishes the graph criterion. These traces cover single-read, single-write observations and do not model every server transaction.
+
+**SQL profiles.** The inventory groups Go SQL literals and schema statements by relation, operation and columns. SQLite EXPLAIN checks the actual trigger programs for ledger and share writes. In-memory probes exercise shared triggers, including the update arm of an upsert. The production ancestry CTE is run with both NULL and an empty parent ID. Dynamic SQL built at runtime is outside this inventory. Gate 3 counts only pairs with matching Lean and SQLite outcomes that change on both sides. The required score is 26/26 across the share boundary, parent identity, ledger acceptance and persisted effects. Independent checks cover FTS deletion and statement rollback. The ABBA timings measure audit overhead only.

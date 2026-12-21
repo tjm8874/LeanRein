@@ -6,6 +6,7 @@ import LeanRein.LoopGuards
 import LeanRein.ReplayAudit
 import LeanRein.Constants
 import LeanRein.SSOTIr
+import LeanRein.Isolation
 import LeanRein.SQLSchemaSSOT
 import LeanRein.AgentLoop
 import LeanRein.CapabilityRouter
@@ -97,6 +98,27 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/StreamReplayLts.lean"
       declName := "LeanRein.StreamReplayLts.empty_sync"
       summary := "StreamReplayLts empty sync" }
+  , { file := "spec/LeanRein/Isolation.lean"
+      declName := "LeanRein.Isolation.strict_order"
+      summary := "Isolation strict order" }
+  , { file := "spec/LeanRein/Isolation.lean"
+      declName := "LeanRein.Isolation.checker_exact"
+      summary := "Isolation checker exact" }
+  , { file := "spec/LeanRein/Isolation.lean"
+      declName := "LeanRein.Isolation.lost_update"
+      summary := "Isolation lost update" }
+  , { file := "spec/LeanRein/Isolation.lean"
+      declName := "LeanRein.Isolation.write_skew"
+      summary := "Isolation write skew" }
+  , { file := "spec/LeanRein/ProtocolComposition.lean"
+      declName := "LeanRein.ProtocolComposition.facts_roundtrip"
+      summary := "ProtocolComposition facts roundtrip" }
+  , { file := "spec/LeanRein/ProtocolComposition.lean"
+      declName := "LeanRein.ProtocolComposition.mask_roundtrip"
+      summary := "ProtocolComposition mask roundtrip" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.amount_exact"
+      summary := "RelationalSqlSpec amount exact" }
   , { file := "spec/LeanRein/ProtocolComposition.lean"
       declName := "LeanRein.ProtocolComposition.guard_exact"
       summary := "MCP admission iff SOP" }

@@ -86,7 +86,19 @@ def strip_go_comments_and_strings(src: str) -> str:
     return "".join(out)
 
 
+def check_admission_mask() -> None:
+    raw = (ROOT / "internal/store/admission.go").read_text().split("func (s *Store) AdmitTool(", 1)[1].split("\n}", 1)[0]
+    code = strip_go_comments_and_strings(raw)
+    if (not re.search(r"bits\s*:=\s*sopMask\(sopFacts\{", code)
+            or "policy.MCPAdmission[bits]" not in code
+            or '"sop_mask": bits' not in raw
+            or len(re.findall(r"\bbits\b", code)) != 3
+            or re.search(r"\bfor\b|<<|>>|[|&]=", code)):
+        raise RuntimeError("AdmitTool must use one generated mask for the decision and the span")
+
+
 def main() -> int:
+    check_admission_mask()
     forbidden_cliff_patterns, ast_method_wiring_rules = load_lean_wiring_rules()
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     policy_funcs = [f["go_func"] for f in manifest["functions"]]

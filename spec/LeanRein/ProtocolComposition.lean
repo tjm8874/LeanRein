@@ -6,11 +6,13 @@ structure History where
   member : Bool
   writer : Bool
   ordered : Bool
+  deriving DecidableEq
 
 structure Call where
   writes : Bool
   bounded : Bool
   bound : Bool
+  deriving DecidableEq
 
 def SOPOK (h : History) (c : Call) : Prop :=
   h.member = true ∧ h.ordered = true ∧ c.bounded = true ∧ c.bound = true ∧
@@ -24,8 +26,52 @@ theorem guard_exact (h : History) (c : Call) : guard h c = true ↔ SOPOK h c :=
   | mk writes bounded bound =>
     cases writes <;> simp [guard, SOPOK, and_assoc]
 
-def atIndex (i : Nat) : Bool :=
-  guard ⟨i.testBit 0, i.testBit 1, i.testBit 2⟩ ⟨i.testBit 3, i.testBit 4, i.testBit 5⟩
+inductive Fact where
+  | member | writer | ordered | writes | bounded | bound
+  deriving DecidableEq, Repr
+
+def layout : List Fact := [.member, .writer, .ordered, .writes, .bounded, .bound]
+
+def decode (i : Nat) (f : Fact) : Bool := i.testBit (layout.idxOf f)
+
+def encode (h : History) (c : Call) : Nat :=
+  layout.foldl (fun acc f =>
+    let bit := match f with
+      | .member => h.member
+      | .writer => h.writer
+      | .ordered => h.ordered
+      | .writes => c.writes
+      | .bounded => c.bounded
+      | .bound => c.bound
+    acc + bit.toNat * 2 ^ layout.idxOf f) 0
+
+def historyAt (i : Nat) : History := ⟨decode i .member, decode i .writer, decode i .ordered⟩
+def callAt (i : Nat) : Call := ⟨decode i .writes, decode i .bounded, decode i .bound⟩
+
+theorem mask_roundtrip : ∀ i : Fin 64, encode (historyAt i) (callAt i) = i.val := by
+  decide +kernel
+
+theorem facts_roundtrip (h : History) (c : Call) :
+    historyAt (encode h c) = h ∧ callAt (encode h c) = c ∧ encode h c < 64 := by
+  rcases h with ⟨a,b,d⟩
+  rcases c with ⟨x,y,z⟩
+  cases a <;> cases b <;> cases d <;> cases x <;> cases y <;> cases z <;> decide
+
+def Fact.go : Fact → String
+  | .member => "Member"
+  | .writer => "Writer"
+  | .ordered => "Ordered"
+  | .writes => "Writes"
+  | .bounded => "Bounded"
+  | .bound => "Bound"
+
+def goEncoder : String :=
+  "type sopFacts struct {\n\t" ++ String.intercalate ", " (layout.map Fact.go) ++ " bool\n}\n\n" ++
+  "func sopMask(f sopFacts) int {\n\tmask := 0\n" ++
+  String.join (layout.map fun f => "\tif f." ++ f.go ++ " {\n\t\tmask |= " ++
+    toString (2 ^ layout.idxOf f) ++ "\n\t}\n") ++ "\treturn mask\n}\n"
+
+def atIndex (i : Nat) : Bool := guard (historyAt i) (callAt i)
 
 def table : String := String.ofList ((List.range 64).map fun i => if atIndex i then '1' else '0')
 

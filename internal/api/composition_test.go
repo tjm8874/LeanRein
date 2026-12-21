@@ -18,6 +18,14 @@ import (
 	"github.com/tjm8874/LeanRein/internal/session"
 )
 
+// The companion Store tests cover persisted masks, balances and WAL histories.
+// TestSOP234 exercises LeanRein.ProtocolComposition.facts_roundtrip
+// and LeanRein.ProtocolComposition.mask_roundtrip.
+// TestUsage236 checks LeanRein.RelationalSqlSpec.amount_exact.
+// TestIsolation235 and Gate 3 replay LeanRein.Isolation.strict_order,
+// LeanRein.Isolation.checker_exact, LeanRein.Isolation.lost_update
+// and LeanRein.Isolation.write_skew through isolation-batch.
+
 // LeanRein.ProtocolComposition.guard_exact
 // LeanRein.ProtocolComposition.revoked_reads
 // LeanRein.ProtocolComposition.taint_blocks

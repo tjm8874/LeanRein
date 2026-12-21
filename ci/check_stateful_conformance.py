@@ -518,8 +518,8 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP228|SOPRoutes228|Composition232|ForkParentIdentity231)$",
-         "./internal/session", "./internal/mcp", "./internal/api"],
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|ForkParentIdentity231)$",
+         "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
 
@@ -527,6 +527,10 @@ def check_wire_boundaries() -> None:
 def check_composition_mutants() -> None:
     # Each overlay must run the same regression to a semantic mismatch.
     cases = [
+        ("store", "sibling_pairs_test.go", "pairs++",
+         "pairs++; lean[1], actual[1] = lean[0], actual[0]", "SiblingPairs237", "non-separating SQL profile"),
+        ("store", "admission.go", "Bounded: bounded, Bound: bound",
+         "Bounded: bound, Bound: bounded", "SOP234", "SOP_MASK"),
         ("api", "devices_approvals.go", "principal.TaintClass(runTaint), body.ActionScope",
          "principal.TaintNone, body.ActionScope", "Composition232", "COMPOSE_MISMATCH"),
         ("mcp", "broker.go", 'if denied := b.admit(ctx, req, "start_scheduled_task", in); denied != nil {',
@@ -547,10 +551,47 @@ def check_composition_mutants() -> None:
                                  text=True, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"))
             if not out.returncode or marker not in out.stdout:
                 raise RuntimeError(f"invalid or surviving mutant: {test}: {out.stdout} {out.stderr}")
-    print("[Gate 3] REST taint bypass and scheduler admission bypass killed")
+    print("[Gate 3] non-separating pairs, SOP mask swap, REST taint bypass and scheduler admission bypass killed")
+
+
+def check_isolation() -> None:
+    src = ROOT / "internal/store/isolation_test.go"
+    histories = []
+    with tempfile.TemporaryDirectory() as d:
+        tmp = pathlib.Path(d)
+        before = "const splitRead = false"
+        assert src.read_text().count(before) == 1
+        mutant = tmp / src.name
+        mutant.write_text(src.read_text().replace(before, "const splitRead = true"))
+        overlay = tmp / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
+        for split in (False, True):
+            path = tmp / f"trace-{split}.jsonl"
+            args = ["-overlay", str(overlay)] if split else []
+            subprocess.run(["go", "test", "-count=1", *args, "-run", "^TestIsolation235$", "./internal/store"],
+                           cwd=ROOT, env=dict(os.environ, CGO_ENABLED="0", LEANREIN_HISTORY=str(path)), check=True)
+            history = json.loads(path.read_text())
+            assert len(history) == 8 and all(len(row) == 7 and row[2] > 0 for row in history)
+            updates = sorted(row[4] for row in history if row[3] == 0)
+            assert updates == ([1] * 4 if split else [1, 2, 3, 4]), (split, updates)
+            histories.append(history)
+    # Write skew, impossible real-time order, one feasible version, aborted
+    # writer with a dirty read, malformed interval, and an independent abort.
+    histories.extend([
+        [[1, 3, 0, 2, 1, 1, 0], [2, 4, 0, 1, 1, 2, 0]],
+        [[1, 2, 0, 1, 2, 1, 1], [3, 4, 0, 1, 1, 1, 0]],
+        [[1, 3, 0, 1, 1, 1, 0], [2, 4, 1, 1, 2, 1, 0, 1]],
+        [[1, 2, 3], [3, 4, 0, 2, 1, 1, 1]],
+        [[2, 1, 1]], [[1, 2, 3]],
+    ])
+    expected = ["serial", "cycle", "cycle", "cycle", "serial", "invalid", "invalid", "serial"]
+    actual, ms = _run_oracle_batch("isolation-batch", [json.dumps(h) for h in histories])
+    assert actual == expected, (expected, actual)
+    print(f"[Gate 3] 8 WAL clients retried, ledger 4/4, split read lost 3/4 and formed a cycle ({ms:.1f} ms)")
 
 
 def main() -> int:
+    check_isolation()
     check_wire_boundaries()
     check_composition_mutants()
     check_500_stateful_traces()
