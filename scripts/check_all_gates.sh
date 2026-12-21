@@ -105,6 +105,7 @@ python3 "$ROOT_DIR/ci/check_lean_spec_faithfulness.py" "$ROOT_DIR/spec" --env-ch
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check ../config/default.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-oracle ../config/oracle_vectors.leanrein.json)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-go-constants ../internal/policy/constants_gen.go)
+(cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-store ../internal/store/store_bindings.go)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-go-machines ../internal/policy/machines_gen.go)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-triggers ../db/schema.sql)
 (cd "$ROOT_DIR/spec" && lake exe leanrein-gen --check-sql-contract ../config/sql_schema_contract.leanrein.json)
@@ -234,6 +235,7 @@ PY
 echo "=== [Gate 2G] Lean 4 Verification Coverage & Critical-Domain Ratchet (v0.11.0) ==="
 python3 ci/test_scope_drift.py
 python3 "$ROOT_DIR/ci/check_loop_inventory.py"
+python3 "$ROOT_DIR/ci/check_sql_sibling_profiles.py" --self-test
 python3 "$ROOT_DIR/ci/measure_lean_coverage.py" "$ROOT_DIR" \
   --config "$ROOT_DIR/ci/lean_coverage.toml" \
   --baseline "$ROOT_DIR/ci/lean_coverage_baseline.json" \

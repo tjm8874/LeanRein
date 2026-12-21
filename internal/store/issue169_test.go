@@ -31,7 +31,7 @@ func TestIssue169_CriticalDomainLoopSSOTAndInventory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ISSUE_169_LOOP_SSOT_MISSING: check_loop_inventory.py failed: %v\n%s", err, string(out))
 	}
-	if !strings.Contains(string(out), "30/30 critical-domain loops classified") {
+	if !strings.Contains(string(out), "29/29 critical-domain loops classified") {
 		t.Fatalf("ISSUE_169_LOOP_SSOT_MISSING: unexpected loop inventory output: %s", string(out))
 	}
 }

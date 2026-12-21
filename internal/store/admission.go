@@ -20,12 +20,7 @@ func (s *Store) AdmitTool(ctx context.Context, project, caller, tool, run string
 		}
 		writer := role == "owner" || role == "admin" || role == "member"
 		member := writer || role == "reviewer"
-		bits := 0
-		for i, fact := range []bool{member, writer, ordered, writes, bounded, bound} {
-			if fact {
-				bits |= 1 << i
-			}
-		}
+		bits := sopMask(sopFacts{Member: member, Writer: writer, Ordered: ordered, Writes: writes, Bounded: bounded, Bound: bound})
 		allowed = policy.MCPAdmission[bits] == '1'
 		status := "denied"
 		if allowed {

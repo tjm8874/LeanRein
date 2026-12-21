@@ -8,6 +8,7 @@ import LeanRein.SQLTriggerSpec
 import LeanRein.LoopGuards
 import LeanRein.ReplayAudit
 import LeanRein.SSOTIr
+import LeanRein.Isolation
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
 
@@ -472,6 +473,30 @@ def main (args : List String) : IO UInt32 := do
         | .error msg =>
           IO.eprintln s!"itf-trace-batch error: {msg}"
           return 2
+    return 0
+  | ["isolation-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      let .ok json := Lean.Json.parse line | return 2
+      let .ok rows := Lean.fromJson? (α := List (List Nat)) json | return 2
+      let some outcome := Isolation.decodeHistory rows | return 2
+      IO.println outcome
+    return 0
+  | ["sql-profiles"] =>
+    for p in RelationalSqlSpec.profiles do
+      IO.println (String.intercalate "|" [p.name, p.relation, String.intercalate "," p.operations,
+        String.intercalate "," p.columns, p.validation])
+    return 0
+  | ["usage-vectors"] =>
+    for line in RelationalSqlSpec.usageVectors do IO.println line
+    return 0
+  | ["sop-masks"] =>
+    for i in List.range 64 do
+      let h := ProtocolComposition.historyAt i
+      let c := ProtocolComposition.callAt i
+      IO.println (String.intercalate "|" ([h.member,h.writer,h.ordered,c.writes,c.bounded,c.bound,
+        ProtocolComposition.guard h c].map toString ++ [toString (ProtocolComposition.encode h c)]))
     return 0
   | ["compose-trace-batch"] | ["sop-batch"] =>
     let stdin ← IO.getStdin

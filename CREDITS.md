@@ -70,3 +70,11 @@ The following design references were supplied in the issues. Lean definitions, G
 - #229 draws on Creadore, [From Proposal to Verified Effect](https://arxiv.org/abs/2610.00015), for separate dispatch, read-back, reconciliation and promotion evidence.
 - #231 uses equivalent input transformations inspired by Ce Lyu et al., [A Set-Theoretic Approach to Detecting Logic Bugs in DBMS Inner Join Optimizations](https://arxiv.org/abs/2606.23294). The parent ID renamings are specific to LeanRein.
 - #232 adapts action separation and protocol composition testing from [AgentRFC](https://arxiv.org/abs/2603.23801) and the state coverage method from [StateLens](https://arxiv.org/abs/2609.24550) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). LeanRein uses four deterministic SQLite observations and a separate key binding.
+
+### Transaction histories and SQL boundaries
+
+These adaptations use design references supplied with the issues. All executable code, traces and fixtures are original.
+
+- #235 draws on [CHRONOS and AION](https://arxiv.org/abs/2504.01477) by Hexu Li, Hengfeng Wei, Hongrong Ouyang, Yuxing Chen, Na Yang, Ruohao Zhang and Anqun Pan for time constraints, [Boomslang](https://arxiv.org/abs/2604.20587) by Jian Zhang, Shuai Mu and Cheng Tan ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) for alternative observations, and [Sharath Chandra Kampili](https://arxiv.org/abs/2612.04651) for retries. LeanRein checks bounded batches of version observations.
+- #236 draws on [Davide Martinenghi](https://arxiv.org/abs/1312.2353) for pre/post-update integrity checks and [Michaël Marcozzi et al.](https://arxiv.org/abs/1501.05265) for testing SQL together with application paths.
+- #237 applies the historical profile approach of [Reaper](https://arxiv.org/abs/2611.07739) by Yankai Rong, Zhaoyang Zhang, Shuang Liu, Wei Lu and Xiaoyong Du and adapts [Metamorphic Coverage](https://arxiv.org/abs/2508.16307) by Jinsheng Ba, Yuancheng Jiang and Manuel Rigger ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) to pairwise result separation in Lean and SQLite.

@@ -108,6 +108,39 @@ def usageRowWellFormed (r : UsageRow) : Prop :=
   | .settledUncancelableUnknown => r.settledMicro = r.reservedMicro
   | .refunded                   => r.settledMicro = 0
 
+def stateName : LedgerRowState → String
+  | .reserved => "reserved"
+  | .settled => "settled"
+  | .settledUncancelableUnknown => "settled_uncancelable_unknown"
+  | .refunded => "refunded"
+
+theorem amount_exact (r : UsageRow) :
+    validAmount (stateName r.state) r.reservedMicro r.settledMicro = true ↔ usageRowWellFormed r := by
+  rcases r with ⟨id, state, cap, paid⟩
+  cases state <;> simp [validAmount, amountRule, stateName, usageRowWellFormed] <;> omega
+
+-- Operation, table, trigger input and validation obligation for Gate 2.
+structure Profile where
+  name : String
+  relation : String
+  operations : List String
+  columns : List String
+  validation : String
+
+def profiles : List Profile := [
+  ⟨"soft_delete_scrub_and_fts", "topic_share_items", ["INSERT","UPDATE","UPSERT","DELETE"],
+    ["excerpt_text","scrubbed_tombstone","artifact_id"], "clean-and-unindexed"⟩,
+  ⟨"null_or_empty_parent_boundary", "sessions", ["SELECT","INSERT","UPDATE","UPSERT","DELETE"],
+    ["parent_session_id","forked_at_event_id"], "preserve-empty-id"⟩,
+  ⟨"ledger_well_formed_status_bounds", "usage_ledger", ["INSERT","UPDATE","UPSERT"],
+    ["state","reserved_micro_usd","settled_micro_usd"], "usageRowWellFormed"⟩,
+  ⟨"trigger_abort_rollback_scope", "usage_ledger", ["INSERT","UPDATE","UPSERT"],
+    ["state","reserved_micro_usd","settled_micro_usd"], "statement-abort"⟩]
+
+def usageVectors := ["reserved","settled","settled_uncancelable_unknown","refunded"] |>.flatMap fun state =>
+  (List.range 3).flatMap fun cap => (List.range 4).map fun paid =>
+    s!"{state}|{cap}|{paid}|{validAmount state cap paid}"
+
 def sqlUsageSummaryQuery (rows : List UsageRow) : UsageSummary :=
   rows.foldl (fun acc r =>
     match r.state with

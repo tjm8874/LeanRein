@@ -1,0 +1,18 @@
+{
+  "issue": 236,
+  "base_commit": "5b6c40fa235b97c9760b5556d98702bedf111d01",
+  "test_pkg": "./internal/store",
+  "test_file": "internal/store/usage_236_test.go",
+  "repro_test": "TestUsage236",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/migrate.go",
+      "pattern": "checkUsageBeforeMigration\\(ctx, tx\\)"
+    },
+    {
+      "file": "db/schema.sql",
+      "pattern": "NEW.state = 'settled_uncancelable_unknown' AND NEW.settled_micro_usd != NEW.reserved_micro_usd"
+    }
+  ],
+  "expected_failure": "reduced unknown settlement"
+}

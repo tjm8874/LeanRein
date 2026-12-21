@@ -60,3 +60,8 @@ var previousGovernanceSHA = map[string]string{
 	"project_last_owner_guard_upd":   "6ad7e61ae95a83cd86ec696cb2d3cd947d59b236f4bf08ffe5edc8645862997f",
 	"project_last_owner_guard_del":   "8642650b6db6c656abf1f2e2ef41c0c0e39a5ee641eaa54cc4d8ed8433749f05",
 }
+
+var usageBefore236 = map[string]string{
+	"usage_ledger_joint_invariant_guard":     "0e87b3f8d9f0e36b9565b1f5e9f7dd80f71e59dbe836ac6c792c2da13cf279c2",
+	"usage_ledger_joint_invariant_guard_ins": "693d850b3934a989ff51ce4f161fe88638df088597098edda56d2e4683862887",
+}

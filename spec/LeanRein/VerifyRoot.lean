@@ -8,6 +8,7 @@ import LeanRein.LoopGuards
 import LeanRein.ReplayAudit
 import LeanRein.Constants
 import LeanRein.SSOTIr
+import LeanRein.Isolation
 import LeanRein.SQLSchemaSSOT
 import LeanRein.AgentLoop
 import LeanRein.CapabilityRouter

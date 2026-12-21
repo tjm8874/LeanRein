@@ -662,13 +662,15 @@ def check_l4_leanrein_oracle_diff() -> None:
                     else:
                         stmt = ("UPDATE approvals SET status = ? WHERE approval_id = 'a-fsm'", (to,))
                 elif machine == "usage_ledger":
-                    init_settled = 500 if fr in ("settled", "settled_uncancelable_unknown") else 0
+                    # Keep both rows well formed so only the FSM decides this probe.
+                    amounts = {"reserved": 0, "refunded": 0, "settled": 500, "settled_uncancelable_unknown": 1000}
+                    init_settled = amounts[fr]
                     con.execute(
                         "INSERT INTO usage_ledger(reservation_id, run_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
                         "VALUES ('res-fsm', 'r1', 'r1', 'p1', 'human:owner', '2026-12-10', '0.9.5', 'local', 'qwen', 1000, ?, ?, 1)",
                         (init_settled, fr),
                     )
-                    next_settled = 0 if to == "refunded" else 500
+                    next_settled = amounts[to]
                     stmt = ("UPDATE usage_ledger SET state = ?, settled_micro_usd = ? WHERE reservation_id = 'res-fsm'", (to, next_settled))
                 elif machine == "release_ledgers":
                     con.execute("INSERT INTO paired_devices VALUES ('dev_charm','human:owner','biometric_wearable','Finger Charm','pem_charm',1,0,0,'active',1,NULL)")

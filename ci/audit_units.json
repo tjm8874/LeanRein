@@ -197,7 +197,8 @@
       "cmd/leanrein/main.go",
       "internal/mcp/broker.go",
       "internal/mcp/admission.go",
-      "internal/store/admission.go"
+      "internal/store/admission.go",
+      "internal/store/store_bindings.go"
     ],
     "also_review": [
       "internal/run/collab.go"

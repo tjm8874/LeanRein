@@ -467,6 +467,22 @@
     "closure_sha256": "cc64517afb56873a3253662e2ad9c31720950bd556de31e51ce7b7d5e9122f84",
     "statement_sha256": "9b25797c05704e573b1106931d7e605ae512d7f6a534d0bdc4c45fa9ffd7d45d"
   },
+  "LeanRein.Isolation.checker_exact": {
+    "closure_sha256": "9d9a173f76c099ae1f3136bfe5e09abfbd8888a17fe2764f426e9585e6c3f0b5",
+    "statement_sha256": "7211ccd8bd9beae79aa7efddc618ada9b791f1138ca08a4658dde2a1b180f89a"
+  },
+  "LeanRein.Isolation.lost_update": {
+    "closure_sha256": "5000e85b318b84cb49d15d4636ff73e11a5592098ce91799614a716488f6e7cd",
+    "statement_sha256": "049d4069e102228aa50abe1f4a2de28d62e844b701e49ef26ee17cf8fbd3cb47"
+  },
+  "LeanRein.Isolation.strict_order": {
+    "closure_sha256": "13ebde1d5eced58314ef4273c5f912a41a72be5df8baec456ce30c2f6d8d069e",
+    "statement_sha256": "04fd3cfabda5011f3a94bf8aa3f5361557eeaa50a0282a53f1570a2edfb6f42d"
+  },
+  "LeanRein.Isolation.write_skew": {
+    "closure_sha256": "ea2cb18817afede77aa4f6b7f896c2c89f1c96a3583e4c191f37abf64772712a",
+    "statement_sha256": "1dad0b374277a31b5aec765a9026007a6c32253b9714f50d69c16a0e762dad4d"
+  },
   "LeanRein.LoopGuards.bounded_scan_measure_decreases": {
     "closure_sha256": "04978ef33574a396535a0a174b3784d5cf51a9f621d94319faaa502475081cee",
     "statement_sha256": "a1d7aed7cc2e06325ce181fd1c35c5c167d08d4f8fccf61036ae3714ef899b6b"
@@ -615,9 +631,17 @@
     "closure_sha256": "bd71bef10eb306daf6b7b984bd4a6b113b298e1ce16db14060a43a13a9b0d582",
     "statement_sha256": "c14e70a05fa7625e1c95ab40f477ea0d177e3bfbfcff3249d595c89db7e6d928"
   },
+  "LeanRein.ProtocolComposition.facts_roundtrip": {
+    "closure_sha256": "ecb43bd3bfd4cecbd35c020bd1b74337b2fef28de00ff9aa0c035a75a7d10e8e",
+    "statement_sha256": "16e977f661b2e7a0eb45669f702b28006b001b7e1b40cbb4cefcf122355377ec"
+  },
   "LeanRein.ProtocolComposition.guard_exact": {
     "closure_sha256": "a5e7e6c8ca7011719fdaa6d49652fff0b309a0b73f4dcac01402f0d085d99010",
     "statement_sha256": "0435d95a2b06c3ae0c90bbabb5dbff6315a94b0fa264daaa4f829c0357a77fb1"
+  },
+  "LeanRein.ProtocolComposition.mask_roundtrip": {
+    "closure_sha256": "ef41d515de35d696e36d319c5cfa787d95af08b177349c58b705813839980641",
+    "statement_sha256": "872df133350c718a324373f8a37b042e1c187f8a2d426764d32fa2d26693bca3"
   },
   "LeanRein.ProtocolComposition.monotone": {
     "closure_sha256": "94be4388a12b35ae9c3e5eb3fb71fcbb8fcbed013119afceec64b5317e6bab7c",
@@ -634,6 +658,10 @@
   "LeanRein.ProtocolComposition.taint_blocks": {
     "closure_sha256": "e2c61ebbd9f6c0c96523bbe8f6d17d0632b1926e9c2edf4392e8495a29e15183",
     "statement_sha256": "01778a85ca5b84e50e5774b8ad393b67ccf1ad6e49f9f4cdaf70a39a07690f3c"
+  },
+  "LeanRein.RelationalSqlSpec.amount_exact": {
+    "closure_sha256": "81b4dd2867d090c21a225e12937a41656b8446536c5a5dfd0321a47acaa130d1",
+    "statement_sha256": "c7d0c13462ee4368fd4ae56589f21f4781f9b5c16706a19cea7f59a3af6c8a3f"
   },
   "LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows": {
     "closure_sha256": "d6f4d409f53c2ba99a80f8b77889932c9352f345e784e88c3098734938557f7f",

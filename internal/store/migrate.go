@@ -219,6 +219,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	existingTrgs := map[string]string{}
 	var replace []string
+	usage := 0
 	oldPublication, previous, governance, snapshots, recent := 0, 0, 0, 0, 0
 	for rows.Next() {
 		var name, sqlText string
@@ -235,6 +236,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
 			if trg == policy.CanonicalTriggers && (snapshot225SHA[name] == digest || name == "topic_share_item_bounds_upd" && digest == snapshotUpdate220SHA) {
 				recent++ // #220 and #225 used the same INSERT guard.
+			} else if trg == policy.CanonicalTriggers && usageBefore236[name] == digest {
+				usage++
 			} else if previousSnapshotSHA[name] == digest {
 				snapshots++
 			} else if previousGovernanceSHA[name] == digest {
@@ -260,6 +263,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	}
 	rows.Close()
 
+	if usage != 0 && usage != len(usageBefore236) {
+		return fmt.Errorf("incomplete previous usage guards")
+	}
 	if recent != 0 && recent != len(snapshot225SHA) {
 		return fmt.Errorf("incomplete recent snapshot guards: %d", recent)
 	}
@@ -301,6 +307,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
+		if err := checkUsageBeforeMigration(ctx, tx); err != nil {
+			return err
+		}
 		for _, name := range replace {
 			if _, err := tx.ExecContext(ctx, "DROP TRIGGER "+name); err != nil {
 				return err
@@ -353,6 +362,9 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := checkUsageBeforeMigration(ctx, tx); err != nil {
+		return err
+	}
 
 	// Drop all 48 verified legacy triggers before 12-step table rebuilds, then recreate all 50 canonical triggers.
 	for name := range existingTrgs {
@@ -457,6 +469,18 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		return fmt.Errorf("post-migration integrity check failed (rolled back): %w", err)
 	}
 	return finishSnapshotMigration(ctx, tx)
+}
+
+// Check before any DDL in the migration transaction. Never rewrite balances.
+func checkUsageBeforeMigration(ctx context.Context, tx *sql.Tx) error {
+	var invalid bool
+	if err := tx.QueryRowContext(ctx, invalidUsage).Scan(&invalid); err != nil {
+		return err
+	}
+	if invalid {
+		return fmt.Errorf("invalid usage_ledger settlement: review amounts before migration")
+	}
+	return nil
 }
 
 // Run after kernel verification, inside the same transaction. The normal AFTER
