@@ -498,6 +498,20 @@ def main (args : List String) : IO UInt32 := do
       IO.println (String.intercalate "|" ([h.member,h.writer,h.ordered,c.writes,c.bounded,c.bound,
         ProtocolComposition.guard h c].map toString ++ [toString (ProtocolComposition.encode h c)]))
     return 0
+  | ["recovery-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      let some out := StatefulConformance.recoveryRow line | return 2
+      IO.println out
+    return 0
+  | ["audit-trace-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      let some out := ProtocolComposition.auditTrace line | return 2
+      IO.println out
+    return 0
   | ["compose-trace-batch"] | ["sop-batch"] =>
     let stdin ← IO.getStdin
     for line in (← stdin.readToEnd).splitOn "\n" do

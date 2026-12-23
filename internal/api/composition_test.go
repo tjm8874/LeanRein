@@ -53,6 +53,14 @@ func TestComposition232(t *testing.T) {
 		}
 		traces = append(traces, steps+"restrict,spend,revoke,collect,resume,schedule", steps+"revoke,collect,resume,restrict,spend")
 	}
+	actions := []string{"schedule", "changed", "create"}
+	for _, a := range actions {
+		for _, b := range actions {
+			for _, c := range actions {
+				traces = append(traces, strings.Join([]string{a, b, c}, ","))
+			}
+		}
+	}
 	cmd := exec.Command(bin, "compose-trace-batch")
 	cmd.Stdin = strings.NewReader(strings.Join(traces, "\n") + "\n")
 	raw, err := cmd.Output()
@@ -64,6 +72,11 @@ func TestComposition232(t *testing.T) {
 		t.Fatal("missing oracle rows")
 	}
 	buckets := map[int]bool{}
+	var audits, reports []string
+	check := func(plan string, rows []string, expected string) {
+		audits = append(audits, plan+"|"+strings.Join(rows, ","))
+		reports = append(reports, expected)
+	}
 	count := 0
 	for i, trace := range traces {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
@@ -72,19 +85,40 @@ func TestComposition232(t *testing.T) {
 				t.Fatal("missing oracle step")
 			}
 			run := compositionRig(t, i%2 != 0)
+			var evidence []string
 			for j, action := range steps {
-				ok, fp := run(action, j)
+				ok, fp, first := run(action, j)
 				accept := 0
 				if ok {
 					accept = 1
 				}
-				if got := fmt.Sprintf("%d:%d", accept, fp); got != want[j] {
+				got := fmt.Sprintf("%d:%d:%s", accept, fp, first)
+				evidence = append(evidence, got)
+				if got != want[j] {
 					t.Fatalf("COMPOSE_MISMATCH %s step %d %s: Go=%s Lean=%s", trace, j, action, got, want[j])
 				}
 				buckets[fp&15] = true
 				count++
 			}
+			check(trace, evidence, "-:downstream=0:uncontracted=0")
+			for j, row := range evidence {
+				evidence[j] = "0" + row[1:]
+				if row[0] == '0' {
+					evidence[j] = "1" + row[1:]
+				}
+				check(trace, evidence, fmt.Sprintf("violation:%d:downstream=0:uncontracted=0", j+1))
+				evidence[j] = row
+			}
 		})
+	}
+	check("changed,changed,create", []string{"1:38:true", "1:38:false", "1:22:-"}, "violation:2:downstream=1:uncontracted=0")
+	check("changed,changed", []string{"1:38:true", "?"}, "missing:2:downstream=0:uncontracted=0")
+	check("changed,other,unknown", nil, "uncontracted:2")
+	audit := exec.Command(bin, "audit-trace-batch")
+	audit.Stdin = strings.NewReader(strings.Join(audits, "\n") + "\n")
+	out, err := audit.Output()
+	if err != nil || string(out) != strings.Join(reports, "\n")+"\n" {
+		t.Fatalf("workflow audit failed: %v %s", err, out)
 	}
 	if len(buckets) != 16 {
 		t.Fatalf("incomplete buckets: %v", buckets)
@@ -92,7 +126,7 @@ func TestComposition232(t *testing.T) {
 	t.Logf("%d cross-protocol steps, %d/16 state buckets", count, len(buckets))
 }
 
-func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
+func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, string) {
 	ctx := context.Background()
 	r := newAPITestRig(t)
 	d := issueDB{t, r}
@@ -146,7 +180,12 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 		}
 	}
 	probe()
-	return func(action string, j int) (bool, int) {
+	type fire struct {
+		run, audit, digest string
+		at                 int64
+	}
+	var previous fire
+	return func(action string, j int) (bool, int, string) {
 		t.Helper()
 		var ok bool
 		rest := func(method, url string, body map[string]any) bool {
@@ -220,6 +259,34 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 		if err != nil || keys > 1 || spent != (fp>>3)&1 {
 			t.Fatalf("COMPOSE_MISMATCH key count %d effects %d state %d: %v", keys, spent, fp, err)
 		}
-		return ok, fp
+		var current fire
+		first := "-"
+		var fires int
+		if err := r.st.DB().QueryRow("SELECT count(*) FROM automation_fires").Scan(&fires); err != nil || fires != fp>>5 {
+			t.Fatalf("COMPOSE_MISMATCH fires %d state %d: %v", fires, fp, err)
+		}
+		if fires == 1 {
+			err := r.st.DB().QueryRow(`SELECT f.run_id,f.run_id_audit,f.params_sha256,f.fired_at
+				FROM automation_fires f JOIN runs r ON r.run_id=f.run_id
+				AND r.automation_id=f.automation_id AND r.request_sha256=f.params_sha256
+				WHERE f.automation_id='job' AND f.fire_slot_key='slot' AND r.idempotency_key='job:slot'`).
+				Scan(&current.run, &current.audit, &current.digest, &current.at)
+			if err != nil || current.run != current.audit {
+				t.Fatalf("COMPOSE_MISMATCH inconsistent fire: %v %v", current, err)
+			}
+			for _, v := range []string{"false", "true"} {
+				if fmt.Sprintf("%x", sha256.Sum256([]byte(`{"changed":`+v+`}`))) == current.digest {
+					first = v
+				}
+			}
+			if first == "-" {
+				t.Fatal("COMPOSE_MISMATCH unknown params digest")
+			}
+		}
+		if (!ok || previous != (fire{})) && current != previous {
+			t.Fatal("COMPOSE_MISMATCH fire changed on rejection or replay")
+		}
+		previous = current
+		return ok, fp, first
 	}
 }

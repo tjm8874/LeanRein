@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**70 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **241 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **243 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -109,13 +109,13 @@ All enum parsers fail closed (`400 Bad Request` at the HTTP boundary; maximum ta
 | `POST` | `/api/v1/tools/hash-read` | `readHashRange` | `admin` / `session` | `200` | `internal/api/v120_routes.go:322` |
 | `POST` | `/api/v1/tools/search` | `searchWorkspaceConfined` | `admin` / `session` | `200` | `internal/api/v120_routes.go:356` |
 | `POST` | `/api/v1/mcp/verify-pins` | `verifyMCPToolPins` | `admin` / `session` | `200` | `internal/api/v120_routes.go:373` |
-| `PUT` | `/api/v1/projects/{project_id}/egress` | `updateProjectEgress` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:25` |
-| `POST` | `/api/v1/peer-connectors` | `createPeerConnector` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:67` |
-| `POST` | `/api/v1/sessions/{session_id}/members` | `addSpaceMember` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:145` |
-| `PATCH` | `/api/v1/sessions/{session_id}/members/{principal_id}/consent` | `updateMemberConsent` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:192` |
-| `POST` | `/api/v1/outbox/peer-dispatch` | `preparePeerDispatch` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:216` |
-| `POST` | `/api/v1/outbox/{effect_id}/claim` | `claimOutboxLease` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:267` |
-| `GET` | `/api/v1/outbox/{effect_id}` | `getOutboxEffect` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:299` |
+| `PUT` | `/api/v1/projects/{project_id}/egress` | `updateProjectEgress` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:24` |
+| `POST` | `/api/v1/peer-connectors` | `createPeerConnector` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:66` |
+| `POST` | `/api/v1/sessions/{session_id}/members` | `addSpaceMember` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:144` |
+| `PATCH` | `/api/v1/sessions/{session_id}/members/{principal_id}/consent` | `updateMemberConsent` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:191` |
+| `POST` | `/api/v1/outbox/peer-dispatch` | `preparePeerDispatch` | `admin` / `session` | `201` | `internal/api/egress_outbox.go:215` |
+| `POST` | `/api/v1/outbox/{effect_id}/claim` | `claimOutboxLease` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:261` |
+| `GET` | `/api/v1/outbox/{effect_id}` | `getOutboxEffect` | `admin` / `session` | `200` | `internal/api/egress_outbox.go:293` |
 | `POST` | `/api/v1/chains` | `createCollabChain` | `admin` / `session` | `201` | `internal/api/collab_release.go:33` |
 | `POST` | `/api/v1/chains/{chain_id}/advance` | `advanceChainHop` | `admin` / `session` | `200` | `internal/api/collab_release.go:83` |
 | `POST` | `/api/v1/collab/rounds` | `createCollabRound` | `admin` / `session` | `201` | `internal/api/collab_release.go:139` |
@@ -798,7 +798,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Update 2-axis egress posture, evict/cancel cloud dispatches, and revoke active CONNECT tunnels
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleUpdateProjectEgress` (`internal/api/egress_outbox.go:25`)
+- **Go Handler**: `handleUpdateProjectEgress` (`internal/api/egress_outbox.go:24`)
 - **Path Parameters**: `project_id`
 - **HTTP Status Codes**: `200` (Egress updated), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `project_id`, `inference_egress`, `channel_connector_egress`, `revoked_active_tunnels`
@@ -812,7 +812,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Register a peer connector enforcing transport x trust_zone soundness
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleCreatePeerConnector` (`internal/api/egress_outbox.go:67`)
+- **Go Handler**: `handleCreatePeerConnector` (`internal/api/egress_outbox.go:66`)
 - **HTTP Status Codes**: `201` (Connector registered), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `connector_id`
 
@@ -833,7 +833,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Add a member to a collaboration space enforcing external cloud worktree prohibition
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleAddSpaceMember` (`internal/api/egress_outbox.go:145`)
+- **Go Handler**: `handleAddSpaceMember` (`internal/api/egress_outbox.go:144`)
 - **Path Parameters**: `session_id`
 - **HTTP Status Codes**: `201` (Space member added), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `session_id`, `principal_id`
@@ -850,7 +850,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Update external AI consent (revocation automatically scrubs prepared peer_dispatch rows)
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleUpdateMemberConsent` (`internal/api/egress_outbox.go:192`)
+- **Go Handler**: `handleUpdateMemberConsent` (`internal/api/egress_outbox.go:191`)
 - **Path Parameters**: `session_id`, `principal_id`
 - **HTTP Status Codes**: `200` (Consent updated), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `session_id`, `principal_id`, `consent_external_ai`
@@ -863,7 +863,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Enqueue a governed peer_dispatch effect in transactional outbox
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handlePreparePeerDispatch` (`internal/api/egress_outbox.go:216`)
+- **Go Handler**: `handlePreparePeerDispatch` (`internal/api/egress_outbox.go:215`)
 - **HTTP Status Codes**: `201` (Outbox effect prepared), `400`, `401`, `403`, `409`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `effect_id`, `packet_sha256`
 
@@ -882,7 +882,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Atomically claim exclusive single-winner outbox worker lease
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleClaimOutboxLease` (`internal/api/egress_outbox.go:267`)
+- **Go Handler**: `handleClaimOutboxLease` (`internal/api/egress_outbox.go:261`)
 - **Path Parameters**: `effect_id`
 - **HTTP Status Codes**: `200` (Lease claimed), `400`, `401`, `403`, `409` (Already leased or not prepared)
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `effect_id`, `claimed`, `lease_owner`
@@ -895,7 +895,7 @@ Project inference/channel egress posture updates (with live CONNECT tunnel revoc
 
 - **Summary**: Inspect outbox effect status, lease owner, and payload scrub state
 - **Auth**: `admin_token` or `session_token` (non-`GET` `session_token` calls require same-origin `Origin` header)
-- **Go Handler**: `handleGetOutboxEffect` (`internal/api/egress_outbox.go:299`)
+- **Go Handler**: `handleGetOutboxEffect` (`internal/api/egress_outbox.go:293`)
 - **Path Parameters**: `effect_id`
 - **HTTP Status Codes**: `200` (Outbox effect state), `401`, `403`, `404`
 - **Guaranteed `2xx` JSON Keys (`x-required-keys`)**: `effect_id`, `status`, `payload_scrubbed`
@@ -1297,7 +1297,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (241 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (243 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1571,3 +1571,5 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 239 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.withdrawn_receipts_follow_history` | After withdrawal the publication timestamp distinguishes published releases from abandoned drafts (#199) |
 | 240 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_receipts_guard` | The extracted Go receipt guard satisfies its generated contract (#199) |
 | 241 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.releaseReceiptsFrozen_refines` | Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199) |
+| 242 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.lease_single_winner` | Strict lease expiry and exclusion at acquisition |
+| 243 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.recover_retry_idempotent` | Recovery fences a second retry on the same effect key |

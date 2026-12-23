@@ -758,6 +758,12 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.releaseReceiptsFrozen_refines"
       summary := "Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199)" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.lease_single_winner"
+      summary := "Strict lease expiry and exclusion at acquisition" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.recover_retry_idempotent"
+      summary := "Recovery fences a second retry on the same effect key" }
   ]
 
 end LeanRein

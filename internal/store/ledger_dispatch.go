@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/tjm8874/LeanRein/internal/policy"
 )
@@ -20,10 +19,7 @@ import (
 //   - Success: commits `(external_effects.status = 'dispatched_unknown', external_receipt_id = 'res:' || resID)`
 //     AND `(usage_ledger.state = 'reserved')` together, eliminating any `(prepared, reserved)` crash window (#131).
 func (s *Store) PrepareReserveAndDispatchPeerAtomic(ctx context.Context, spec PeerDispatchSpec, req ReserveRequest) (string, error) {
-	nowTime := time.Now().UTC()
-	if s.NowFunc != nil {
-		nowTime = s.NowFunc().UTC()
-	}
+	nowTime := s.Now().UTC()
 	nowUnix := nowTime.Unix()
 	var packetSHA string
 	var budgetErr error

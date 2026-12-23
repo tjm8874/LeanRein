@@ -628,8 +628,8 @@
     "statement_sha256": "6add0b1ceb6e5499bff463a39fb190a09139d08f4dc64bd3b740d5fb81b092d4"
   },
   "LeanRein.ProtocolComposition.distinct_bindings": {
-    "closure_sha256": "bd71bef10eb306daf6b7b984bd4a6b113b298e1ce16db14060a43a13a9b0d582",
-    "statement_sha256": "c14e70a05fa7625e1c95ab40f477ea0d177e3bfbfcff3249d595c89db7e6d928"
+    "closure_sha256": "bc1deff6ece2b35e8e42ae0d87cfa6940a9f13fe0fde65c68dcf071ab5b6e3c6",
+    "statement_sha256": "5b690712035b5bb51b56e60008e0a72fa380ef0dfc720e2966843d589dd845ba"
   },
   "LeanRein.ProtocolComposition.facts_roundtrip": {
     "closure_sha256": "ecb43bd3bfd4cecbd35c020bd1b74337b2fef28de00ff9aa0c035a75a7d10e8e",
@@ -644,19 +644,19 @@
     "statement_sha256": "872df133350c718a324373f8a37b042e1c187f8a2d426764d32fa2d26693bca3"
   },
   "LeanRein.ProtocolComposition.monotone": {
-    "closure_sha256": "94be4388a12b35ae9c3e5eb3fb71fcbb8fcbed013119afceec64b5317e6bab7c",
+    "closure_sha256": "eeebdca802140e4bd60572202630fddf37df5b0881f4430b8c3c9336185c0a80",
     "statement_sha256": "8028c1c1edd542015dc5a32156eb0944e495b13d1891fe8a72b1d4c8aa4c12ad"
   },
   "LeanRein.ProtocolComposition.revoked_reads": {
-    "closure_sha256": "009bd4776088f0b0250f96c8091e483f3f3cd4683ca9a6e4ac80433f8403ecbc",
+    "closure_sha256": "862ead3a34ced9be8b6dc48401f5063374a5cc9c785818b817b81c0e9611abc3",
     "statement_sha256": "370ccd89aa3d4e1be16bacaf0c5ad38b356edf97bd7630ce55ba26e23585fa39"
   },
   "LeanRein.ProtocolComposition.single_use": {
-    "closure_sha256": "786dc5dbf3f5e77f9199921ba18138a2ec578e8587390899f2f7b3bfaa815a43",
+    "closure_sha256": "cfc4f449942f8048bbeda83a37c13dbb5dfac72917307c4fccef6321b41f0c95",
     "statement_sha256": "10c361005ef69a46d9bb88dc9b4b511e20e328f6f63892528b69255ced00c82f"
   },
   "LeanRein.ProtocolComposition.taint_blocks": {
-    "closure_sha256": "e2c61ebbd9f6c0c96523bbe8f6d17d0632b1926e9c2edf4392e8495a29e15183",
+    "closure_sha256": "deb464bdc2f327aebfe736b1a8be7c00a6d9b3adebbab205d72ca7583e1f3ec9",
     "statement_sha256": "01778a85ca5b84e50e5774b8ad393b67ccf1ad6e49f9f4cdaf70a39a07690f3c"
   },
   "LeanRein.RelationalSqlSpec.amount_exact": {
@@ -910,6 +910,14 @@
   "LeanRein.SessionRun.tombstone_irreversible": {
     "closure_sha256": "357bbf54f2a5ceac4e8642ebf9be7b1bc175a6bf45e18b0876852abc88e9596f",
     "statement_sha256": "1a6eb41ed9a198f45bdb5643717ad83875fc400ed901cd18717eb132bcef0705"
+  },
+  "LeanRein.StatefulConformance.lease_single_winner": {
+    "closure_sha256": "edba7051f0905dbeb895a0c8cab4af298a19e3433fa3aa12e3f98233299b89ea",
+    "statement_sha256": "a1503675b2ad4140c755725d69dd5e357c6e9ff9575c044ab40984e5f5b49c85"
+  },
+  "LeanRein.StatefulConformance.recover_retry_idempotent": {
+    "closure_sha256": "aad860c5abc55fc4d39daced5054b9a1e847e6d470b8bbb311c310273445ed9c",
+    "statement_sha256": "5d8becb279449733474f78d285f5eaf4bc07aa3d5a22508586485f0c0eefe837"
   },
   "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent": {
     "closure_sha256": "60b5dd5149fa1acfbd6d83edc627a06af43af01b72a2c721d58568fae8ad5a19",

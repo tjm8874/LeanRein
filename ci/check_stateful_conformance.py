@@ -202,6 +202,76 @@ def _replay_trace_sqlite(cap: int, events: list[str], inject_split_tx_mutant: bo
     return oks, res_sum, set_sum, com_sum
 
 
+def score_trace(cap, line, actual):
+    parts = line.split("|")
+    if len(parts) != 8 or parts[0] != "ok":
+        raise ValueError("invalid oracle reply")
+    oks = parts[1].split(",") if parts[1] else []
+    reserved, settled, refunded, total = map(int, parts[2:6])
+    if (min(reserved, settled, refunded, total) < 0 or reserved + settled > cap
+            or reserved + settled + refunded != total or set(oks) - {"0", "1"}):
+        raise ValueError("invalid oracle accounting")
+    return actual == (oks, reserved, settled, total)
+
+
+def audit_oracle():
+    """#244. Audit the measuring apparatus independently of generated traces."""
+    start = time.perf_counter()
+    cases = [("dispatch:9",), ("dispatch:3", "confirm:2"), ("crash_recover",)]
+    inputs = ["10|" + ",".join(events) for events in cases]
+    expected = ["ok|1|9|0|0|9|dispatched_reserved|1", "ok|1,1|0|2|1|3|confirmed_settled|1", "ok|0|0|0|0|0|none|1"]
+    baseline = [_replay_trace_sqlite(10, list(events)) for events in cases]
+
+    def inspect(batch, replay, score):
+        failures = set()
+        for order in ([0, 1, 2, 0], [2, 1, 0]):
+            output = batch("trace-batch", [inputs[i] for i in order])[0]
+            if output != [expected[i] for i in order]:
+                failures.add("batch order/reset")
+            for i in order:
+                got = replay(10, list(cases[i]))
+                if got != baseline[i] or not score(10, expected[i], got):
+                    failures.add("session isolation")
+                if score(10, expected[i], (got[0], got[1], got[2], got[3] + 1)):
+                    failures.add("exact amount")
+                if score(10, expected[i], ([], *got[1:])):
+                    failures.add("complete decisions")
+        try:
+            score(10, "ok|1|0|0|0|1|none|1", baseline[0])
+        except ValueError:
+            pass
+        else:
+            failures.add("exception propagation")
+        return failures
+
+    def swallowed(*args):
+        try:
+            return score_trace(*args)
+        except ValueError:
+            return False
+
+    def reversed_batch(mode, lines):
+        rows, ms = _run_oracle_batch(mode, lines)
+        return rows[::-1], ms
+
+    batch, replay, score = _run_oracle_batch, _replay_trace_sqlite, score_trace
+    if inspect(batch, replay, score):
+        raise RuntimeError("false alarm on clean oracle")
+    mutants = [
+        ("order", "batch order/reset", reversed_batch, replay, score),
+        ("stale session", "session isolation", batch, lambda *_: baseline[0], score),
+        ("residual reference", "exact amount", batch, replay, lambda c, l, a: score(c, l, baseline[expected.index(l)]) if l in expected else score(c, l, a)),
+        ("ignore total", "exact amount", batch, replay, lambda c, l, a: score(c, l, (*a[:3], int(l.split("|")[5])))),
+        ("ignore decisions", "complete decisions", batch, replay, lambda c, l, a: score(c, l, (l.split("|")[1].split(","), *a[1:]))),
+        ("swallow", "exception propagation", batch, replay, swallowed),
+    ]
+    for defect, required, *components in mutants:
+        if required not in inspect(*components):
+            raise RuntimeError(f"oracle audit needs an additional check for {defect}")
+        print(f"[Gate 3] oracle mutant {defect} detected by {required}")
+    print(f"[Gate 3] oracle audit {len(mutants)}/{len(mutants)}, clean alarms=0, {time.perf_counter()-start:.3f}s")
+
+
 def check_500_stateful_traces() -> None:
     rng = random.Random(133)
     traces: list[tuple[int, list[str]]] = []
@@ -225,19 +295,9 @@ def check_500_stateful_traces() -> None:
     total_events = 0
     for idx, ((cap, evs), o_line) in enumerate(zip(traces, oracle_outs)):
         total_events += len(evs)
-        parts = o_line.split("|")
-        assert parts[0] == "ok", f"trace {idx} oracle error: {o_line}"
-        want_oks = parts[1].split(",") if parts[1] else []
-        want_res, want_set, want_ref, want_com = int(parts[2]), int(parts[3]), int(parts[4]), int(parts[5])
-        assert want_res + want_set + want_ref == want_com
-        assert want_res + want_set <= cap
-
-        got_oks, got_res, got_set, got_com = _replay_trace_sqlite(cap, evs)
-        assert (got_oks, got_res, got_set, got_com) == (want_oks, want_res, want_set, want_com), (
-            f"Stateful conformance mismatch on trace #{idx} (cap={cap}, evs={evs}):\n"
-            f"  SQLite: oks={got_oks} res={got_res} set={got_set} com={got_com}\n"
-            f"  Lean  : oks={want_oks} res={want_res} set={want_set} com={want_com}"
-        )
+        got = _replay_trace_sqlite(cap, evs)
+        if not score_trace(cap, o_line, got):
+            raise AssertionError(f"trace #{idx} cap={cap} events={evs} SQLite={got} Lean={o_line}")
 
     # Real Red->Green mutant (#131): split-Tx mutant leaves orphan reserved after crash_recover -> MUST be caught!
     mut_cap = 200
@@ -518,7 +578,7 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|ForkParentIdentity231)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
          "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
@@ -526,7 +586,16 @@ def check_wire_boundaries() -> None:
 
 def check_composition_mutants() -> None:
     # Each overlay must run the same regression to a semantic mismatch.
+    if "time.Now(" in (ROOT / "internal/api/egress_outbox.go").read_text():
+        raise RuntimeError("outbox bypasses store clock")
     cases = [
+        ("api", "egress_outbox.go", "lease_expires_at < ?", "lease_expires_at <= ?",
+         "Lease240", "LEASE_BOUNDARY"),
+        ("mcp", "broker.go", "conflict = existingSHA != paramsSHA",
+         "conflict = false", "Composition232", "COMPOSE_MISMATCH"),
+        ("mcp", "broker.go", "raw, depth, encErr := canonicalParams(in.Params)",
+         'if in.Params["changed"] == true { return errorResult("denied"), nil, nil }; raw, depth, encErr := canonicalParams(in.Params)',
+         "Composition232", "COMPOSE_MISMATCH"),
         ("store", "sibling_pairs_test.go", "pairs++",
          "pairs++; lean[1], actual[1] = lean[0], actual[0]", "SiblingPairs237", "non-separating SQL profile"),
         ("store", "admission.go", "Bounded: bounded, Bound: bound",
@@ -546,12 +615,13 @@ def check_composition_mutants() -> None:
             mutant.write_text(source.replace(before, after))
             overlay = pathlib.Path(tmp) / "overlay.json"
             overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
+            suite = "api" if test == "Composition232" else package
             out = subprocess.run(["go", "test", "-count=1", "-overlay", str(overlay), "-run",
-                                  f"^Test{test}$", f"./internal/{package}"], cwd=ROOT, capture_output=True,
+                                  f"^Test{test}$", f"./internal/{suite}"], cwd=ROOT, capture_output=True,
                                  text=True, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"))
             if not out.returncode or marker not in out.stdout:
                 raise RuntimeError(f"invalid or surviving mutant: {test}: {out.stdout} {out.stderr}")
-    print("[Gate 3] non-separating pairs, SOP mask swap, REST taint bypass and scheduler admission bypass killed")
+    print(f"[Gate 3] {len(cases)} semantic mutants killed, including scheduler replay and lease equality")
 
 
 def check_isolation() -> None:
@@ -591,6 +661,7 @@ def check_isolation() -> None:
 
 
 def main() -> int:
+    audit_oracle()
     check_isolation()
     check_wire_boundaries()
     check_composition_mutants()
