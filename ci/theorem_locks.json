@@ -475,6 +475,14 @@
     "closure_sha256": "5000e85b318b84cb49d15d4636ff73e11a5592098ce91799614a716488f6e7cd",
     "statement_sha256": "049d4069e102228aa50abe1f4a2de28d62e844b701e49ef26ee17cf8fbd3cb47"
   },
+  "LeanRein.Isolation.serial_snapshot_order": {
+    "closure_sha256": "06acf01f41f6bbcfa413c9e1f12e54c3282a21e4cb9b0ca59ecb5d570736c47a",
+    "statement_sha256": "89ac4a5f18132f1aed1d9c0a48b0218285d57be02ea4a4befb253622a6cde3bf"
+  },
+  "LeanRein.Isolation.snapshot_skew": {
+    "closure_sha256": "e092136ffdecb16a08e0754ff29448dc6455f6c68fc69dcde3900c7d8c6a6d62",
+    "statement_sha256": "8eee6ed36a1b4ff75a0bcb7acbc0e05134222efc4c71fa2144b48d4d4c9adfe8"
+  },
   "LeanRein.Isolation.strict_order": {
     "closure_sha256": "13ebde1d5eced58314ef4273c5f912a41a72be5df8baec456ce30c2f6d8d069e",
     "statement_sha256": "04fd3cfabda5011f3a94bf8aa3f5361557eeaa50a0282a53f1570a2edfb6f42d"
@@ -626,6 +634,10 @@
   "LeanRein.Policy.space_external_requires_both_egress_axes": {
     "closure_sha256": "a1bc313fa882c3962021505e150a6d8ecde56f4bd5fa413a3fb10c8741e92f56",
     "statement_sha256": "6add0b1ceb6e5499bff463a39fb190a09139d08f4dc64bd3b740d5fb81b092d4"
+  },
+  "LeanRein.ProtocolComposition.detached_replay": {
+    "closure_sha256": "2cc3d003a7336def6ae04e4641bdf7d2d34f57e7775616ed263f60d693262aa1",
+    "statement_sha256": "fc896317fadad9147196fde7c311ab7b024b54a739ed6c744ae4964f9548bcab"
   },
   "LeanRein.ProtocolComposition.distinct_bindings": {
     "closure_sha256": "bc1deff6ece2b35e8e42ae0d87cfa6940a9f13fe0fde65c68dcf071ab5b6e3c6",

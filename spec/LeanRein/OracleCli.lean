@@ -474,13 +474,14 @@ def main (args : List String) : IO UInt32 := do
           IO.eprintln s!"itf-trace-batch error: {msg}"
           return 2
     return 0
-  | ["isolation-batch"] =>
+  | ["isolation-batch"] | ["isolation-level-batch"] =>
     let stdin ← IO.getStdin
     for line in (← stdin.readToEnd).splitOn "\n" do
       if line.isEmpty then continue
       let .ok json := Lean.Json.parse line | return 2
       let .ok rows := Lean.fromJson? (α := List (List Nat)) json | return 2
-      let some outcome := Isolation.decodeHistory rows | return 2
+      let decode := if args == ["isolation-batch"] then Isolation.decodeHistory else Isolation.decodeLevels
+      let some outcome := decode rows | return 2
       IO.println outcome
     return 0
   | ["sql-profiles"] =>

@@ -578,7 +578,7 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
          "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
@@ -662,6 +662,9 @@ def check_isolation() -> None:
 
 def main() -> int:
     audit_oracle()
+    from sql_history import check_levels
+    check_levels(lambda rows: _run_oracle_batch(
+        "isolation-level-batch", [json.dumps(h) for h in rows])[0])
     check_isolation()
     check_wire_boundaries()
     check_composition_mutants()

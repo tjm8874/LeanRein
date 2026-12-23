@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,6 +33,9 @@ import (
 // LeanRein.ProtocolComposition.single_use
 // LeanRein.ProtocolComposition.distinct_bindings
 // LeanRein.ProtocolComposition.monotone
+// LeanRein.ProtocolComposition.detached_replay
+// Gate 3 separately checks LeanRein.Isolation.snapshot_skew
+// and LeanRein.Isolation.serial_snapshot_order with two WAL connections.
 func TestComposition232(t *testing.T) {
 	const bin = "../../spec/.lake/build/bin/leanrein-oracle"
 	if _, err := os.Stat(bin); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
@@ -58,6 +62,13 @@ func TestComposition232(t *testing.T) {
 		for _, b := range actions {
 			for _, c := range actions {
 				traces = append(traces, strings.Join([]string{a, b, c}, ","))
+			}
+		}
+	}
+	for _, first := range actions[:2] {
+		for _, intervention := range []string{"keep", "delete", "rollback"} {
+			for _, next := range actions {
+				traces = append(traces, first+","+intervention+","+next)
 			}
 		}
 	}
@@ -157,6 +168,10 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { mc.Close() })
+	var reply struct {
+		Run    string `json:"run_id"`
+		Digest string `json:"params_sha256"`
+	}
 	tool := func(name string, args map[string]any) bool {
 		res, err := mc.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
 		if err != nil {
@@ -164,6 +179,11 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 		}
 		if res.IsError {
 			t.Logf("%s denied: %v", name, res.Content[0].(*sdk.TextContent).Text)
+		} else if name == "start_scheduled_task" {
+			reply.Run, reply.Digest = "", ""
+			if err := json.Unmarshal([]byte(res.Content[0].(*sdk.TextContent).Text), &reply); err != nil {
+				t.Fatal(err)
+			}
 		}
 		return !res.IsError
 	}
@@ -200,6 +220,35 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 			return true
 		}
 		switch action {
+		case "keep":
+			ok = true
+		case "delete", "rollback":
+			tx, err := r.st.DB().Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			res, err := tx.Exec("DELETE FROM runs WHERE run_id=? AND idempotency_key='job:slot'", previous.run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := res.RowsAffected(); err != nil || n != 1 {
+				t.Fatal("COMPOSE_MISMATCH deletion", n, err)
+			}
+			var n int
+			if err := tx.QueryRow("SELECT count(*) FROM automation_fires WHERE run_id IS NULL AND run_id_audit=? AND params_sha256=?", previous.audit, previous.digest).Scan(&n); err != nil || n != 1 {
+				t.Fatal("COMPOSE_MISMATCH detached fire", err)
+			}
+			if action == "delete" {
+				err = tx.Commit()
+				previous.run = ""
+			} else {
+				err = tx.Rollback()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ok = true
 		case "delegate":
 			ok = rest("POST", "/api/v1/approvals/delegated", map[string]any{"mode": "playbook", "playbook_id": "pb", "run_id": "tracked", "action_scope": "tool_call"})
 		case "consult":
@@ -261,17 +310,22 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 		}
 		var current fire
 		first := "-"
+		detached := previous.audit != "" && previous.run == ""
+		wantFires := fp >> 5
+		if detached {
+			wantFires++
+		}
 		var fires int
-		if err := r.st.DB().QueryRow("SELECT count(*) FROM automation_fires").Scan(&fires); err != nil || fires != fp>>5 {
+		if err := r.st.DB().QueryRow("SELECT count(*) FROM automation_fires").Scan(&fires); err != nil || fires != wantFires || fires > 1 {
 			t.Fatalf("COMPOSE_MISMATCH fires %d state %d: %v", fires, fp, err)
 		}
 		if fires == 1 {
-			err := r.st.DB().QueryRow(`SELECT f.run_id,f.run_id_audit,f.params_sha256,f.fired_at
-				FROM automation_fires f JOIN runs r ON r.run_id=f.run_id
+			err := r.st.DB().QueryRow(`SELECT COALESCE(f.run_id,''),f.run_id_audit,f.params_sha256,f.fired_at
+				FROM automation_fires f LEFT JOIN runs r ON r.run_id=f.run_id
 				AND r.automation_id=f.automation_id AND r.request_sha256=f.params_sha256
-				WHERE f.automation_id='job' AND f.fire_slot_key='slot' AND r.idempotency_key='job:slot'`).
+				WHERE f.automation_id='job' AND f.fire_slot_key='slot' AND (f.run_id IS NULL OR r.idempotency_key='job:slot')`).
 				Scan(&current.run, &current.audit, &current.digest, &current.at)
-			if err != nil || current.run != current.audit {
+			if err != nil || current.audit == "" || (!detached && current.run != current.audit) {
 				t.Fatalf("COMPOSE_MISMATCH inconsistent fire: %v %v", current, err)
 			}
 			for _, v := range []string{"false", "true"} {
@@ -282,6 +336,9 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 			if first == "-" {
 				t.Fatal("COMPOSE_MISMATCH unknown params digest")
 			}
+		}
+		if ok && (action == "schedule" || action == "changed") && (fires != 1 || reply.Run != current.audit || reply.Digest != current.digest) {
+			t.Fatal("COMPOSE_MISMATCH reply disagrees with fire", reply, current)
 		}
 		if (!ok || previous != (fire{})) && current != previous {
 			t.Fatal("COMPOSE_MISMATCH fire changed on rejection or replay")

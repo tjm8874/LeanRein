@@ -172,15 +172,44 @@ def fingerprint (s : State) : Nat :=
   s.external.toNat + 2*s.member.toNat + 4*s.cloud.toNat + 8*s.spent.toNat +
     (match s.key with | .free => 0 | .rest => 16 | .mcp _ => 32)
 
-private def observation (ok : Bool) (next : State) : String :=
-  let value := match next.key with | .mcp v => toString v | _ => "-"
-  s!"{ok.toNat}:{fingerprint next}:{value}"
+-- Direct SQL is a test intervention outside the protocol's monotonicity theorem.
+-- ON DELETE SET NULL detaches the immutable fire from its live run.
+structure Persisted where
+  live : State := {}
+  detached : Option Bool := none
+
+private def intervention (token : String) : Bool :=
+  ["delete", "keep", "rollback"].contains token
+
+def advance (s : Persisted) (token : String) : Option (Bool × Persisted) := do
+  if intervention token then
+    let .mcp first := s.live.key | return (false, s)
+    if token == "delete" then
+      return (true, ⟨{s.live with key := .free}, some first⟩)
+    return (true, s)
+  let a ← parse token
+  if let some first := s.detached then
+    if token == "schedule" || token == "changed" then
+      return (s.live.member && (first == (token == "changed")), s)
+  let (ok, live) := step s.live a
+  return (ok, {s with live})
+
+theorem detached_replay (live : State) (first : Bool) :
+    advance ⟨live, some first⟩ "schedule" = some (live.member && !first, ⟨live, some first⟩) ∧
+    advance ⟨live, some first⟩ "changed" = some (live.member && first, ⟨live, some first⟩) := by
+  cases first <;> constructor <;> rfl
+
+private def observation (ok : Bool) (next : Persisted) : String :=
+  let value := match next.detached, next.live.key with
+    | some v, _ | none, .mcp v => toString v
+    | _, _ => "-"
+  s!"{ok.toNat}:{fingerprint next.live}:{value}"
 
 def trace (line : String) : Option String := do
-  let mut state : State := {}
+  let mut state : Persisted := {}
   let mut out := []
   for token in line.splitOn "," do
-    let (ok, next) := step state (← parse token)
+    let (ok, next) ← advance state token
     state := next
     out := observation ok next :: out
   return String.intercalate "," out.reverse
@@ -192,15 +221,15 @@ def auditTrace (line : String) : Option String := do
   let [plan, rows] := line.splitOn "|" | none
   let actions := plan.splitOn ","
   let mut actual := rows.splitOn ","
-  let missing := actions.filter (fun a => (parse a).isNone)
+  let missing := actions.filter (fun a => !intervention a && (parse a).isNone)
   if !missing.isEmpty then return s!"uncontracted:{missing.length}"
-  let mut s : State := {}
+  let mut s : Persisted := {}
   let mut index := 0
   let mut first := "-"
   let mut fallout := 0
   for token in actions do
     index := index + 1
-    let (ok, next) := step s (← parse token)
+    let (ok, next) ← advance s token
     let expected := observation ok next
     let row := actual.headD ""
     actual := actual.drop 1
