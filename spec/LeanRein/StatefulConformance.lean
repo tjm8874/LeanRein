@@ -252,4 +252,61 @@ theorem stateful_crash_recovery_zero_orphan_and_idempotent (s : HarnessTraceStat
     have hZ := hNotDisp hJ
     simp [traceStep, hB, hZ.1]
 
+-- #240–241. A single immutable effect key, one reservation and a durable
+-- dispatch fence. A fenced but unconfirmed send requires reconciliation.
+inductive Cut where
+  | beforeApproval | afterApproval | afterReserve | beforeCommit
+  | beforeSend | afterSend | afterFinalize
+  deriving DecidableEq
+
+inductive Durable where
+  | volatileOnly | committed | resultRecorded
+  deriving DecidableEq
+
+def durability : Cut → Durable
+  | .beforeApproval | .afterApproval | .afterReserve | .beforeCommit => .volatileOnly
+  | .beforeSend | .afterSend => .committed
+  | .afterFinalize => .resultRecorded
+
+def idempotencyFenceOk (d : Durable) : Bool := decide (d = .volatileOnly)
+
+def recover (d : Durable) : Durable :=
+  if idempotencyFenceOk d then .resultRecorded else d
+
+theorem recover_retry_idempotent (c : Cut) :
+    recover (recover (durability c)) = recover (durability c) ∧
+    idempotencyFenceOk (recover (durability c)) = false := by
+  cases c <;> decide
+
+def leaseAvailable (expires now : Nat) : Bool := decide (expires < now)
+
+theorem lease_single_winner (now : Nat) :
+    leaseAvailable now now = false ∧ leaseAvailable now (now+1) = true ∧
+    leaseAvailable (now+120) now = false := by
+  simp [leaseAvailable]
+
+def recoveryRow (line : String) : Option String := do
+  let [name, amount, calls, sends] := line.splitOn "," | none
+  let value ← amount.toNat?
+  let attempts ← calls.toNat?
+  let effects ← sends.toNat?
+  let cut ← match name with
+    | "approvalBefore" => some Cut.beforeApproval
+    | "approvalAfter" => some .afterApproval
+    | "reserve" => some .afterReserve
+    | "commit" => some .beforeCommit
+    | "preSend" => some .beforeSend
+    | "sent" => some .afterSend
+    | "final" => some .afterFinalize
+    | _ => none
+  let d := durability cut
+  let committed := !(idempotencyFenceOk d)
+  let confirmed := decide (recover d = .resultRecorded)
+  let expectedSends := if cut = .beforeSend then 0 else 1
+  let cause := if confirmed then "none" else if cut = .beforeSend then "intent" else "receipt"
+  let repeats := attempts - 1
+  let review := if effects > 1 then "review" else if repeats > 0 then "absorbed" else "none"
+  let outcome := if confirmed then "confirmed,settled" else "reconcile_required,settled_uncancelable_unknown"
+  return s!"{committed.toNat},{outcome},{value},{expectedSends},{cause},{repeats},{review}"
+
 end LeanRein.StatefulConformance

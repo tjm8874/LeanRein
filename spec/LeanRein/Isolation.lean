@@ -195,4 +195,48 @@ def decodeHistory (rows : List (List Nat)) : Option String := do
 theorem lost_update : ordered [⟨1,3,1,0,1,1⟩, ⟨2,4,1,0,1,1⟩] = false := by decide
 theorem write_skew : ordered [⟨1,3,1,0,2,1⟩, ⟨2,4,2,0,1,1⟩] = false := by decide
 
+-- #245. Committed point histories with unique event times. startTs denotes
+-- snapshot acquisition, not BEGIN. Version 0 is initial; wv=0 means read-only.
+def visible (xs : List Point) (key time : Nat) : Nat :=
+  xs.foldl (fun v x => if x.wk == key && x.commitTs < time then max v x.wv else v) 0
+
+def snapshotIsolation (xs : List Point) : Bool :=
+  xs.all fun x =>
+    x.rv == visible xs x.rk x.startTs &&
+    (x.wv == 0 || (x.wv == visible xs x.wk x.startTs + 1 &&
+      !xs.any fun y => y.wv != 0 && y.wk == x.wk &&
+        x.startTs < y.commitTs && y.commitTs < x.commitTs))
+
+def serialEdges (xs : List Point) (i j : Nat) : Bool :=
+  let a := xs[i]!
+  let b := xs[j]!
+  i != j && (conflict a b .realTime ||
+    (a.wv != 0 && b.wv != 0 && conflict a b .ww) ||
+    (a.wv != 0 && conflict a b .wr) || (b.wv != 0 && conflict a b .rw))
+
+def serialSnapshot (xs : List Point) : Bool :=
+  snapshotIsolation xs && peel (serialEdges xs) xs.length (List.range xs.length)
+
+theorem serial_snapshot_order (xs : List Point) :
+    serialSnapshot xs = true ↔ snapshotIsolation xs = true ∧
+      Serial (serialEdges xs) (List.range xs.length) xs.length := by
+  simp [serialSnapshot, peel_order]
+
+theorem snapshot_skew :
+    let xs := [Point.mk 1 3 1 0 2 1, Point.mk 2 4 2 0 1 1]
+    snapshotIsolation xs = true ∧ serialSnapshot xs = false := by decide
+
+def decodeLevels (rows : List (List Nat)) : Option String := do
+  if rows.isEmpty || rows.length > 32 then return "invalid"
+  let mut seen := []
+  let mut xs := []
+  for row in rows do
+    let [a,b,rk,rv,wk,wv] := row | return "invalid"
+    if a ≥ b || seen.contains a || seen.contains b then return "invalid"
+    seen := a :: b :: seen
+    xs := Point.mk a b rk rv wk wv :: xs
+  if serialSnapshot xs then return "strict"
+  if snapshotIsolation xs then return "snapshot_only"
+  return "invalid"
+
 end LeanRein.Isolation

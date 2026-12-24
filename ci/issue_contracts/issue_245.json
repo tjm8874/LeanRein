@@ -1,0 +1,14 @@
+{
+  "issue": 245,
+  "base_commit": "eaa7ef47f1fa830c35cdf445242bbe46c335824b",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/response245_test.go",
+  "repro_test": "TestResponse245",
+  "required_production_callsites": [
+    {"file": "internal/run/collab.go", "pattern": "RequireComplete: +true"},
+    {"file": "internal/mcp/broker.go", "pattern": "incomplete_peer_response"},
+    {"file": "internal/capability/openai_compat.go", "pattern": "req.RequireComplete && parsed.Choices"},
+    {"file": "internal/capability/anthropic_genai.go", "pattern": "req.RequireComplete && parsed.StopReason"}
+  ],
+  "expected_failure": "PARTIAL_COMMIT confirmed settled 100"
+}

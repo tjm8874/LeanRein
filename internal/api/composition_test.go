@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,6 +33,9 @@ import (
 // LeanRein.ProtocolComposition.single_use
 // LeanRein.ProtocolComposition.distinct_bindings
 // LeanRein.ProtocolComposition.monotone
+// LeanRein.ProtocolComposition.detached_replay
+// Gate 3 separately checks LeanRein.Isolation.snapshot_skew
+// and LeanRein.Isolation.serial_snapshot_order with two WAL connections.
 func TestComposition232(t *testing.T) {
 	const bin = "../../spec/.lake/build/bin/leanrein-oracle"
 	if _, err := os.Stat(bin); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
@@ -53,6 +57,21 @@ func TestComposition232(t *testing.T) {
 		}
 		traces = append(traces, steps+"restrict,spend,revoke,collect,resume,schedule", steps+"revoke,collect,resume,restrict,spend")
 	}
+	actions := []string{"schedule", "changed", "create"}
+	for _, a := range actions {
+		for _, b := range actions {
+			for _, c := range actions {
+				traces = append(traces, strings.Join([]string{a, b, c}, ","))
+			}
+		}
+	}
+	for _, first := range actions[:2] {
+		for _, intervention := range []string{"keep", "delete", "rollback"} {
+			for _, next := range actions {
+				traces = append(traces, first+","+intervention+","+next)
+			}
+		}
+	}
 	cmd := exec.Command(bin, "compose-trace-batch")
 	cmd.Stdin = strings.NewReader(strings.Join(traces, "\n") + "\n")
 	raw, err := cmd.Output()
@@ -64,6 +83,11 @@ func TestComposition232(t *testing.T) {
 		t.Fatal("missing oracle rows")
 	}
 	buckets := map[int]bool{}
+	var audits, reports []string
+	check := func(plan string, rows []string, expected string) {
+		audits = append(audits, plan+"|"+strings.Join(rows, ","))
+		reports = append(reports, expected)
+	}
 	count := 0
 	for i, trace := range traces {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
@@ -72,19 +96,40 @@ func TestComposition232(t *testing.T) {
 				t.Fatal("missing oracle step")
 			}
 			run := compositionRig(t, i%2 != 0)
+			var evidence []string
 			for j, action := range steps {
-				ok, fp := run(action, j)
+				ok, fp, first := run(action, j)
 				accept := 0
 				if ok {
 					accept = 1
 				}
-				if got := fmt.Sprintf("%d:%d", accept, fp); got != want[j] {
+				got := fmt.Sprintf("%d:%d:%s", accept, fp, first)
+				evidence = append(evidence, got)
+				if got != want[j] {
 					t.Fatalf("COMPOSE_MISMATCH %s step %d %s: Go=%s Lean=%s", trace, j, action, got, want[j])
 				}
 				buckets[fp&15] = true
 				count++
 			}
+			check(trace, evidence, "-:downstream=0:uncontracted=0")
+			for j, row := range evidence {
+				evidence[j] = "0" + row[1:]
+				if row[0] == '0' {
+					evidence[j] = "1" + row[1:]
+				}
+				check(trace, evidence, fmt.Sprintf("violation:%d:downstream=0:uncontracted=0", j+1))
+				evidence[j] = row
+			}
 		})
+	}
+	check("changed,changed,create", []string{"1:38:true", "1:38:false", "1:22:-"}, "violation:2:downstream=1:uncontracted=0")
+	check("changed,changed", []string{"1:38:true", "?"}, "missing:2:downstream=0:uncontracted=0")
+	check("changed,other,unknown", nil, "uncontracted:2")
+	audit := exec.Command(bin, "audit-trace-batch")
+	audit.Stdin = strings.NewReader(strings.Join(audits, "\n") + "\n")
+	out, err := audit.Output()
+	if err != nil || string(out) != strings.Join(reports, "\n")+"\n" {
+		t.Fatalf("workflow audit failed: %v %s", err, out)
 	}
 	if len(buckets) != 16 {
 		t.Fatalf("incomplete buckets: %v", buckets)
@@ -92,7 +137,7 @@ func TestComposition232(t *testing.T) {
 	t.Logf("%d cross-protocol steps, %d/16 state buckets", count, len(buckets))
 }
 
-func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
+func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, string) {
 	ctx := context.Background()
 	r := newAPITestRig(t)
 	d := issueDB{t, r}
@@ -123,6 +168,10 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { mc.Close() })
+	var reply struct {
+		Run    string `json:"run_id"`
+		Digest string `json:"params_sha256"`
+	}
 	tool := func(name string, args map[string]any) bool {
 		res, err := mc.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
 		if err != nil {
@@ -130,6 +179,11 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 		}
 		if res.IsError {
 			t.Logf("%s denied: %v", name, res.Content[0].(*sdk.TextContent).Text)
+		} else if name == "start_scheduled_task" {
+			reply.Run, reply.Digest = "", ""
+			if err := json.Unmarshal([]byte(res.Content[0].(*sdk.TextContent).Text), &reply); err != nil {
+				t.Fatal(err)
+			}
 		}
 		return !res.IsError
 	}
@@ -146,7 +200,12 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 		}
 	}
 	probe()
-	return func(action string, j int) (bool, int) {
+	type fire struct {
+		run, audit, digest string
+		at                 int64
+	}
+	var previous fire
+	return func(action string, j int) (bool, int, string) {
 		t.Helper()
 		var ok bool
 		rest := func(method, url string, body map[string]any) bool {
@@ -161,6 +220,35 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 			return true
 		}
 		switch action {
+		case "keep":
+			ok = true
+		case "delete", "rollback":
+			tx, err := r.st.DB().Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			res, err := tx.Exec("DELETE FROM runs WHERE run_id=? AND idempotency_key='job:slot'", previous.run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := res.RowsAffected(); err != nil || n != 1 {
+				t.Fatal("COMPOSE_MISMATCH deletion", n, err)
+			}
+			var n int
+			if err := tx.QueryRow("SELECT count(*) FROM automation_fires WHERE run_id IS NULL AND run_id_audit=? AND params_sha256=?", previous.audit, previous.digest).Scan(&n); err != nil || n != 1 {
+				t.Fatal("COMPOSE_MISMATCH detached fire", err)
+			}
+			if action == "delete" {
+				err = tx.Commit()
+				previous.run = ""
+			} else {
+				err = tx.Rollback()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ok = true
 		case "delegate":
 			ok = rest("POST", "/api/v1/approvals/delegated", map[string]any{"mode": "playbook", "playbook_id": "pb", "run_id": "tracked", "action_scope": "tool_call"})
 		case "consult":
@@ -220,6 +308,42 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int) {
 		if err != nil || keys > 1 || spent != (fp>>3)&1 {
 			t.Fatalf("COMPOSE_MISMATCH key count %d effects %d state %d: %v", keys, spent, fp, err)
 		}
-		return ok, fp
+		var current fire
+		first := "-"
+		detached := previous.audit != "" && previous.run == ""
+		wantFires := fp >> 5
+		if detached {
+			wantFires++
+		}
+		var fires int
+		if err := r.st.DB().QueryRow("SELECT count(*) FROM automation_fires").Scan(&fires); err != nil || fires != wantFires || fires > 1 {
+			t.Fatalf("COMPOSE_MISMATCH fires %d state %d: %v", fires, fp, err)
+		}
+		if fires == 1 {
+			err := r.st.DB().QueryRow(`SELECT COALESCE(f.run_id,''),f.run_id_audit,f.params_sha256,f.fired_at
+				FROM automation_fires f LEFT JOIN runs r ON r.run_id=f.run_id
+				AND r.automation_id=f.automation_id AND r.request_sha256=f.params_sha256
+				WHERE f.automation_id='job' AND f.fire_slot_key='slot' AND (f.run_id IS NULL OR r.idempotency_key='job:slot')`).
+				Scan(&current.run, &current.audit, &current.digest, &current.at)
+			if err != nil || current.audit == "" || (!detached && current.run != current.audit) {
+				t.Fatalf("COMPOSE_MISMATCH inconsistent fire: %v %v", current, err)
+			}
+			for _, v := range []string{"false", "true"} {
+				if fmt.Sprintf("%x", sha256.Sum256([]byte(`{"changed":`+v+`}`))) == current.digest {
+					first = v
+				}
+			}
+			if first == "-" {
+				t.Fatal("COMPOSE_MISMATCH unknown params digest")
+			}
+		}
+		if ok && (action == "schedule" || action == "changed") && (fires != 1 || reply.Run != current.audit || reply.Digest != current.digest) {
+			t.Fatal("COMPOSE_MISMATCH reply disagrees with fire", reply, current)
+		}
+		if (!ok || previous != (fire{})) && current != previous {
+			t.Fatal("COMPOSE_MISMATCH fire changed on rejection or replay")
+		}
+		previous = current
+		return ok, fp, first
 	}
 }

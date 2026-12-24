@@ -1,0 +1,18 @@
+{
+  "issue": 240,
+  "base_commit": "eaa7ef47f1fa830c35cdf445242bbe46c335824b",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/lease240_test.go",
+  "repro_test": "TestLease240",
+  "required_production_callsites": [
+    {
+      "file": "internal/api/egress_outbox.go",
+      "pattern": "now := s[.]Store[.]Now[(][)][.]Unix[(][)]"
+    },
+    {
+      "file": "internal/store/ledger.go",
+      "pattern": "!spec[.]Unleased"
+    }
+  ],
+  "expected_failure": "LEASE_BOUNDARY now=1700000121 worker=b got=409 want=200"
+}

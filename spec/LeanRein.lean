@@ -99,6 +99,12 @@ def verifiedTheoremCatalog : List TheoremRef :=
       declName := "LeanRein.StreamReplayLts.empty_sync"
       summary := "StreamReplayLts empty sync" }
   , { file := "spec/LeanRein/Isolation.lean"
+      declName := "LeanRein.Isolation.snapshot_skew"
+      summary := "snapshot skew" }
+  , { file := "spec/LeanRein/Isolation.lean"
+      declName := "LeanRein.Isolation.serial_snapshot_order"
+      summary := "serial snapshot order" }
+  , { file := "spec/LeanRein/Isolation.lean"
       declName := "LeanRein.Isolation.strict_order"
       summary := "Isolation strict order" }
   , { file := "spec/LeanRein/Isolation.lean"
@@ -110,6 +116,9 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Isolation.lean"
       declName := "LeanRein.Isolation.write_skew"
       summary := "Isolation write skew" }
+  , { file := "spec/LeanRein/ProtocolComposition.lean"
+      declName := "LeanRein.ProtocolComposition.detached_replay"
+      summary := "detached replay" }
   , { file := "spec/LeanRein/ProtocolComposition.lean"
       declName := "LeanRein.ProtocolComposition.facts_roundtrip"
       summary := "ProtocolComposition facts roundtrip" }
@@ -758,6 +767,12 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.releaseReceiptsFrozen_refines"
       summary := "Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199)" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.lease_single_winner"
+      summary := "Strict lease expiry and exclusion at acquisition" }
+  , { file := "spec/LeanRein/StatefulConformance.lean"
+      declName := "LeanRein.StatefulConformance.recover_retry_idempotent"
+      summary := "Recovery fences a second retry on the same effect key" }
   ]
 
 end LeanRein

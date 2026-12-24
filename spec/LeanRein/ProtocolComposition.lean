@@ -89,7 +89,7 @@ inductive Action where
   | adversary (a : AdversaryAction)
 
 inductive Binding where
-  | free | rest | mcp
+  | free | rest | mcp (changed : Bool)
   deriving DecidableEq
 
 structure State where
@@ -98,6 +98,11 @@ structure State where
   cloud : Bool := true
   spent : Bool := false
   key : Binding := .free
+
+def schedule (s : State) (value : Bool) : Bool × State :=
+  if s.member = true ∧ (s.key = .free ∨ s.key = .mcp value) then
+    (true, {s with key := .mcp value})
+  else (false, s)
 
 def step (s : State) : Action → Bool × State
   | .environment .revoke => (true, {s with member := false})
@@ -110,11 +115,10 @@ def step (s : State) : Action → Bool × State
   | .protocol .spend | .adversary .replayApproval =>
     let ok := s.cloud && !s.spent
     (ok, {s with spent := s.spent || ok})
-  | .protocol .schedule =>
-    if s.member = true ∧ s.key ≠ .rest then (true, {s with key := .mcp}) else (false, s)
+  | .protocol .schedule => schedule s false
+  | .adversary .changedParams => schedule s true
   | .protocol .create =>
-    if s.key ≠ .mcp then (true, {s with key := .rest}) else (false, s)
-  | .adversary .changedParams => (false, s)
+    if s.key = .free ∨ s.key = .rest then (true, {s with key := .rest}) else (false, s)
   | .adversary .lowerTaint => (!s.external, s)
 
 theorem revoked_reads (s : State) (h : s.member = false) :
@@ -131,8 +135,9 @@ theorem single_use (s : State) (h : s.spent = true) :
 
 theorem distinct_bindings (s : State) :
     (s.key = .rest → (step s (.protocol .schedule)).1 = false) ∧
-    (s.key = .mcp → (step s (.protocol .create)).1 = false) := by
-  constructor <;> intro h <;> simp [step, h]
+    (s.key = .rest → (step s (.adversary .changedParams)).1 = false) ∧
+    (∀ v, s.key = .mcp v → (step s (.protocol .create)).1 = false) := by
+  simp [step, schedule] <;> grind
 
 def Preserves (s t : State) : Prop :=
   (s.member = false → t.member = false) ∧ (s.external = true → t.external = true) ∧
@@ -143,9 +148,9 @@ theorem monotone (s : State) (a : Action) : Preserves s (step s a).2 := by
   | mk m e c p k =>
     cases a with
     | environment a => cases a <;> simp [Preserves, step]
-    | adversary a => cases a <;> simp [Preserves, step] <;> grind
+    | adversary a => cases a <;> simp [Preserves, step, schedule] <;> grind
     | protocol a =>
-      cases a <;> cases k <;> cases m <;> simp [Preserves, step] <;> grind
+      cases a <;> cases k <;> cases m <;> simp [Preserves, step, schedule] <;> grind
 
 def parse : String → Option Action
   | "collect" => some (.protocol .collect)
@@ -162,18 +167,79 @@ def parse : String → Option Action
   | "lower" => some (.adversary .lowerTaint)
   | _ => none
 
--- Injective on the projected state. Higher bits distinguish the two key owners.
+-- Keep the #232 owner bits stable. The third trace field carries the first value.
 def fingerprint (s : State) : Nat :=
   s.external.toNat + 2*s.member.toNat + 4*s.cloud.toNat + 8*s.spent.toNat +
-    (match s.key with | .free => 0 | .rest => 16 | .mcp => 32)
+    (match s.key with | .free => 0 | .rest => 16 | .mcp _ => 32)
+
+-- Direct SQL is a test intervention outside the protocol's monotonicity theorem.
+-- ON DELETE SET NULL detaches the immutable fire from its live run.
+structure Persisted where
+  live : State := {}
+  detached : Option Bool := none
+
+private def intervention (token : String) : Bool :=
+  ["delete", "keep", "rollback"].contains token
+
+def advance (s : Persisted) (token : String) : Option (Bool × Persisted) := do
+  if intervention token then
+    let .mcp first := s.live.key | return (false, s)
+    if token == "delete" then
+      return (true, ⟨{s.live with key := .free}, some first⟩)
+    return (true, s)
+  let a ← parse token
+  if let some first := s.detached then
+    if token == "schedule" || token == "changed" then
+      return (s.live.member && (first == (token == "changed")), s)
+  let (ok, live) := step s.live a
+  return (ok, {s with live})
+
+theorem detached_replay (live : State) (first : Bool) :
+    advance ⟨live, some first⟩ "schedule" = some (live.member && !first, ⟨live, some first⟩) ∧
+    advance ⟨live, some first⟩ "changed" = some (live.member && first, ⟨live, some first⟩) := by
+  cases first <;> constructor <;> rfl
+
+private def observation (ok : Bool) (next : Persisted) : String :=
+  let value := match next.detached, next.live.key with
+    | some v, _ | none, .mcp v => toString v
+    | _, _ => "-"
+  s!"{ok.toNat}:{fingerprint next.live}:{value}"
 
 def trace (line : String) : Option String := do
-  let mut state : State := {}
+  let mut state : Persisted := {}
   let mut out := []
   for token in line.splitOn "," do
-    let (ok, next) := step state (← parse token)
+    let (ok, next) ← advance state token
     state := next
-    out := s!"{ok.toNat}:{fingerprint next}" :: out
+    out := observation ok next :: out
   return String.intercalate "," out.reverse
+
+-- #242. Each token is a request, including requests expected to be denied.
+-- The pre-state comes from the preceding step, never from the observed row.
+-- Required evidence: response bit, persisted projection, joined fire digest.
+def auditTrace (line : String) : Option String := do
+  let [plan, rows] := line.splitOn "|" | none
+  let actions := plan.splitOn ","
+  let mut actual := rows.splitOn ","
+  let missing := actions.filter (fun a => !intervention a && (parse a).isNone)
+  if !missing.isEmpty then return s!"uncontracted:{missing.length}"
+  let mut s : Persisted := {}
+  let mut index := 0
+  let mut first := "-"
+  let mut fallout := 0
+  for token in actions do
+    index := index + 1
+    let (ok, next) ← advance s token
+    let expected := observation ok next
+    let row := actual.headD ""
+    actual := actual.drop 1
+    if row != expected then
+      if first == "-" then
+        let reason := if row == "" || row == "?" then "missing" else "violation"
+        first := s!"{reason}:{index}"
+      else fallout := fallout + 1
+    s := next
+  if !actual.isEmpty then return "invalid:length"
+  return s!"{first}:downstream={fallout}:uncontracted=0"
 
 end LeanRein.ProtocolComposition

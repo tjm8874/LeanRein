@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/tjm8874/LeanRein/internal/config"
 	"github.com/tjm8874/LeanRein/internal/policy"
@@ -85,7 +84,7 @@ func (s *Server) handleCreatePeerConnector(w http.ResponseWriter, r *http.Reques
 	if body.Enabled != nil {
 		en = *body.Enabled
 	}
-	now := time.Now().Unix()
+	now := s.Store.Now().Unix()
 	var nullOwner any
 	if body.OwnerID != "" {
 		nullOwner = body.OwnerID
@@ -178,7 +177,7 @@ func (s *Server) handleAddSpaceMember(w http.ResponseWriter, r *http.Request) {
 		_, e := tx.ExecContext(r.Context(),
 			`INSERT INTO space_members(session_id, project_id, principal_id, collab_role, editor_mode, consent_external_ai, joined_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			sessID, body.ProjectID, body.PrincipalID, body.CollabRole, body.EditorMode, body.Consent, time.Now().Unix(),
+			sessID, body.ProjectID, body.PrincipalID, body.CollabRole, body.EditorMode, body.Consent, s.Store.Now().Unix(),
 		)
 		return e
 	})
@@ -229,7 +228,7 @@ func (s *Server) handlePreparePeerDispatch(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if body.EffectID == "" {
-		body.EffectID = fmt.Sprintf("eff-%d", time.Now().UnixNano())
+		body.EffectID = fmt.Sprintf("eff-%d", s.Store.Now().UnixNano())
 	}
 	if body.ProjectID == "" {
 		body.ProjectID = s.ProjectID
@@ -249,16 +248,11 @@ func (s *Server) handlePreparePeerDispatch(w http.ResponseWriter, r *http.Reques
 		IdempotencyKey: body.EffectID,
 		PayloadJSON:    body.PayloadJSON,
 		ApprovalID:     body.ApprovalID,
+		Unleased:       body.Unleased,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
-	}
-	if body.Unleased {
-		_ = s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
-			_, e := tx.ExecContext(r.Context(), "UPDATE external_effects SET lease_owner = NULL, lease_expires_at = NULL WHERE effect_id = ?", body.EffectID)
-			return e
-		})
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"effect_id": body.EffectID, "packet_sha256": sha})
 }
@@ -273,7 +267,7 @@ func (s *Server) handleClaimOutboxLease(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "worker_id required"})
 		return
 	}
-	now := time.Now().Unix()
+	now := s.Store.Now().Unix()
 	var claimed bool
 	err := s.Store.WithWriteTx(r.Context(), func(tx *sql.Tx) error {
 		res, e := tx.ExecContext(r.Context(),

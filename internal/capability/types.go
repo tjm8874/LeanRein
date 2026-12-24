@@ -75,6 +75,7 @@ type TokenLogprob struct {
 }
 
 type ChatRequest struct {
+	RequireComplete bool             `json:"-"`
 	Model           string           `json:"model"`
 	Messages        []Message        `json:"messages"`
 	Tools           []ToolDefinition `json:"tools,omitempty"`

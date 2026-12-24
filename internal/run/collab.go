@@ -219,6 +219,7 @@ func ConsultPeer(ctx context.Context, st *store.Store, client *capability.Client
 	}
 	zero := 0.0
 	resp, callErr := client.Chat(ctx, target.Endpoint, capability.ChatRequest{
+		RequireComplete: true,
 		Model:           model,
 		Messages:        []capability.Message{{Role: "user", Content: fullPrompt.String()}},
 		MaxTokens:       maxTok,

@@ -14,6 +14,18 @@ import (
 	"time"
 )
 
+// A valid JSON prefix at the byte limit does not establish end of response.
+var ErrIncompleteResponse = errors.New("incomplete peer response")
+
+func readChatBody(r io.Reader) ([]byte, error) {
+	const limit = 8 << 20
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if len(b) > limit {
+		return nil, ErrIncompleteResponse
+	}
+	return b, err
+}
+
 type oaiRequest struct {
 	Model              string           `json:"model"`
 	Messages           []Message        `json:"messages"`
@@ -30,7 +42,8 @@ type oaiRequest struct {
 type oaiResponse struct {
 	Model   string `json:"model"`
 	Choices []struct {
-		Message struct {
+		FinishReason string `json:"finish_reason"`
+		Message      struct {
 			Content   string `json:"content"`
 			ToolCalls []struct {
 				ID       string `json:"id"`
@@ -124,7 +137,7 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	body, err := readChatBody(resp.Body)
 	if err != nil {
 		return ChatResponse{}, err
 	}
@@ -141,6 +154,9 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 		return ChatResponse{}, fmt.Errorf("openai_compat %s returned 0 choices", ep.ID)
 	}
 
+	if req.RequireComplete && parsed.Choices[0].FinishReason == "length" {
+		return ChatResponse{}, ErrIncompleteResponse
+	}
 	// (#37) Distinguish explicit cost=0 (CostKnown=true) from missing cost (nil); validate cache read <= input
 	var cacheRead int64
 	if parsed.Usage.PromptTokensDetails != nil {

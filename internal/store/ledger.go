@@ -260,6 +260,7 @@ type PeerDispatchSpec struct {
 	IdempotencyKey string
 	PayloadJSON    string
 	ApprovalID     string
+	Unleased       bool // PreparePeerDispatch only. Atomic dispatch always retains its lease.
 }
 
 func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) (string, error) {
@@ -268,6 +269,10 @@ func (s *Store) PreparePeerDispatch(ctx context.Context, spec PeerDispatchSpec) 
 	err := s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		var e error
 		packetSHA, e = s.preparePeerDispatchTx(ctx, tx, spec, now)
+		if e != nil || !spec.Unleased {
+			return e
+		}
+		_, e = tx.ExecContext(ctx, "UPDATE external_effects SET lease_owner = NULL, lease_expires_at = NULL WHERE effect_id = ?", spec.EffectID)
 		return e
 	})
 	return packetSHA, err

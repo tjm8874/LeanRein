@@ -260,6 +260,11 @@ func (b *Broker) handleConsultPeer(ctx context.Context, req *sdkmcp.CallToolRequ
 		MaxTokens:     tokens,
 		DailyCapMicro: b.Cfg.Security.DailyCloudBudgetMicroUSD.Setting,
 	})
+	if errors.Is(err, capability.ErrIncompleteResponse) {
+		failure := jsonResult(map[string]any{"code": "incomplete_peer_response", "retry": false})
+		failure.IsError = true
+		return failure, nil, nil
+	}
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}

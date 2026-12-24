@@ -32,11 +32,14 @@ type DeviceRegistration struct {
 	VisualDiffCapable bool
 }
 
-func (s *Store) nowUnix() int64 {
+func (s *Store) nowUnix() int64 { return s.Now().Unix() }
+
+// Now shares the injected ledger clock with outbox handlers.
+func (s *Store) Now() time.Time {
 	if s.NowFunc != nil {
-		return s.NowFunc().Unix()
+		return s.NowFunc()
 	}
-	return time.Now().Unix()
+	return time.Now()
 }
 
 func (s *Store) PairDevice(ctx context.Context, d DeviceRegistration) error {

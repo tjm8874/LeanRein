@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -104,7 +103,7 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 		return ChatResponse{}, fmt.Errorf("anthropic_messages %s failed: %w", ep.ID, err)
 	}
 	defer resp.Body.Close()
-	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	respBytes, err := readChatBody(resp.Body)
 	if err != nil {
 		return ChatResponse{}, err
 	}
@@ -114,8 +113,9 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 	}
 
 	var parsed struct {
-		Model   string `json:"model"`
-		Content []struct {
+		StopReason string `json:"stop_reason"`
+		Model      string `json:"model"`
+		Content    []struct {
 			Type  string          `json:"type"`
 			Text  string          `json:"text"`
 			ID    string          `json:"id"`
@@ -131,6 +131,9 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 	}
 	if err := json.Unmarshal(respBytes, &parsed); err != nil {
 		return ChatResponse{}, err
+	}
+	if req.RequireComplete && parsed.StopReason == "max_tokens" {
+		return ChatResponse{}, ErrIncompleteResponse
 	}
 	// (#37) Anthropic total input = input_tokens + cache_creation + cache_read
 	if parsed.Usage.InputTokens < 0 || parsed.Usage.OutputTokens < 0 || parsed.Usage.CacheCreationInputTokens < 0 || parsed.Usage.CacheReadInputTokens < 0 {
@@ -260,7 +263,7 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 		return ChatResponse{}, fmt.Errorf("google_genai %s failed: %w", ep.ID, err)
 	}
 	defer resp.Body.Close()
-	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	respBytes, err := readChatBody(resp.Body)
 	if err != nil {
 		return ChatResponse{}, err
 	}
@@ -271,7 +274,8 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 
 	var parsed struct {
 		Candidates []struct {
-			Content struct {
+			FinishReason string `json:"finishReason"`
+			Content      struct {
 				Parts []struct {
 					Text             string `json:"text"`
 					ThoughtSignature string `json:"thoughtSignature"`
@@ -290,6 +294,9 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 	}
 	if err := json.Unmarshal(respBytes, &parsed); err != nil {
 		return ChatResponse{}, err
+	}
+	if req.RequireComplete && (len(parsed.Candidates) == 0 || parsed.Candidates[0].FinishReason == "MAX_TOKENS") {
+		return ChatResponse{}, ErrIncompleteResponse
 	}
 	if parsed.UsageMetadata.PromptTokenCount < 0 || parsed.UsageMetadata.CandidatesTokenCount < 0 ||
 		parsed.UsageMetadata.CachedContentTokenCount < 0 || parsed.UsageMetadata.CachedContentTokenCount > parsed.UsageMetadata.PromptTokenCount {
