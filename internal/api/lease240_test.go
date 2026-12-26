@@ -1,6 +1,9 @@
 package api
 
 import (
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,5 +45,38 @@ func TestLease240(t *testing.T) {
 	var n int
 	if err := r.st.DB().QueryRow("SELECT count(*) FROM external_effects WHERE effect_id='rollback'").Scan(&n); err != nil || n != 0 {
 		t.Fatal("partial prepare", n, err)
+	}
+}
+
+// LeanRein.StatefulConformance.unclaimed_pair
+func TestUnleased240(t *testing.T) {
+	const bin = "../../spec/.lake/build/bin/leanrein-oracle"
+	if _, err := os.Stat(bin); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
+		t.Skip("build Lean oracle for parity")
+	}
+	out, err := exec.Command(bin, "pending-lease").Output()
+	flags := strings.Fields(string(out))
+	if err != nil || len(flags) != 4 {
+		t.Fatal(err, flags)
+	}
+	r := cases204(t).r
+	now := int64(1700000000)
+	r.st.NowFunc = func() time.Time { return time.Unix(now, 0) }
+	c, _, _ := r.callJSON("POST", "/api/v1/outbox/peer-dispatch", map[string]any{"effect_id": "pending", "connector_id": "openrouter-grok", "target_peer": "agent:or-grok", "unleased": true}, nil)
+	if c != 201 {
+		t.Fatal(c)
+	}
+	now += 121
+	_, recovered, err := r.st.RecoverStaleRunsAndLeases(t.Context(), 120)
+	if err != nil || recovered != 0 {
+		t.Fatal("UNCLAIMED_LEASE recovered", recovered, err)
+	}
+	var idx int
+	if err := r.st.DB().QueryRow("SELECT 2*(lease_owner IS NOT NULL)+(lease_expires_at IS NOT NULL) FROM external_effects WHERE effect_id='pending' AND status='prepared'").Scan(&idx); err != nil || flags[idx] != "true" {
+		t.Fatal("UNCLAIMED_LEASE invalid pair", idx, err)
+	}
+	c, _, _ = r.callJSON("POST", "/api/v1/outbox/pending/claim", map[string]any{"worker_id": "a"}, nil)
+	if c != 200 {
+		t.Fatal("UNCLAIMED_LEASE claim", c)
 	}
 }

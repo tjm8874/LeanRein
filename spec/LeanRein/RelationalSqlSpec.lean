@@ -547,4 +547,53 @@ theorem keyset_missing_id_tiebreak_drops_rows :
     brokenAfter = [] ∧ keysetAfter r1 rows = [r2] := by
   decide
 
+-- #248. Each submitted node names a previously justified predecessor.
+-- The input graph may contain cycles; the derivation must be acyclic.
+namespace Derivation
+
+abbrev Edges := List (Nat × Nat)
+
+inductive Reach (edges : Edges) (root : Nat) : Nat → Prop where
+  | seed : Reach edges root root
+  | step {a b} : Reach edges root a → (a,b) ∈ edges → Reach edges root b
+
+def verify (edges : Edges) (seen : List Nat) : Edges → Bool
+  | [] => edges.all fun e => !seen.contains e.1 || seen.contains e.2
+  | (a,b) :: more =>
+    seen.contains a && edges.contains (a,b) && !seen.contains b && verify edges (b :: seen) more
+
+theorem exact_closure (edges : Edges) (root : Nat) (proof : Edges)
+    (h : verify edges [root] proof = true) (x : Nat) :
+    x ∈ root :: proof.map Prod.snd ↔ Reach edges root x := by
+  have aux (ps : Edges) (seen : List Nat) (valid : verify edges seen ps = true)
+      (ok : ∀ n ∈ seen, Reach edges root n) (seed : root ∈ seen) :
+      ∀ n, n ∈ seen ++ ps.map Prod.snd ↔ Reach edges root n := by
+    induction ps generalizing seen with
+    | nil =>
+      simp only [verify, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+        List.contains_eq_mem, decide_eq_true_eq, decide_eq_false_iff_not] at valid
+      simp only [List.map_nil, List.append_nil]
+      intro n
+      refine ⟨ok n, ?_⟩
+      intro hr
+      induction hr with
+      | seed =>
+        exact seed
+      | step prev edge ih => exact (valid _ edge).resolve_left (by simpa using ih)
+    | cons pair tail ih =>
+      obtain ⟨a,b⟩ := pair
+      simp only [verify, Bool.and_eq_true, List.contains_eq_mem, decide_eq_true_eq] at valid
+      obtain ⟨⟨⟨ha, hab⟩, _⟩, next⟩ := valid
+      have hb : Reach edges root b := .step (ok a ha) hab
+      have rest := ih (b :: seen) next (by
+        intro v hv
+        rcases List.mem_cons.mp hv with rfl | hv
+        · exact hb
+        · exact ok _ hv) (by simp [seed])
+      intro v
+      simpa [or_left_comm, or_comm, or_assoc] using rest v
+  simpa using aux proof [root] h (by simp [Reach.seed]) (by simp) x
+
+end Derivation
+
 end LeanRein.RelationalSqlSpec

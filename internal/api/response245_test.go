@@ -23,6 +23,9 @@ func TestResponse245(t *testing.T) {
 		body    string
 		reject  bool
 	}{
+		{"filtered", "", `{"choices":[{"finish_reason":"content_filter","message":{"role":"assistant","content":null}}]}`, true},
+		{"safety", capability.DialectGoogleGenAI, `{"candidates":[{"finishReason":"SAFETY"}]}`, true},
+		{"refusal", capability.DialectAnthropicMessages, `{"content":[],"stop_reason":"refusal"}`, true},
 		{"length", "", strings.Replace(complete, "stop", "length", 1), true},
 		{"limit", "", padded, false},
 		{"oversize", "", padded + "x", true},

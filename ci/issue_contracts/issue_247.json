@@ -1,0 +1,14 @@
+{
+  "issue": 247,
+  "base_commit": "ac3c615509ecb5baf52abb16f67930257c6395c1",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/dispatch247_test.go",
+  "repro_test": "TestDispatch247",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger.go",
+      "pattern": "peer dispatch reservation mismatch"
+    }
+  ],
+  "expected_failure": "STALE_RECEIPT accepted wrong reservation"
+}

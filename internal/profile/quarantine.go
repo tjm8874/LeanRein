@@ -197,31 +197,36 @@ func VerifyOrPinMCPTools(ctx context.Context, st *store.Store, serverID string, 
 			}
 			canonSchema := strings.TrimSpace(tl.SchemaJSON)
 			var parsed any
-			if json.Unmarshal([]byte(canonSchema), &parsed) == nil {
+			dec := json.NewDecoder(strings.NewReader(canonSchema))
+			dec.UseNumber() // large integer limits must not round to the same float64
+			if json.Valid([]byte(canonSchema)) && dec.Decode(&parsed) == nil {
 				if cb, cErr := json.Marshal(parsed); cErr == nil {
 					canonSchema = string(cb)
 				}
 			}
 			sum := sha256.Sum256([]byte(strings.TrimSpace(tl.Description) + "\x00" + canonSchema))
 			digest := hex.EncodeToString(sum[:])
-			var existing string
+			cls := tl.SideEffectClass
+			if cls == "" {
+				cls = "write_external"
+			}
+			var existing, existingClass string
 			qErr := tx.QueryRowContext(ctx,
-				"SELECT descriptor_sha256 FROM mcp_tool_pins WHERE server_id = ? AND tool_name = ?",
+				"SELECT descriptor_sha256, side_effect_class FROM mcp_tool_pins WHERE server_id = ? AND tool_name = ?",
 				serverID, tl.ToolName,
-			).Scan(&existing)
+			).Scan(&existing, &existingClass)
 			if qErr == nil {
-				if existing != digest {
+				if existing != digest || existingClass != cls {
 					dropped = append(dropped, serverID+":"+tl.ToolName)
 				}
 				continue
 			}
+			if qErr != sql.ErrNoRows {
+				return qErr
+			}
 			if !approveNew {
 				dropped = append(dropped, serverID+":"+tl.ToolName)
 				continue
-			}
-			cls := tl.SideEffectClass
-			if cls == "" {
-				cls = "write_external"
 			}
 			if _, iErr := tx.ExecContext(ctx,
 				`INSERT INTO mcp_tool_pins(server_id, tool_name, descriptor_sha256, side_effect_class, approved_at)

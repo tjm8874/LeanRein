@@ -154,7 +154,7 @@ func (c *Client) chatOpenAICompat(ctx context.Context, ep Endpoint, apiKey strin
 		return ChatResponse{}, fmt.Errorf("openai_compat %s returned 0 choices", ep.ID)
 	}
 
-	if req.RequireComplete && parsed.Choices[0].FinishReason == "length" {
+	if req.RequireComplete && (parsed.Choices[0].FinishReason == "length" || parsed.Choices[0].FinishReason == "content_filter") {
 		return ChatResponse{}, ErrIncompleteResponse
 	}
 	// (#37) Distinguish explicit cost=0 (CostKnown=true) from missing cost (nil); validate cache read <= input

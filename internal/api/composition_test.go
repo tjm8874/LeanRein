@@ -137,6 +137,63 @@ func TestComposition232(t *testing.T) {
 	t.Logf("%d cross-protocol steps, %d/16 state buckets", count, len(buckets))
 }
 
+// LeanRein.ProtocolComposition.rest_replay
+// Gate 3 independently checks LeanRein.RelationalSqlSpec.Derivation.exact_closure.
+func TestReplay239(t *testing.T) {
+	const bin = "../../spec/.lake/build/bin/leanrein-oracle"
+	if _, err := os.Stat(bin); os.IsNotExist(err) && os.Getenv("LEANREIN_REQUIRE_ORACLE") == "" {
+		t.Skip("build Lean oracle for parity")
+	}
+	var traces []string
+	mcp := []string{"schedule", "changed"}
+	for _, a := range mcp {
+		for _, op := range []string{"keep", "delete", "rollback"} {
+			for _, id := range []string{"reuse", "create"} {
+				for _, b := range mcp {
+					traces = append(traces, strings.Join([]string{a, op, id, b}, ","))
+				}
+			}
+		}
+	}
+	rest := []string{"create", "external", "otherPrompt", "otherExternal"}
+	for _, a := range rest {
+		for _, b := range rest {
+			for _, c := range append(rest, mcp...) {
+				traces = append(traces, a+","+b+","+c)
+			}
+		}
+	}
+	for _, a := range []string{"create", "pinned", "external"} {
+		for _, b := range []string{"create", "pinned", "external", "otherPrompt", "otherPinned", "otherExternal"} {
+			traces = append(traces, a+",legacy,"+b, a+","+b)
+		}
+	}
+	cmd := exec.Command(bin, "compose-trace-batch")
+	cmd.Stdin = strings.NewReader(strings.Join(traces, "\n") + "\n")
+	output, err := cmd.Output()
+	rows := strings.Fields(string(output))
+	if err != nil || len(rows) != len(traces) || len(rows) != 156 {
+		t.Fatal(err, len(rows))
+	}
+	for i, plan := range traces {
+		t.Run(plan, func(t *testing.T) {
+			run := compositionRig(t, false)
+			var got []string
+			for j, action := range strings.Split(plan, ",") {
+				ok, fp, first := run(action, j)
+				accept := 0
+				if ok {
+					accept = 1
+				}
+				got = append(got, fmt.Sprintf("%d:%d:%s", accept, fp, first))
+			}
+			if strings.Join(got, ",") != rows[i] {
+				t.Fatal("REST_REPLAY", got, rows[i])
+			}
+		})
+	}
+}
+
 func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, string) {
 	ctx := context.Background()
 	r := newAPITestRig(t)
@@ -205,6 +262,7 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 		at                 int64
 	}
 	var previous fire
+	var restID, restSHA, restClass string
 	return func(action string, j int) (bool, int, string) {
 		t.Helper()
 		var ok bool
@@ -282,8 +340,47 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 			ok = rest("POST", "/api/v1/outbox/peer-dispatch", map[string]any{"effect_id": fmt.Sprintf("e%d", j), "connector_id": "openrouter-grok", "target_peer": "agent:or-grok", "payload_json": "{}", "approval_id": "once"})
 		case "schedule", "changed":
 			ok = tool("start_scheduled_task", map[string]any{"automation_id": "job", "fire_slot_key": "slot", "params": map[string]any{"changed": action == "changed"}})
-		case "create":
-			ok = rest("POST", path+"runs", map[string]any{"idempotency_key": "job:slot", "prompt": "rest"})
+		case "legacy":
+			restSHA = fmt.Sprintf("%x", sha256.Sum256([]byte("rest")))
+			d.must("UPDATE runs SET request_sha256=? WHERE run_id=?", restSHA, restID)
+			ok = true
+		case "create", "reuse", "pinned", "external", "otherPrompt", "otherPinned", "otherExternal":
+			prompt, cls := "rest", "none"
+			if strings.HasPrefix(action, "other") {
+				prompt = "rest-2"
+			}
+			switch action {
+			case "pinned", "otherPinned":
+				cls = "repo_pinned"
+			case "external", "otherExternal":
+				cls = "external"
+			}
+			body := map[string]any{"idempotency_key": "job:slot", "prompt": prompt}
+			if cls != "none" {
+				body["taint_class"] = cls
+			}
+			if action == "reuse" {
+				body["run_id"] = previous.audit
+			}
+			c, obj, _ := r.callJSON("POST", path+"runs", body, nil)
+			if c != 202 && c != 409 {
+				t.Fatal(c, obj)
+			}
+			ok = c == 202
+			if ok {
+				if restID != "" {
+					if obj["run_id"] != restID || obj["deduplicated"] != true {
+						t.Fatal("REST_REPLAY wrong duplicate", obj)
+					}
+				} else {
+					restID, _ = obj["run_id"].(string)
+					if restID == "" || (previous.audit != "" && (restID == previous.audit) != (action == "reuse")) {
+						t.Fatal("REST_REPLAY wrong ID", obj)
+					}
+					restSHA = fmt.Sprintf("%x", sha256.Sum256([]byte("v2|"+prompt+"|"+cls)))
+					restClass = cls
+				}
+			}
 		case "revoke":
 			if demote {
 				d.must("UPDATE project_members SET role='viewer' WHERE principal_id='human:trace'")
@@ -308,6 +405,12 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 		if err != nil || keys > 1 || spent != (fp>>3)&1 {
 			t.Fatalf("COMPOSE_MISMATCH key count %d effects %d state %d: %v", keys, spent, fp, err)
 		}
+		if restID != "" {
+			var hash, cls string
+			if err := r.st.DB().QueryRow("SELECT request_sha256,taint_class FROM runs WHERE run_id=? AND automation_id IS NULL AND idempotency_key='job:slot'", restID).Scan(&hash, &cls); err != nil || hash != restSHA || cls != restClass {
+				t.Fatal("REST_REPLAY stored request changed", err, cls, restClass)
+			}
+		}
 		var current fire
 		first := "-"
 		detached := previous.audit != "" && previous.run == ""
@@ -327,6 +430,15 @@ func compositionRig(t *testing.T, demote bool) func(string, int) (bool, int, str
 				Scan(&current.run, &current.audit, &current.digest, &current.at)
 			if err != nil || current.audit == "" || (!detached && current.run != current.audit) {
 				t.Fatalf("COMPOSE_MISMATCH inconsistent fire: %v %v", current, err)
+			}
+			if detached && restID != "" {
+				var live, historical int
+				err := r.st.DB().QueryRow(`SELECT count(l.run_id),count(a.run_id) FROM automation_fires f
+      LEFT JOIN runs l ON l.run_id=f.run_id
+      LEFT JOIN runs a ON a.run_id=f.run_id_audit AND a.automation_id IS NULL AND a.request_sha256!=f.params_sha256`).Scan(&live, &historical)
+				if err != nil || live != 0 || (historical == 1) != (restID == current.audit) {
+					t.Fatal("AUDIT_ALIAS", err, live, historical)
+				}
 			}
 			for _, v := range []string{"false", "true"} {
 				if fmt.Sprintf("%x", sha256.Sum256([]byte(`{"changed":`+v+`}`))) == current.digest {

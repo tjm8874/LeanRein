@@ -132,7 +132,7 @@ func (c *Client) chatAnthropic(ctx context.Context, ep Endpoint, apiKey string, 
 	if err := json.Unmarshal(respBytes, &parsed); err != nil {
 		return ChatResponse{}, err
 	}
-	if req.RequireComplete && parsed.StopReason == "max_tokens" {
+	if req.RequireComplete && (parsed.StopReason == "max_tokens" || parsed.StopReason == "refusal") {
 		return ChatResponse{}, ErrIncompleteResponse
 	}
 	// (#37) Anthropic total input = input_tokens + cache_creation + cache_read
@@ -295,7 +295,7 @@ func (c *Client) chatGoogleGenAI(ctx context.Context, ep Endpoint, apiKey string
 	if err := json.Unmarshal(respBytes, &parsed); err != nil {
 		return ChatResponse{}, err
 	}
-	if req.RequireComplete && (len(parsed.Candidates) == 0 || parsed.Candidates[0].FinishReason == "MAX_TOKENS") {
+	if req.RequireComplete && (len(parsed.Candidates) == 0 || parsed.Candidates[0].FinishReason == "MAX_TOKENS" || parsed.Candidates[0].FinishReason == "SAFETY") {
 		return ChatResponse{}, ErrIncompleteResponse
 	}
 	if parsed.UsageMetadata.PromptTokenCount < 0 || parsed.UsageMetadata.CandidatesTokenCount < 0 ||
