@@ -285,6 +285,28 @@ theorem lease_single_winner (now : Nat) :
     leaseAvailable (now+120) now = false := by
   simp [leaseAvailable]
 
+-- Unclaimed effects must have neither a worker nor a stale deadline.
+def pendingLease (owner expires : Bool) := !owner && !expires
+
+theorem unclaimed_pair (owner expires : Bool) :
+    pendingLease owner expires = true ↔ owner = false ∧ expires = false := by
+  simp [pendingLease]
+
+-- Only the reservation-bound path is modeled. Unbound legacy rows are separate.
+def matchesReceipt (current supplied : String) :=
+  !supplied.isEmpty && current == "res:" ++ supplied
+
+theorem stale_receipt_rejected (current supplied : String)
+    (h : current ≠ "res:" ++ supplied) : matchesReceipt current supplied = false := by
+  simp [matchesReceipt, h]
+
+def samePin (oldSchema newSchema oldClass newClass : String) :=
+  oldSchema == newSchema && oldClass == newClass
+
+theorem pin_drift_rejected (a b c d : String) (h : a ≠ b ∨ c ≠ d) :
+    samePin a b c d = false := by
+  rcases h with h | h <;> simp [samePin, h]
+
 def recoveryRow (line : String) : Option String := do
   let [name, amount, calls, sends] := line.splitOn "," | none
   let value ← amount.toNat?

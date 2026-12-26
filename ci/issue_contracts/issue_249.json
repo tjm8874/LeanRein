@@ -1,0 +1,14 @@
+{
+  "issue": 249,
+  "base_commit": "ac3c615509ecb5baf52abb16f67930257c6395c1",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/pin249_test.go",
+  "repro_test": "TestPin249",
+  "required_production_callsites": [
+    {
+      "file": "internal/profile/quarantine.go",
+      "pattern": "existingClass != cls"
+    }
+  ],
+  "expected_failure": "PIN_DRIFT lookup destructive"
+}

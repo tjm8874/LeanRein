@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/tjm8874/LeanRein/internal/policy"
@@ -385,7 +386,7 @@ func (s *Store) CompleteEffect(ctx context.Context, effectID, receiptID string, 
 	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		var curStatus string
-		if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curStatus); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ? AND NOT (COALESCE(external_receipt_id,'') GLOB 'res:*' OR COALESCE(external_receipt_id,'') GLOB 'settled_unknown:*')", effectID).Scan(&curStatus); err != nil {
 			return err
 		}
 		if !policy.CanFinalizeEffect(curStatus, status) {
@@ -424,13 +425,18 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		default: // "dispatched_unknown" or any ambiguous post-send error
 			effStatus, ledgerState = "dispatched_unknown", "settled_uncancelable_unknown"
 		}
-		var curEffStatus string
+		var curEffStatus, binding string
 		if effectID != "" {
-			if err := tx.QueryRowContext(ctx, "SELECT status FROM external_effects WHERE effect_id = ?", effectID).Scan(&curEffStatus); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT status,COALESCE(external_receipt_id,'') FROM external_effects WHERE effect_id = ?", effectID).Scan(&curEffStatus, &binding); err != nil {
 				return err
 			}
+			// A bound dispatch can only settle its own reservation. Legacy unbound effects remain valid.
+			if strings.HasPrefix(binding, "settled_unknown:") ||
+				(strings.HasPrefix(binding, "res:") && (resID == "" || binding != "res:"+resID)) {
+				return errors.New("peer dispatch reservation mismatch")
+			}
 			// (#130) Route effect status transition through Lean-generated policy.CanFinalizeEffect.
-			if curEffStatus != effStatus && !policy.CanFinalizeEffect(curEffStatus, effStatus) {
+			if (curEffStatus != effStatus || effStatus != "dispatched_unknown") && !policy.CanFinalizeEffect(curEffStatus, effStatus) {
 				return fmt.Errorf("effect %s illegal FSM transition %s -> %s", effectID, curEffStatus, effStatus)
 			}
 			if err := s.checkPeerUpdateTx(ctx, tx, effectID, effStatus); err != nil {
@@ -474,7 +480,7 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		}
 		if effectID != "" {
 			finalReceipt := receiptID
-			if finalReceipt == "" && effStatus == "dispatched_unknown" && resID != "" {
+			if effStatus == "dispatched_unknown" && resID != "" && (finalReceipt == "" || strings.HasPrefix(binding, "res:")) {
 				finalReceipt = "settled_unknown:" + resID
 			}
 			if overage > 0 {

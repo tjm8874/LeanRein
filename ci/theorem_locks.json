@@ -636,7 +636,7 @@
     "statement_sha256": "6add0b1ceb6e5499bff463a39fb190a09139d08f4dc64bd3b740d5fb81b092d4"
   },
   "LeanRein.ProtocolComposition.detached_replay": {
-    "closure_sha256": "2cc3d003a7336def6ae04e4641bdf7d2d34f57e7775616ed263f60d693262aa1",
+    "closure_sha256": "79f5c8f9e3db9c16fa1bbb43aba4a977ad42d9822eb55a45bb4d69237a2d6665",
     "statement_sha256": "fc896317fadad9147196fde7c311ab7b024b54a739ed6c744ae4964f9548bcab"
   },
   "LeanRein.ProtocolComposition.distinct_bindings": {
@@ -659,6 +659,10 @@
     "closure_sha256": "eeebdca802140e4bd60572202630fddf37df5b0881f4430b8c3c9336185c0a80",
     "statement_sha256": "8028c1c1edd542015dc5a32156eb0944e495b13d1891fe8a72b1d4c8aa4c12ad"
   },
+  "LeanRein.ProtocolComposition.rest_replay": {
+    "closure_sha256": "347bcaf6e891bc5c9f9cad4de57fdd3075948a9bb19ae147d4ceff2fb4f9d175",
+    "statement_sha256": "d4b284b9c909e14a78b33d70935159906589f618e103a86f4e8c91df6e368be4"
+  },
   "LeanRein.ProtocolComposition.revoked_reads": {
     "closure_sha256": "862ead3a34ced9be8b6dc48401f5063374a5cc9c785818b817b81c0e9611abc3",
     "statement_sha256": "370ccd89aa3d4e1be16bacaf0c5ad38b356edf97bd7630ce55ba26e23585fa39"
@@ -670,6 +674,10 @@
   "LeanRein.ProtocolComposition.taint_blocks": {
     "closure_sha256": "deb464bdc2f327aebfe736b1a8be7c00a6d9b3adebbab205d72ca7583e1f3ec9",
     "statement_sha256": "01778a85ca5b84e50e5774b8ad393b67ccf1ad6e49f9f4cdaf70a39a07690f3c"
+  },
+  "LeanRein.RelationalSqlSpec.Derivation.exact_closure": {
+    "closure_sha256": "0f61d39fe2520e677df5d109bebc171d18df89d5aa3405882c7aa675b2b6c85d",
+    "statement_sha256": "0b6fc01ce5b21b071df32a00fb633b95efcda321690bb3b1d3b294d217bcbdec"
   },
   "LeanRein.RelationalSqlSpec.amount_exact": {
     "closure_sha256": "81b4dd2867d090c21a225e12937a41656b8446536c5a5dfd0321a47acaa130d1",
@@ -927,9 +935,17 @@
     "closure_sha256": "edba7051f0905dbeb895a0c8cab4af298a19e3433fa3aa12e3f98233299b89ea",
     "statement_sha256": "a1503675b2ad4140c755725d69dd5e357c6e9ff9575c044ab40984e5f5b49c85"
   },
+  "LeanRein.StatefulConformance.pin_drift_rejected": {
+    "closure_sha256": "28b8b9ec16737c2b4078c55e8aa44ab5ec65ef0016891790358c84f6e34a660a",
+    "statement_sha256": "5555b01b6672ffd3f04356d0bed58138e7b9c4257face40e25bde433a98bf1b2"
+  },
   "LeanRein.StatefulConformance.recover_retry_idempotent": {
     "closure_sha256": "aad860c5abc55fc4d39daced5054b9a1e847e6d470b8bbb311c310273445ed9c",
     "statement_sha256": "5d8becb279449733474f78d285f5eaf4bc07aa3d5a22508586485f0c0eefe837"
+  },
+  "LeanRein.StatefulConformance.stale_receipt_rejected": {
+    "closure_sha256": "907f7f6e54681b67c6d84b75ba019aebc33da98e23f36d66aa709bd765c93a5b",
+    "statement_sha256": "9f1ecdd3e168e39e5bc571b0b58187492fb3a0c7d1e30dbc93f72d9b0642cfed"
   },
   "LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent": {
     "closure_sha256": "60b5dd5149fa1acfbd6d83edc627a06af43af01b72a2c721d58568fae8ad5a19",
@@ -946,6 +962,10 @@
   "LeanRein.StatefulConformance.stateful_trace_preserves_invariants": {
     "closure_sha256": "7446fe55a88087ac516918f6b110f6815448bd02536550f5c2a5805ae4da8dac",
     "statement_sha256": "ea13043d3375a0646c9934121af2889a0e3ca624e2f244835758b7998ea0694e"
+  },
+  "LeanRein.StatefulConformance.unclaimed_pair": {
+    "closure_sha256": "38f58447dfbeb53d21b1a92451cb78abeff5de01e7456e8c6b5418e30b553548",
+    "statement_sha256": "80f0341ce5270626033e57c894234e0542dff53c3671a85f30622bf988151448"
   },
   "LeanRein.StatementAbort.allowed_writes_both": {
     "closure_sha256": "073c1de0144fd8c7ab6c10f1a90b9fce8488d4c14ce5f94c5c92f4eb3d7aaa24",

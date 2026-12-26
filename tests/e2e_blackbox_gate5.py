@@ -800,6 +800,24 @@ def main() -> None:
             )
             assert sc_mp2 == 200 and "mcp-e2e:t1" in json.loads(r_mp2)["dropped"]
 
+            # #249: approve_new cannot silently replace an existing consent.
+            def verify_authority(cls, maximum, pinned, dropped):
+                tool = {"tool_name": "lookup", "description": "fixed", "side_effect_class": cls,
+                        "schema_json": json.dumps({"type": "integer", "maximum": maximum})}
+                code, _, raw = http_call(
+                    base_url, "POST", "/api/v1/mcp/verify-pins", admin_token,
+                    {"server_id": "mcp-e2e", "approve_new": True, "tools": [tool]},
+                )
+                result = json.loads(raw)
+                assert code == 200 and result["pinned"] == pinned and result["dropped"] == dropped, (
+                    "PIN_DRIFT", cls, maximum, result)
+
+            verify_authority("read", 2**53, 1, [])
+            verify_authority("destructive", 2**53, 0, ["mcp-e2e:lookup"])
+            verify_authority("read", 2**53 + 1, 0, ["mcp-e2e:lookup"])
+            verify_authority("read", 2**53, 0, [])
+            print("  [E2E #249] Authority drift rejected and the original pin preserved.")
+
             # 3.5 Live OS Sandbox, Egress Suggestions, Governed Memory Quarantine & Skill Quarantine
             sc, _, r_sbx = http_call(
                 base_url, "POST", "/api/v1/sandbox/exec", admin_token, {"command": ["/bin/cat", ".env"], "timeout_sec": 5}

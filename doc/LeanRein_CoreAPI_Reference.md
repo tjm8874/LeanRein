@@ -14,7 +14,7 @@
 | Governed MCP Tools (Stdio & Streamable HTTP) | **6 tools** (Toolset A + Toolset B) | `internal/mcp/broker.go` |
 | CLI Subcommands | **14 subcommands** | `cmd/leanrein/main.go` |
 | SQLite Relational Kernel | **52 regular + 2 FTS5 virtual tables** (**70 triggers**) | `db/schema.sql` |
-| Formal Verification Catalog | **246 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
+| Formal Verification Catalog | **251 Lean 4 theorems** (`0 sorry`, `0` unapproved axioms) | `spec/LeanRein.lean` |
 
 ---
 
@@ -1297,7 +1297,7 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 
 ---
 
-## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (246 Theorems)
+## 6. Self-Documented JSON Configuration Leaves & Formal Proof Catalog (251 Theorems)
 
 ### 6.1 `config/default.leanrein.json` (`GET /api/v1/config`)
 
@@ -1357,222 +1357,227 @@ Both `leanrein mcp-serve --project <id>` (`stdio` transport) and `POST /api/v1/m
 | 25 | `spec/LeanRein/Isolation.lean` | `LeanRein.Isolation.checker_exact` | Isolation checker exact |
 | 26 | `spec/LeanRein/Isolation.lean` | `LeanRein.Isolation.lost_update` | Isolation lost update |
 | 27 | `spec/LeanRein/Isolation.lean` | `LeanRein.Isolation.write_skew` | Isolation write skew |
-| 28 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.detached_replay` | detached replay |
-| 29 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.facts_roundtrip` | ProtocolComposition facts roundtrip |
-| 30 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.mask_roundtrip` | ProtocolComposition mask roundtrip |
-| 31 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.amount_exact` | RelationalSqlSpec amount exact |
-| 32 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.guard_exact` | MCP admission iff SOP |
-| 33 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.revoked_reads` | Revocation blocks resumption and collection |
-| 34 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.taint_blocks` | External input blocks delegation and downgrade |
-| 35 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.single_use` | One approval per effect |
-| 36 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.distinct_bindings` | Scheduler and REST binding exclusion |
-| 37 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.monotone` | Composition preserves irreversible facts |
-| 38 | `spec/LeanRein/McpBoundary.lean` | `LeanRein.McpBoundary.scope_sound` | McpBoundary scope sound |
-| 39 | `spec/LeanRein/McpBoundary.lean` | `LeanRein.McpBoundary.counterexamples` | McpBoundary counterexamples |
-| 40 | `spec/LeanRein/McpBoundary.lean` | `LeanRein.McpBoundary.bounded` | McpBoundary bounded |
-| 41 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.fork_point_in_time_isolated` | Forked sessions cannot observe parent events appended after fork_max_event_seq |
-| 42 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.multi_level_fork_preserves_ancestry` | Multi-level forked sessions preserve all visible ancestor events <= cumulative min(fork_max_seq) |
-| 43 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.share_same_project_and_frozen` | Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq |
-| 44 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.tombstone_irreversible` | GDPR tombstoned session events cannot be restored or overwritten |
-| 45 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel` | Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade |
-| 46 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.packet_files_confined` | Peer dispatch context_files are strictly confined under workspace root, regular files, non-symlinks, and non-secret paths |
-| 47 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.taint_monotonic` | Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades |
-| 48 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.write_local_no_approval_fatigue` | Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class |
-| 49 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge` | Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge |
-| 50 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release` | Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions |
-| 51 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.cross_family_quorum_sound` | Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families |
-| 52 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks` | Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank |
-| 53 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.memory_write_taint_join_monotone` | Memory write taint join is monotone in both DB run taint and input taint, and DB taint > none never produces a clean write |
-| 54 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.atomic_preserve_on_mismatch` | Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch |
-| 55 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.rewind_restores_exact_tree` | Worktree step rewind deterministically restores the exact pre-edit git tree SHA |
-| 56 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.risk_all_480_kernel_sound` | Kernel reduction (by decide) verifies all 480 risk combinations satisfy bounds, floors, and external-taint auto-approve bans |
-| 57 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.egress_all_36_kernel_sound` | Kernel reduction (by decide) verifies all 36 egress combinations enforce local_only, consent, and loopback soundness |
-| 58 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_compute_risk_refines_spec` | Go wire-string risk model refines Lean computeRiskBps identically across all 480 closed enum combinations |
-| 59 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed` | Go EscalateTaint fails closed to external for any unbounded unknown wire string |
-| 60 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed` | Go CanAutoApproveViaPlaybook fails closed to false for any unbounded unknown taint string |
-| 61 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade` | SQLite runs_taint_monotonic trigger WHEN/RAISE predicate aborts every taint downgrade |
-| 62 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval` | SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals |
-| 63 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.ClampTaintRank.correct` | Machine-extracted go2lean ClampTaintRank clamps out-of-range taint ranks fail-closed to external (2) |
-| 64 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.IsTerminalRunStatus.correct` | Machine-extracted go2lean IsTerminalRunStatus identifies completed/cancelled/failed as absorbing terminals |
-| 65 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindPeer_guard` | #216 CanBindAIPeerConnector governance invariant and generated policy agreement |
-| 66 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindPeer_refines` | #216 CanBindAIPeerConnector governance invariant and generated policy agreement |
-| 67 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_binding_sound` | #216 CanBindAIPeerConnector governance invariant and generated policy agreement |
-| 68 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindACP_guard` | #216 CanBindACPOwner governance invariant and generated policy agreement |
-| 69 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindACP_refines` | #216 CanBindACPOwner governance invariant and generated policy agreement |
-| 70 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.acp_human_owner` | #216 CanBindACPOwner governance invariant and generated policy agreement |
-| 71 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.assignRole_guard` | #216 CanAssignProjectRole governance invariant and generated policy agreement |
-| 72 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.assignRole_refines` | #216 CanAssignProjectRole governance invariant and generated policy agreement |
-| 73 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.nonhuman_role` | #216 CanAssignProjectRole governance invariant and generated policy agreement |
-| 74 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.mutateOwner_guard` | #216 CanMutateProjectOwner governance invariant and generated policy agreement |
-| 75 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.mutateOwner_refines` | #216 CanMutateProjectOwner governance invariant and generated policy agreement |
-| 76 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.last_owner_stays` | #216 CanMutateProjectOwner governance invariant and generated policy agreement |
-| 77 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verifyOriginExact_refines` | Machine-extracted go2lean VerifyOriginExact refines strict exact non-empty WebAuthn origin equality with zero panics |
-| 78 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.v132_prefix_origin_not_refines` | Regression proof that v1.3.2 prefix-matching origin check violates RefinesOrigin |
-| 79 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verifyHardwareBiometric_refines` | Machine-extracted go2lean VerifyHardwareBiometricAssurance requires both hardware attestation and UV flag |
-| 80 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.escalateTaintRank_refines` | Machine-extracted go2lean EscalateTaintRank refines monotonic fail-closed taint escalation |
-| 81 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.allowExternalEffect_refines` | Machine-extracted go2lean AllowExternalEffect refines approval guard for external tainted sinks |
-| 82 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.clampPositiveCap_refines` | Machine-extracted go2lean ClampPositiveCap refines downward server/DB budget cap clamping |
-| 83 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canRefundOnCancel_refines` | Machine-extracted go2lean CanRefundOnCancel permits refund strictly when inFlightEffects == 0 and activeInferenceCalls == 0 |
-| 84 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isSafeTargetRef_refines` | Machine-extracted go2lean IsSafeTargetRef refines Git target ref safety guard with zero panics |
-| 85 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.risk_cliffs_strictly_ordered` | All Lean-generated risk cliff constants satisfy 1500 < 2500 < 7500 < 9500 <= 10000 |
-| 86 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.loop_and_ttl_cliffs_sound` | All Lean-generated loop, stall, quota (95%), compaction (20), and TTL cliffs are positive and ordered |
-| 87 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete` | SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql |
-| 88 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 47 trigger contracts |
-| 89 | `spec/LeanRein/WebPilot.lean` | `LeanRein.WebPilot.login_active` | Web pilot login_active (#214) |
-| 90 | `spec/LeanRein/WebPilot.lean` | `LeanRein.WebPilot.replay` | Web pilot replay (#214) |
-| 91 | `spec/LeanRein/WebPilot.lean` | `LeanRein.WebPilot.owned_write` | Web pilot owned_write (#214) |
-| 92 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.all_fsms_well_formed` | All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals |
-| 93 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cancel_only` | runs.status reconcile_required may transition strictly and only to cancelled (#116) |
-| 94 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cannot_step` | runs.status reconcile_required and terminal states cannot be stepped (#116) |
-| 95 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.all_fsm_terminals_absorbing` | All terminal states across runs, approvals, and external_effects are strictly absorbing |
-| 96 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.approvals_pending_only_transitions` | approvals.status allows transitions strictly from pending to approved/rejected/expired |
-| 97 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.effect_terminal_and_reconcile_sound` | external_effects.status terminals are irreversible and reconcile_required resolves only to confirmed/failed |
-| 98 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.taint_domain_strictly_ranked` | Unified taint_class domain ranks none=0 < repo_pinned=1 < external=2 with fail-closed unknown=2 |
-| 99 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.schema_enum_registry_complete` | Unified SSOTIr enum registry covers all 59 string CHECK columns and 9/11 external target_kind values |
-| 100 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_no_orphan_reserved` | Atomic peer dispatch x reservation joint FSM makes (prepared, reserved) unrepresentable (#131) |
-| 101 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_recovery_idempotent` | Expired peer dispatch crash recovery is idempotent and leaves confirmed/unknown-settled rows unchanged (#129/#131) |
-| 102 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_budget_reject_zero_res` | Atomic budget rejection terminates effect as failed with zero active reservations (#100/#131) |
-| 103 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_step_preserves_invariants` | Single stateful peer dispatch/crash/recovery step preserves cap, conservation, and zero-orphan invariants (#133) |
-| 104 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_trace_preserves_invariants` | Arbitrary finite event traces preserve budget cap, micro-USD conservation, and zero orphan reserved (#133) |
-| 105 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm` | In-flight dispatchedReserved peer call still confirms and settles after egress downgrade (#127/#133) |
-| 106 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent` | Crash recovery eliminates orphan reserved rows and is idempotent on repeat execution (#129/#131/#133) |
-| 107 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.null_cutoff_keeps_leaf` | A NULL fork cutoff stops traversal at the leaf (#226) |
-| 108 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.null_cutoff_local_event` | A NULL fork cutoff preserves local event taint (#226) |
-| 109 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.relational_fork_cte_monotone` | Relational algebra model of WITH RECURSIVE fork taint CTE is monotone under event appends (#133) |
-| 110 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated` | Relational fork CTE isolates child sessions from parent events appended after forked_at_event_id (#133) |
-| 111 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.relational_usage_summary_conserves` | Relational usage_ledger aggregation conserves reserved + settled + refunded = committedTotal (#133) |
-| 112 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_run_terminal_absorbing` | Machine-extracted go2lean CanTransitionRunStatus enforces Lean SSOTIr FSM absorption and reconcile_required->cancelled only |
-| 113 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_run_can_step_guard` | Machine-extracted go2lean CanStepRunStatus blocks stepping reconcile_required and terminal runs |
-| 114 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_approval_pending_only` | Machine-extracted go2lean CanTransitionApprovalStatus restricts transitions strictly to pending approvals |
-| 115 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_effect_canceled_immutable` | Machine-extracted go2lean CanFinalizeEffect forbids finalizing canceled_before_dispatch effects |
-| 116 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_stall_cliff_sound` | Machine-extracted go2lean StallAction enforces Lean-generated StallWarnSteps (8) and StallHaltSteps (9) |
-| 117 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_human_role_guard` | Machine-extracted go2lean CanDecideApprovalRole enforces human-only and owner-only protected scope approval |
-| 118 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_same_project_share` | Machine-extracted go2lean CanShareAcrossProjects forbids cross-project topic sharing |
-| 119 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_fork_visibility` | Machine-extracted go2lean IsEventVisibleInFork enforces point-in-time fork event visibility |
-| 120 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_tombstone_irreversible` | Machine-extracted go2lean CanRestoreTombstone enforces GDPR tombstone irreversibility |
-| 121 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_project_airgap_and_cap` | Machine-extracted go2lean AllowProjectBudget blocks airgapped 0-budget calls and overflow-free overruns |
-| 122 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_bounded_settlement_conserves` | Machine-extracted go2lean BoundedSettlement conserves 0 <= settled <= reserved and never refunds unknown |
-| 123 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_chain_reserved_nonneg` | Machine-extracted go2lean NextChainReserved guarantees non-negative clamped chain reservation updates |
-| 124 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_quota_evacuate_cliff` | Machine-extracted go2lean ShouldEvacuateQuota enforces Lean-generated QuotaEvacuatePct (95%) cliff |
-| 125 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.usage_ledger_reserved_only_transitions` | Lean SSOTIr usage_ledger.state FSM allows transitions only from reserved and keeps settled/unknown/refunded absorbing (#134) |
-| 126 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile` | Lean SSOTIr PeerDispatchJointState forbids refunding reservations linked to confirmed or reconcile_required external_effects (#134) |
-| 127 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.ast_wiring_covers_all_fsms` | Lean SSOTIr Gate 2F AST method wiring manifest covers all 4 FSM guards and joint refund invariant (#135) |
-| 128 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_usage_ledger_reserved_only` | Machine-extracted go2lean CanTransitionUsageState refines usage_ledger.state reserved-only FSM (#134) |
-| 129 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.peer_joint_refund_guard_sound` | Machine-extracted go2lean CanRefundLedgerForEffect refines PeerDispatchJointState no-refund guard (#134) |
-| 130 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves` | Multi-table monus conservation over collab_chains and usage_ledger preserves committed balance and budget cap (#145) |
-| 131 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger` | Multi-table joint consistency forbids refunding any usage_ledger row linked to a confirmed or reconcile_required external_effect (#145) |
-| 132 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.reconcile_chain_balance_safe` | Machine-extracted go2lean CanAutoReconcileChainBalance never overwrites unbacked balances or manual adjustments (#143) |
-| 133 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only` | Lean SSOTIr release_ledgers.release_stage FSM makes yanked absorbing and allows published -> yanked only (#147) |
-| 134 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.merge_queue_terminals_absorbing` | Lean SSOTIr merge_queue.status FSM makes merged and aborted strictly absorbing (#147) |
-| 135 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.collab_chain_terminals_absorbing` | Lean SSOTIr collab_chains.stage FSM makes completed and aborted strictly absorbing (#147) |
-| 136 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_release_terminal_yanked` | Machine-extracted go2lean IsTerminalReleaseStage identifies yanked as absorbing (#147) |
-| 137 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_release_stage_monotonic` | Machine-extracted go2lean CanTransitionReleaseStage enforces monotonic release pipeline & yanked absorption (#147) |
-| 138 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_terminal` | Machine-extracted go2lean IsTerminalMergeQueueStatus identifies merged/aborted as absorbing (#147) |
-| 139 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_transitions` | Machine-extracted go2lean CanTransitionMergeQueueStatus blocks transitions out of merged/aborted (#147) |
-| 140 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_terminal` | Machine-extracted go2lean IsTerminalCollabChainStage identifies completed/aborted as absorbing (#147) |
-| 141 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_transitions` | Machine-extracted go2lean CanTransitionCollabChainStage blocks transitions out of completed/aborted (#147) |
-| 142 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.paired_devices_revoked_absorbing` | Lean SSOTIr paired_devices.status FSM makes revoked strictly absorbing (revoked -> active impossible, #151) |
-| 143 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_active` | Machine-extracted go2lean IsPairedDeviceActive identifies active paired devices (#151) |
-| 144 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_terminal` | Machine-extracted go2lean IsTerminalPairedDeviceStatus identifies revoked as absorbing (#151) |
-| 145 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_transitions` | Machine-extracted go2lean CanTransitionPairedDeviceStatus allows only active -> revoked (#151) |
-| 146 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_session_token_guard` | Machine-extracted go2lean CanApproveWithSessionToken forbids session_token for high-risk or critical scopes (#151) |
-| 147 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_device_key_guard` | Machine-extracted go2lean CanApproveWithDeviceKey forbids device_key for high-risk or critical scopes (#151) |
-| 148 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_hardware_device_kind_guard` | Machine-extracted go2lean IsHardwareBiometricDeviceKind restricts hardware attestation to enrolled biometric_wearable/smartphone_pwa (#151) |
-| 149 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.read_only_ceiling` | Client design: Ask and Plan only allow reads, and every task effect needs a core grant |
-| 150 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.approval_bound` | Client design: Approval requires the current binding, a nonempty digest and a core grant |
-| 151 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.override_requires_review` | Client design: Trust-core override requires fresh visual review with hardware assurance |
-| 152 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.success_is_confirmed` | Client design: Only a completed snapshot of the selected project and run can signal success |
-| 153 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.cancel_preserves_terminal` | Client design: A cancel request preserves all terminal states |
-| 154 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.cursor_never_regresses` | Client design: Applying an event batch cannot decrease the session cursor |
-| 155 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.replay_is_idempotent` | Client design: Reapplying the same event batch preserves the resulting cursor |
-| 156 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanResumeParkedRun.correct` | Resume only the exact approved request under agent control |
-| 157 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanRecordCanary.correct` | Only an admin may report a score within the basis point range |
-| 158 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanReturnToolArtifact.correct` | A successful read must match the committed length and digest |
-| 159 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isValidPeerConnectorSpec_refines` | Connector matrix agrees with the extracted Go policy |
-| 160 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.IsValidPeerConnectorSpec.correct` | Connector matrix satisfies the generated contract |
-| 161 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPreparePeerDispatchEgress_refines` | Project egress and ownership agrees with the extracted Go policy |
-| 162 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanPreparePeerDispatchEgress.correct` | Project egress and ownership satisfies the generated contract |
-| 163 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canUpdatePeerDispatchEgress_refines` | Recovery with fixed bindings agrees with the extracted Go policy |
-| 164 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanUpdatePeerDispatchEgress.correct` | Recovery with fixed bindings satisfies the generated contract |
-| 165 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_cloud_both_axes` | Cloud dispatch requires both egress grants |
-| 166 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_disabled_denied` | Disabled connectors cannot prepare |
-| 167 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_acp_requires_owner` | ACP requires an identified run and its owner |
-| 168 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_update_preserves_binding` | Settlement cannot rebind an effect |
-| 169 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_settlement_after_revocation` | Revocation blocks new sends but allows existing settlement |
-| 170 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canDecideApprovalRole_refines` | Approval human-role matrix agrees with the extracted Go policy (#167) |
-| 171 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_interactive_guard` | Machine-extracted go2lean CanAuthorizeApprovalInteractive enforces biometric/visual-diff/proof-length guards (#167) |
-| 172 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_delegated_guard` | Machine-extracted go2lean CanAuthorizeApprovalDelegated enforces delegated merge_policy & non-external taint guards (#167) |
-| 173 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canAuthorizeApprovalDelegated_refines` | Delegated approval policy matrix agrees with the extracted Go policy (#167) |
-| 174 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_non_human_denied` | Non-human principals can never decide approvals (#167) |
-| 175 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_protected_scope_requires_owner` | Protected scopes scm_merge, scm_release, trust_core_override always require a human owner (#167) |
-| 176 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_high_risk_interactive_requires_biometric` | High-risk interactive approval requires hardware biometric assurance, biometric device, proof length, and valid challenge (#167) |
-| 177 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_trust_core_requires_visual_diff` | trust_core_override approval always requires hardware_biometric_visual_diff and visual_diff_capable device (#167) |
-| 178 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_delegated_release_forbids_external_taint` | Delegated scm_release approval strictly forbids external-tainted runs (#167) |
-| 179 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.bounded_scan_measure_decreases` | Bounded scan termination measure strictly decreases on every allowed iteration (#169) |
-| 180 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.bounded_scan_terminates` | Bounded scan guard returns false once visited reaches limit (#169) |
-| 181 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.progress_scan_halts_on_overflow` | Progress-guarded scan halts immediately when int64 overflow is detected (#169) |
-| 182 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.progress_scan_terminates_at_limit` | Progress-guarded scan halts once visited reaches limit (#169) |
-| 183 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_measure_decreases` | Bounded retry termination measure strictly decreases on every retry step (#169) |
-| 184 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_loop_terminates_at_cap` | Bounded retry loop halts once attempt reaches maxAttempts (#169) |
-| 185 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_loop_halts_non_retryable` | Bounded retry loop halts immediately on non-retryable outcomes (#169) |
-| 186 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.stall_step_halts_after_warn_or_cliff` | Unified stall step classifier halts once stallHalt or post-warning stallWarn is reached (#128/#169) |
-| 187 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match` | Pairwise replay comparison requires non-empty identical configuration fingerprints (#168) |
-| 188 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_compare_symmetric` | Replay config-fingerprint comparison gate is symmetric (#168) |
-| 189 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_decision_class_exclusive` | All 8 replay terminal decision classes are pairwise distinct (#168) |
-| 190 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_decision_class_closed` | ClassifyReplayDecision is total and closed over the 8 canonical terminal classes (#168) |
-| 191 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_metrics_independent` | Constructive proof that decision reproducibility, trajectory match, and evidence faithfulness are mutually independent (#168) |
-| 192 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_bounded_scan_guard` | Machine-extracted go2lean CanContinueBoundedScan refines bounded loop guard (#169) |
-| 193 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_progress_scan_guard` | Machine-extracted go2lean CanContinueProgressScan refines overflow-checked progress loop guard (#169) |
-| 194 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_retry_step_guard` | Machine-extracted go2lean CanRetryStep refines bounded retry loop guard (#169) |
-| 195 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_compare_fingerprint_guard` | Machine-extracted go2lean CanCompareReplayRuns refines config-fingerprint comparison gate (#168) |
-| 196 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_classify_decision_closed` | Machine-extracted go2lean ClassifyReplayDecision maps every input into the 8 closed terminal classes (#168) |
-| 197 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.playbook_and_merge_policy_cliffs_sound` | Playbook risk cliffs (2500 < 7499 < 7500 < 8999 < 9500) and merge_policy diff/TTL limits (300, 2592000) are ordered and positive (#171) |
-| 198 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.pair_device_wearable_forbids_visual_diff` | biometric_wearable devices can never claim visual_diff_capable=true (#171) |
-| 199 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff` | owner_playbooks require a human project owner, bounded risk <= 8999, and biometric=true for >= 2500 bps (#171) |
-| 200 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl` | merge_policies forbid touches_trust_core=true and TTL > 2592000s (#171) |
-| 201 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.pair_device_guard` | Machine-extracted go2lean CanPairDevice enforces human-only and non-wearable visual_diff guard (#171) |
-| 202 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.owner_playbook_guard` | Machine-extracted go2lean CanConfigureOwnerPlaybook enforces human owner and biometric risk cliff (#171) |
-| 203 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.merge_policy_guard` | Machine-extracted go2lean CanConfigureMergePolicy enforces human owner, non-trust-core, diff>0, and <=30d TTL (#171) |
-| 204 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPairDevice_refines` | CanPairDevice agrees identically with LeanRein.SSOTIr.canPairDeviceSpec on arbitrary Go strings (#171) |
-| 205 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.space_external_requires_both_egress_axes` | External space egress requires inference_egress=cloud_allowed and channel_connector_egress!=none (#174) |
-| 206 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.space_cloud_and_acp_forbid_worktree` | external_cloud principals and official_harness_acp peers can never join a space with workspace_worktree (#174) |
-| 207 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.space_external_egress_guard` | Machine-extracted go2lean CanAllowExternalSpaceEgress enforces 2-axis external space egress (#174) |
-| 208 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.space_join_member_guard` | Machine-extracted go2lean CanJoinSpaceMember enforces active membership, 2-axis egress, and worktree isolation (#174) |
-| 209 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canJoinSpaceMember_refines` | CanJoinSpaceMember agrees identically with LeanRein.SSOTIr.canJoinSpaceMemberSpec on arbitrary Go strings (#174) |
-| 210 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.editor_changed_iff` | Nullable editor comparison equals Option inequality, including appointment and removal (#179) |
-| 211 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.editor_epoch_increases` | A change of editor requires a strictly greater epoch (#179) |
-| 212 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.editor_epoch_nondecreasing` | No editor update can decrease the epoch (#179) |
-| 213 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.chain_editor_guard` | The extracted Go editor guard satisfies its generated specification (#179) |
-| 214 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canSetChainEditor_refines` | All Go editor decisions agree with the SSOT interpreter, including signed integer boundaries (#179) |
-| 215 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_insert_iff` | Round creation requires the assigned chain editor, chain family and applicable family binding (#183) |
-| 216 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_connector_priority` | A bound connector takes precedence over the recorded family (#183) |
-| 217 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_recorded_fallback` | Without a connector the recorded family must match when present (#183) |
-| 218 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_without_binding` | A matching editor and chain family suffice when neither binding exists (#183) |
-| 219 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_immutable` | All updates of existing collaboration rounds are rejected (#183) |
-| 220 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verdict_guard` | The extracted Go verdict satisfies its contract |
-| 221 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verdict_refines` | Go verdicts refine the Lean decision |
-| 222 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.verdict_requires_independent_reviewer` | Only independent reviewers with matching family and no blocking findings can approve |
-| 223 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.signing_deadline` | Signing and consumption have distinct deadline rules |
-| 224 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.collab_round_guard` | The extracted Go round guard satisfies its generated contract (#183) |
-| 225 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canWriteCollabRound_refines` | The extracted round decision agrees with the Lean interpreter for every input (#183) |
-| 226 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_published_failures_only` | Only a failed download or hash mismatch stops a published release (#187) |
-| 227 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_agrees_with_approval` | Every release recheck agrees with the release FSM and the original approval rule (#187) |
-| 228 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_recheck_guard` | The extracted Go recheck guard satisfies its generated contract (#187) |
-| 229 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.shouldYankRelease_refines` | The extracted Go recheck decision agrees with the Lean interpreter for all byte strings (#187) |
-| 230 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_result_exact` | A release recheck changes both parent columns to yanked or preserves both (#187) |
-| 231 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_recheck_result_guard` | The extracted Go recheck result guard satisfies its generated contract (#187) |
-| 232 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.matchesReleaseRecheck_refines` | Go and Lean agree on both columns of every release recheck result (#187) |
-| 233 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique` | Keyset cursor pagination on ORDER BY updated_at DESC, id ASC reproduces the full sorted table with zero drops or duplicates (#175) |
-| 234 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows` | Counterexample proof that omitting the id tie-breaker on equal updated_at timestamps drops rows (#175) |
-| 235 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_guard` | A finalized total requires cursor exhaustion without arithmetic overflow (#189) |
-| 236 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_complete` | The Go guard admits only the complete principal sum from one chain snapshot (#189) |
-| 237 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_restores_statement` | A rejected cascade restores both stages and preserves earlier statements (#198) |
-| 238 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.allowed_writes_both` | A permitted cascade updates both stages (#198) |
-| 239 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_can_continue` | The transaction can accept a later statement and commit after a rejection (#198) |
-| 240 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.publication_timestamp_permanent` | Every permitted update preserves the first publication time and the receipt freeze (#199) |
-| 241 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.first_publication_requires_stamp` | The first publication and its timestamp must be recorded together (#199) |
-| 242 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.withdrawn_receipts_follow_history` | After withdrawal the publication timestamp distinguishes published releases from abandoned drafts (#199) |
-| 243 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_receipts_guard` | The extracted Go receipt guard satisfies its generated contract (#199) |
-| 244 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.releaseReceiptsFrozen_refines` | Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199) |
-| 245 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.lease_single_winner` | Strict lease expiry and exclusion at acquisition |
-| 246 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.recover_retry_idempotent` | Recovery fences a second retry on the same effect key |
+| 28 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.rest_replay` | rest replay |
+| 29 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.detached_replay` | detached replay |
+| 30 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.facts_roundtrip` | ProtocolComposition facts roundtrip |
+| 31 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.mask_roundtrip` | ProtocolComposition mask roundtrip |
+| 32 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.Derivation.exact_closure` | Derivation.exact closure |
+| 33 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.amount_exact` | RelationalSqlSpec amount exact |
+| 34 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.guard_exact` | MCP admission iff SOP |
+| 35 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.revoked_reads` | Revocation blocks resumption and collection |
+| 36 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.taint_blocks` | External input blocks delegation and downgrade |
+| 37 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.single_use` | One approval per effect |
+| 38 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.distinct_bindings` | Scheduler and REST binding exclusion |
+| 39 | `spec/LeanRein/ProtocolComposition.lean` | `LeanRein.ProtocolComposition.monotone` | Composition preserves irreversible facts |
+| 40 | `spec/LeanRein/McpBoundary.lean` | `LeanRein.McpBoundary.scope_sound` | McpBoundary scope sound |
+| 41 | `spec/LeanRein/McpBoundary.lean` | `LeanRein.McpBoundary.counterexamples` | McpBoundary counterexamples |
+| 42 | `spec/LeanRein/McpBoundary.lean` | `LeanRein.McpBoundary.bounded` | McpBoundary bounded |
+| 43 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.fork_point_in_time_isolated` | Forked sessions cannot observe parent events appended after fork_max_event_seq |
+| 44 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.multi_level_fork_preserves_ancestry` | Multi-level forked sessions preserve all visible ancestor events <= cumulative min(fork_max_seq) |
+| 45 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.share_same_project_and_frozen` | Cross-space shared snapshots forbid cross-project leakage and freeze visibility at snapshotMaxSeq |
+| 46 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.tombstone_irreversible` | GDPR tombstoned session events cannot be restored or overwritten |
+| 47 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.outbox_single_winner_and_revoke_cancel` | Outbox lease admits at most one concurrent worker and cancels queued/leased sends upon revocation or egress downgrade |
+| 48 | `spec/LeanRein/SessionRun.lean` | `LeanRein.SessionRun.packet_files_confined` | Peer dispatch context_files are strictly confined under workspace root, regular files, non-symlinks, and non-secret paths |
+| 49 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.taint_monotonic` | Run taint_class escalates monotonically (none <= repoPinned <= external) and never downgrades |
+| 50 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.write_local_no_approval_fatigue` | Isolated worktree write_local stays at 1500 bps (< 2500 auto-allow threshold) regardless of taint_class |
+| 51 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.high_risk_requires_fresh_biometric_challenge` | Single-device approval with risk >= 7500 bps requires hardwareBiometric assurance and a fresh 1-time challenge |
+| 52 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.delegated_policy_blocks_external_taint_release` | Delegated owner_playbooks never auto-approve external-tainted runs or merge/release/trust-core actions |
+| 53 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.cross_family_quorum_sound` | Blind review quorum guarantees all required reviewers, 0 request_changes, 0 P0/P1, >=2 approvals, and distinct model families |
+| 54 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.release_requires_five_smoke_and_auto_yanks` | Release publication requires tag==merge SHA and 5 smoke-verified <=30 MiB Tier-1 binaries, and failed rechecks auto-yank |
+| 55 | `spec/LeanRein/ApprovalAcl.lean` | `LeanRein.ApprovalAcl.memory_write_taint_join_monotone` | Memory write taint join is monotone in both DB run taint and input taint, and DB taint > none never produces a clean write |
+| 56 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.atomic_preserve_on_mismatch` | Hash-Anchored Edit preserves original file lines untouched on any LINE#HASH mismatch |
+| 57 | `spec/LeanRein/HashEdit.lean` | `LeanRein.HashEdit.rewind_restores_exact_tree` | Worktree step rewind deterministically restores the exact pre-edit git tree SHA |
+| 58 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.risk_all_480_kernel_sound` | Kernel reduction (by decide) verifies all 480 risk combinations satisfy bounds, floors, and external-taint auto-approve bans |
+| 59 | `spec/LeanRein/OracleKernel.lean` | `LeanRein.OracleKernel.egress_all_36_kernel_sound` | Kernel reduction (by decide) verifies all 36 egress combinations enforce local_only, consent, and loopback soundness |
+| 60 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_compute_risk_refines_spec` | Go wire-string risk model refines Lean computeRiskBps identically across all 480 closed enum combinations |
+| 61 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_escalate_taint_unknown_fail_closed` | Go EscalateTaint fails closed to external for any unbounded unknown wire string |
+| 62 | `spec/LeanRein/GoRefinement.lean` | `LeanRein.GoRefinement.go_auto_approve_unknown_fail_closed` | Go CanAutoApproveViaPlaybook fails closed to false for any unbounded unknown taint string |
+| 63 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_taint_trigger_forbids_downgrade` | SQLite runs_taint_monotonic trigger WHEN/RAISE predicate aborts every taint downgrade |
+| 64 | `spec/LeanRein/SQLTriggerSpec.lean` | `LeanRein.SQLTriggerSpec.sql_effect_trigger_requires_valid_approval` | SQLite external_effects_consume_approval trigger aborts unapproved tainted sends and invalid/expired/mismatched approvals |
+| 65 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.ClampTaintRank.correct` | Machine-extracted go2lean ClampTaintRank clamps out-of-range taint ranks fail-closed to external (2) |
+| 66 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.IsTerminalRunStatus.correct` | Machine-extracted go2lean IsTerminalRunStatus identifies completed/cancelled/failed as absorbing terminals |
+| 67 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindPeer_guard` | #216 CanBindAIPeerConnector governance invariant and generated policy agreement |
+| 68 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindPeer_refines` | #216 CanBindAIPeerConnector governance invariant and generated policy agreement |
+| 69 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_binding_sound` | #216 CanBindAIPeerConnector governance invariant and generated policy agreement |
+| 70 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindACP_guard` | #216 CanBindACPOwner governance invariant and generated policy agreement |
+| 71 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.bindACP_refines` | #216 CanBindACPOwner governance invariant and generated policy agreement |
+| 72 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.acp_human_owner` | #216 CanBindACPOwner governance invariant and generated policy agreement |
+| 73 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.assignRole_guard` | #216 CanAssignProjectRole governance invariant and generated policy agreement |
+| 74 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.assignRole_refines` | #216 CanAssignProjectRole governance invariant and generated policy agreement |
+| 75 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.nonhuman_role` | #216 CanAssignProjectRole governance invariant and generated policy agreement |
+| 76 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.mutateOwner_guard` | #216 CanMutateProjectOwner governance invariant and generated policy agreement |
+| 77 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.mutateOwner_refines` | #216 CanMutateProjectOwner governance invariant and generated policy agreement |
+| 78 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.last_owner_stays` | #216 CanMutateProjectOwner governance invariant and generated policy agreement |
+| 79 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verifyOriginExact_refines` | Machine-extracted go2lean VerifyOriginExact refines strict exact non-empty WebAuthn origin equality with zero panics |
+| 80 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.v132_prefix_origin_not_refines` | Regression proof that v1.3.2 prefix-matching origin check violates RefinesOrigin |
+| 81 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verifyHardwareBiometric_refines` | Machine-extracted go2lean VerifyHardwareBiometricAssurance requires both hardware attestation and UV flag |
+| 82 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.escalateTaintRank_refines` | Machine-extracted go2lean EscalateTaintRank refines monotonic fail-closed taint escalation |
+| 83 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.allowExternalEffect_refines` | Machine-extracted go2lean AllowExternalEffect refines approval guard for external tainted sinks |
+| 84 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.clampPositiveCap_refines` | Machine-extracted go2lean ClampPositiveCap refines downward server/DB budget cap clamping |
+| 85 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canRefundOnCancel_refines` | Machine-extracted go2lean CanRefundOnCancel permits refund strictly when inFlightEffects == 0 and activeInferenceCalls == 0 |
+| 86 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isSafeTargetRef_refines` | Machine-extracted go2lean IsSafeTargetRef refines Git target ref safety guard with zero panics |
+| 87 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.risk_cliffs_strictly_ordered` | All Lean-generated risk cliff constants satisfy 1500 < 2500 < 7500 < 9500 <= 10000 |
+| 88 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.loop_and_ttl_cliffs_sound` | All Lean-generated loop, stall, quota (95%), compaction (20), and TTL cliffs are positive and ordered |
+| 89 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_external_kinds_complete` | SQLSchemaSSOT governs all 9 external target_kind values synced with db/schema.sql |
+| 90 | `spec/LeanRein/SQLSchemaSSOT.lean` | `LeanRein.SQLSchemaSSOT.sql_ssot_critical_tables_and_triggers_nonempty` | SQLSchemaSSOT locks 12 critical tables, 59 closed CHECK enums, and 47 trigger contracts |
+| 91 | `spec/LeanRein/WebPilot.lean` | `LeanRein.WebPilot.login_active` | Web pilot login_active (#214) |
+| 92 | `spec/LeanRein/WebPilot.lean` | `LeanRein.WebPilot.replay` | Web pilot replay (#214) |
+| 93 | `spec/LeanRein/WebPilot.lean` | `LeanRein.WebPilot.owned_write` | Web pilot owned_write (#214) |
+| 94 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.all_fsms_well_formed` | All 3 SSOTIr FSMs (runs, approvals, external_effects) are well-formed with closed states and non-outgoing terminals |
+| 95 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cancel_only` | runs.status reconcile_required may transition strictly and only to cancelled (#116) |
+| 96 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.run_reconcile_cannot_step` | runs.status reconcile_required and terminal states cannot be stepped (#116) |
+| 97 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.all_fsm_terminals_absorbing` | All terminal states across runs, approvals, and external_effects are strictly absorbing |
+| 98 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.approvals_pending_only_transitions` | approvals.status allows transitions strictly from pending to approved/rejected/expired |
+| 99 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.effect_terminal_and_reconcile_sound` | external_effects.status terminals are irreversible and reconcile_required resolves only to confirmed/failed |
+| 100 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.taint_domain_strictly_ranked` | Unified taint_class domain ranks none=0 < repo_pinned=1 < external=2 with fail-closed unknown=2 |
+| 101 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.schema_enum_registry_complete` | Unified SSOTIr enum registry covers all 59 string CHECK columns and 9/11 external target_kind values |
+| 102 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_no_orphan_reserved` | Atomic peer dispatch x reservation joint FSM makes (prepared, reserved) unrepresentable (#131) |
+| 103 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_recovery_idempotent` | Expired peer dispatch crash recovery is idempotent and leaves confirmed/unknown-settled rows unchanged (#129/#131) |
+| 104 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_budget_reject_zero_res` | Atomic budget rejection terminates effect as failed with zero active reservations (#100/#131) |
+| 105 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.pin_drift_rejected` | pin drift rejected |
+| 106 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stale_receipt_rejected` | stale receipt rejected |
+| 107 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.unclaimed_pair` | unclaimed pair |
+| 108 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_step_preserves_invariants` | Single stateful peer dispatch/crash/recovery step preserves cap, conservation, and zero-orphan invariants (#133) |
+| 109 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_trace_preserves_invariants` | Arbitrary finite event traces preserve budget cap, micro-USD conservation, and zero orphan reserved (#133) |
+| 110 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_downgrade_allows_in_flight_confirm` | In-flight dispatchedReserved peer call still confirms and settles after egress downgrade (#127/#133) |
+| 111 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.stateful_crash_recovery_zero_orphan_and_idempotent` | Crash recovery eliminates orphan reserved rows and is idempotent on repeat execution (#129/#131/#133) |
+| 112 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.null_cutoff_keeps_leaf` | A NULL fork cutoff stops traversal at the leaf (#226) |
+| 113 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.null_cutoff_local_event` | A NULL fork cutoff preserves local event taint (#226) |
+| 114 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.relational_fork_cte_monotone` | Relational algebra model of WITH RECURSIVE fork taint CTE is monotone under event appends (#133) |
+| 115 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.relational_fork_point_in_time_isolated` | Relational fork CTE isolates child sessions from parent events appended after forked_at_event_id (#133) |
+| 116 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.relational_usage_summary_conserves` | Relational usage_ledger aggregation conserves reserved + settled + refunded = committedTotal (#133) |
+| 117 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_run_terminal_absorbing` | Machine-extracted go2lean CanTransitionRunStatus enforces Lean SSOTIr FSM absorption and reconcile_required->cancelled only |
+| 118 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_run_can_step_guard` | Machine-extracted go2lean CanStepRunStatus blocks stepping reconcile_required and terminal runs |
+| 119 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_approval_pending_only` | Machine-extracted go2lean CanTransitionApprovalStatus restricts transitions strictly to pending approvals |
+| 120 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_effect_canceled_immutable` | Machine-extracted go2lean CanFinalizeEffect forbids finalizing canceled_before_dispatch effects |
+| 121 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_stall_cliff_sound` | Machine-extracted go2lean StallAction enforces Lean-generated StallWarnSteps (8) and StallHaltSteps (9) |
+| 122 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_human_role_guard` | Machine-extracted go2lean CanDecideApprovalRole enforces human-only and owner-only protected scope approval |
+| 123 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_same_project_share` | Machine-extracted go2lean CanShareAcrossProjects forbids cross-project topic sharing |
+| 124 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_fork_visibility` | Machine-extracted go2lean IsEventVisibleInFork enforces point-in-time fork event visibility |
+| 125 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.identity_tombstone_irreversible` | Machine-extracted go2lean CanRestoreTombstone enforces GDPR tombstone irreversibility |
+| 126 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_project_airgap_and_cap` | Machine-extracted go2lean AllowProjectBudget blocks airgapped 0-budget calls and overflow-free overruns |
+| 127 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_bounded_settlement_conserves` | Machine-extracted go2lean BoundedSettlement conserves 0 <= settled <= reserved and never refunds unknown |
+| 128 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_chain_reserved_nonneg` | Machine-extracted go2lean NextChainReserved guarantees non-negative clamped chain reservation updates |
+| 129 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.budget_quota_evacuate_cliff` | Machine-extracted go2lean ShouldEvacuateQuota enforces Lean-generated QuotaEvacuatePct (95%) cliff |
+| 130 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.usage_ledger_reserved_only_transitions` | Lean SSOTIr usage_ledger.state FSM allows transitions only from reserved and keeps settled/unknown/refunded absorbing (#134) |
+| 131 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.peer_joint_refund_forbids_confirmed_or_reconcile` | Lean SSOTIr PeerDispatchJointState forbids refunding reservations linked to confirmed or reconcile_required external_effects (#134) |
+| 132 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.ast_wiring_covers_all_fsms` | Lean SSOTIr Gate 2F AST method wiring manifest covers all 4 FSM guards and joint refund invariant (#135) |
+| 133 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_usage_ledger_reserved_only` | Machine-extracted go2lean CanTransitionUsageState refines usage_ledger.state reserved-only FSM (#134) |
+| 134 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.peer_joint_refund_guard_sound` | Machine-extracted go2lean CanRefundLedgerForEffect refines PeerDispatchJointState no-refund guard (#134) |
+| 135 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.multitable_chain_monus_conserves` | Multi-table monus conservation over collab_chains and usage_ledger preserves committed balance and budget cap (#145) |
+| 136 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.multitable_confirmed_effect_no_refund_ledger` | Multi-table joint consistency forbids refunding any usage_ledger row linked to a confirmed or reconcile_required external_effect (#145) |
+| 137 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.reconcile_chain_balance_safe` | Machine-extracted go2lean CanAutoReconcileChainBalance never overwrites unbacked balances or manual adjustments (#143) |
+| 138 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.release_yanked_absorbing_and_published_yank_only` | Lean SSOTIr release_ledgers.release_stage FSM makes yanked absorbing and allows published -> yanked only (#147) |
+| 139 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.merge_queue_terminals_absorbing` | Lean SSOTIr merge_queue.status FSM makes merged and aborted strictly absorbing (#147) |
+| 140 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.collab_chain_terminals_absorbing` | Lean SSOTIr collab_chains.stage FSM makes completed and aborted strictly absorbing (#147) |
+| 141 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_release_terminal_yanked` | Machine-extracted go2lean IsTerminalReleaseStage identifies yanked as absorbing (#147) |
+| 142 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_release_stage_monotonic` | Machine-extracted go2lean CanTransitionReleaseStage enforces monotonic release pipeline & yanked absorption (#147) |
+| 143 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_terminal` | Machine-extracted go2lean IsTerminalMergeQueueStatus identifies merged/aborted as absorbing (#147) |
+| 144 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_merge_queue_transitions` | Machine-extracted go2lean CanTransitionMergeQueueStatus blocks transitions out of merged/aborted (#147) |
+| 145 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_terminal` | Machine-extracted go2lean IsTerminalCollabChainStage identifies completed/aborted as absorbing (#147) |
+| 146 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_collab_chain_transitions` | Machine-extracted go2lean CanTransitionCollabChainStage blocks transitions out of completed/aborted (#147) |
+| 147 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.paired_devices_revoked_absorbing` | Lean SSOTIr paired_devices.status FSM makes revoked strictly absorbing (revoked -> active impossible, #151) |
+| 148 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_active` | Machine-extracted go2lean IsPairedDeviceActive identifies active paired devices (#151) |
+| 149 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_terminal` | Machine-extracted go2lean IsTerminalPairedDeviceStatus identifies revoked as absorbing (#151) |
+| 150 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.fsm_paired_device_transitions` | Machine-extracted go2lean CanTransitionPairedDeviceStatus allows only active -> revoked (#151) |
+| 151 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_session_token_guard` | Machine-extracted go2lean CanApproveWithSessionToken forbids session_token for high-risk or critical scopes (#151) |
+| 152 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_device_key_guard` | Machine-extracted go2lean CanApproveWithDeviceKey forbids device_key for high-risk or critical scopes (#151) |
+| 153 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_hardware_device_kind_guard` | Machine-extracted go2lean IsHardwareBiometricDeviceKind restricts hardware attestation to enrolled biometric_wearable/smartphone_pwa (#151) |
+| 154 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.read_only_ceiling` | Client design: Ask and Plan only allow reads, and every task effect needs a core grant |
+| 155 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.approval_bound` | Client design: Approval requires the current binding, a nonempty digest and a core grant |
+| 156 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.override_requires_review` | Client design: Trust-core override requires fresh visual review with hardware assurance |
+| 157 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.success_is_confirmed` | Client design: Only a completed snapshot of the selected project and run can signal success |
+| 158 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.cancel_preserves_terminal` | Client design: A cancel request preserves all terminal states |
+| 159 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.cursor_never_regresses` | Client design: Applying an event batch cannot decrease the session cursor |
+| 160 | `spec/LeanRein/ClientSurface.lean` | `LeanRein.ClientSurface.replay_is_idempotent` | Client design: Reapplying the same event batch preserves the resulting cursor |
+| 161 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanResumeParkedRun.correct` | Resume only the exact approved request under agent control |
+| 162 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanRecordCanary.correct` | Only an admin may report a score within the basis point range |
+| 163 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanReturnToolArtifact.correct` | A successful read must match the committed length and digest |
+| 164 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.isValidPeerConnectorSpec_refines` | Connector matrix agrees with the extracted Go policy |
+| 165 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.IsValidPeerConnectorSpec.correct` | Connector matrix satisfies the generated contract |
+| 166 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPreparePeerDispatchEgress_refines` | Project egress and ownership agrees with the extracted Go policy |
+| 167 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanPreparePeerDispatchEgress.correct` | Project egress and ownership satisfies the generated contract |
+| 168 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canUpdatePeerDispatchEgress_refines` | Recovery with fixed bindings agrees with the extracted Go policy |
+| 169 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.CanUpdatePeerDispatchEgress.correct` | Recovery with fixed bindings satisfies the generated contract |
+| 170 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_cloud_both_axes` | Cloud dispatch requires both egress grants |
+| 171 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_disabled_denied` | Disabled connectors cannot prepare |
+| 172 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_acp_requires_owner` | ACP requires an identified run and its owner |
+| 173 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_update_preserves_binding` | Settlement cannot rebind an effect |
+| 174 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.peer_settlement_after_revocation` | Revocation blocks new sends but allows existing settlement |
+| 175 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canDecideApprovalRole_refines` | Approval human-role matrix agrees with the extracted Go policy (#167) |
+| 176 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_interactive_guard` | Machine-extracted go2lean CanAuthorizeApprovalInteractive enforces biometric/visual-diff/proof-length guards (#167) |
+| 177 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.approval_delegated_guard` | Machine-extracted go2lean CanAuthorizeApprovalDelegated enforces delegated merge_policy & non-external taint guards (#167) |
+| 178 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canAuthorizeApprovalDelegated_refines` | Delegated approval policy matrix agrees with the extracted Go policy (#167) |
+| 179 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_non_human_denied` | Non-human principals can never decide approvals (#167) |
+| 180 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_protected_scope_requires_owner` | Protected scopes scm_merge, scm_release, trust_core_override always require a human owner (#167) |
+| 181 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_high_risk_interactive_requires_biometric` | High-risk interactive approval requires hardware biometric assurance, biometric device, proof length, and valid challenge (#167) |
+| 182 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_trust_core_requires_visual_diff` | trust_core_override approval always requires hardware_biometric_visual_diff and visual_diff_capable device (#167) |
+| 183 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.approval_delegated_release_forbids_external_taint` | Delegated scm_release approval strictly forbids external-tainted runs (#167) |
+| 184 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.bounded_scan_measure_decreases` | Bounded scan termination measure strictly decreases on every allowed iteration (#169) |
+| 185 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.bounded_scan_terminates` | Bounded scan guard returns false once visited reaches limit (#169) |
+| 186 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.progress_scan_halts_on_overflow` | Progress-guarded scan halts immediately when int64 overflow is detected (#169) |
+| 187 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.progress_scan_terminates_at_limit` | Progress-guarded scan halts once visited reaches limit (#169) |
+| 188 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_measure_decreases` | Bounded retry termination measure strictly decreases on every retry step (#169) |
+| 189 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_loop_terminates_at_cap` | Bounded retry loop halts once attempt reaches maxAttempts (#169) |
+| 190 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.retry_loop_halts_non_retryable` | Bounded retry loop halts immediately on non-retryable outcomes (#169) |
+| 191 | `spec/LeanRein/LoopGuards.lean` | `LeanRein.LoopGuards.stall_step_halts_after_warn_or_cliff` | Unified stall step classifier halts once stallHalt or post-warning stallWarn is reached (#128/#169) |
+| 192 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match` | Pairwise replay comparison requires non-empty identical configuration fingerprints (#168) |
+| 193 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_compare_symmetric` | Replay config-fingerprint comparison gate is symmetric (#168) |
+| 194 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_decision_class_exclusive` | All 8 replay terminal decision classes are pairwise distinct (#168) |
+| 195 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_decision_class_closed` | ClassifyReplayDecision is total and closed over the 8 canonical terminal classes (#168) |
+| 196 | `spec/LeanRein/ReplayAudit.lean` | `LeanRein.ReplayAudit.replay_metrics_independent` | Constructive proof that decision reproducibility, trajectory match, and evidence faithfulness are mutually independent (#168) |
+| 197 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_bounded_scan_guard` | Machine-extracted go2lean CanContinueBoundedScan refines bounded loop guard (#169) |
+| 198 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_progress_scan_guard` | Machine-extracted go2lean CanContinueProgressScan refines overflow-checked progress loop guard (#169) |
+| 199 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.loop_retry_step_guard` | Machine-extracted go2lean CanRetryStep refines bounded retry loop guard (#169) |
+| 200 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_compare_fingerprint_guard` | Machine-extracted go2lean CanCompareReplayRuns refines config-fingerprint comparison gate (#168) |
+| 201 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.replay_classify_decision_closed` | Machine-extracted go2lean ClassifyReplayDecision maps every input into the 8 closed terminal classes (#168) |
+| 202 | `spec/LeanRein/Constants.lean` | `LeanRein.Constants.playbook_and_merge_policy_cliffs_sound` | Playbook risk cliffs (2500 < 7499 < 7500 < 8999 < 9500) and merge_policy diff/TTL limits (300, 2592000) are ordered and positive (#171) |
+| 203 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.pair_device_wearable_forbids_visual_diff` | biometric_wearable devices can never claim visual_diff_capable=true (#171) |
+| 204 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.owner_playbook_requires_human_owner_and_bio_cliff` | owner_playbooks require a human project owner, bounded risk <= 8999, and biometric=true for >= 2500 bps (#171) |
+| 205 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.merge_policy_forbids_trust_core_and_over_ttl` | merge_policies forbid touches_trust_core=true and TTL > 2592000s (#171) |
+| 206 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.pair_device_guard` | Machine-extracted go2lean CanPairDevice enforces human-only and non-wearable visual_diff guard (#171) |
+| 207 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.owner_playbook_guard` | Machine-extracted go2lean CanConfigureOwnerPlaybook enforces human owner and biometric risk cliff (#171) |
+| 208 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.merge_policy_guard` | Machine-extracted go2lean CanConfigureMergePolicy enforces human owner, non-trust-core, diff>0, and <=30d TTL (#171) |
+| 209 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canPairDevice_refines` | CanPairDevice agrees identically with LeanRein.SSOTIr.canPairDeviceSpec on arbitrary Go strings (#171) |
+| 210 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.space_external_requires_both_egress_axes` | External space egress requires inference_egress=cloud_allowed and channel_connector_egress!=none (#174) |
+| 211 | `spec/LeanRein/Proofs/Policy.lean` | `LeanRein.Policy.space_cloud_and_acp_forbid_worktree` | external_cloud principals and official_harness_acp peers can never join a space with workspace_worktree (#174) |
+| 212 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.space_external_egress_guard` | Machine-extracted go2lean CanAllowExternalSpaceEgress enforces 2-axis external space egress (#174) |
+| 213 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.space_join_member_guard` | Machine-extracted go2lean CanJoinSpaceMember enforces active membership, 2-axis egress, and worktree isolation (#174) |
+| 214 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canJoinSpaceMember_refines` | CanJoinSpaceMember agrees identically with LeanRein.SSOTIr.canJoinSpaceMemberSpec on arbitrary Go strings (#174) |
+| 215 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.editor_changed_iff` | Nullable editor comparison equals Option inequality, including appointment and removal (#179) |
+| 216 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.editor_epoch_increases` | A change of editor requires a strictly greater epoch (#179) |
+| 217 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.editor_epoch_nondecreasing` | No editor update can decrease the epoch (#179) |
+| 218 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.chain_editor_guard` | The extracted Go editor guard satisfies its generated specification (#179) |
+| 219 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canSetChainEditor_refines` | All Go editor decisions agree with the SSOT interpreter, including signed integer boundaries (#179) |
+| 220 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_insert_iff` | Round creation requires the assigned chain editor, chain family and applicable family binding (#183) |
+| 221 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_connector_priority` | A bound connector takes precedence over the recorded family (#183) |
+| 222 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_recorded_fallback` | Without a connector the recorded family must match when present (#183) |
+| 223 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_without_binding` | A matching editor and chain family suffice when neither binding exists (#183) |
+| 224 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.round_immutable` | All updates of existing collaboration rounds are rejected (#183) |
+| 225 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verdict_guard` | The extracted Go verdict satisfies its contract |
+| 226 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.verdict_refines` | Go verdicts refine the Lean decision |
+| 227 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.verdict_requires_independent_reviewer` | Only independent reviewers with matching family and no blocking findings can approve |
+| 228 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.signing_deadline` | Signing and consumption have distinct deadline rules |
+| 229 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.collab_round_guard` | The extracted Go round guard satisfies its generated contract (#183) |
+| 230 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.canWriteCollabRound_refines` | The extracted round decision agrees with the Lean interpreter for every input (#183) |
+| 231 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_published_failures_only` | Only a failed download or hash mismatch stops a published release (#187) |
+| 232 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_agrees_with_approval` | Every release recheck agrees with the release FSM and the original approval rule (#187) |
+| 233 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_recheck_guard` | The extracted Go recheck guard satisfies its generated contract (#187) |
+| 234 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.shouldYankRelease_refines` | The extracted Go recheck decision agrees with the Lean interpreter for all byte strings (#187) |
+| 235 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.recheck_result_exact` | A release recheck changes both parent columns to yanked or preserves both (#187) |
+| 236 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_recheck_result_guard` | The extracted Go recheck result guard satisfies its generated contract (#187) |
+| 237 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.matchesReleaseRecheck_refines` | Go and Lean agree on both columns of every release recheck result (#187) |
+| 238 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_pagination_complete_and_unique` | Keyset cursor pagination on ORDER BY updated_at DESC, id ASC reproduces the full sorted table with zero drops or duplicates (#175) |
+| 239 | `spec/LeanRein/RelationalSqlSpec.lean` | `LeanRein.RelationalSqlSpec.keyset_missing_id_tiebreak_drops_rows` | Counterexample proof that omitting the id tie-breaker on equal updated_at timestamps drops rows (#175) |
+| 240 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_guard` | A finalized total requires cursor exhaustion without arithmetic overflow (#189) |
+| 241 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.finalized_total_complete` | The Go guard admits only the complete principal sum from one chain snapshot (#189) |
+| 242 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_restores_statement` | A rejected cascade restores both stages and preserves earlier statements (#198) |
+| 243 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.allowed_writes_both` | A permitted cascade updates both stages (#198) |
+| 244 | `spec/LeanRein/StatementAbort.lean` | `LeanRein.StatementAbort.rejected_can_continue` | The transaction can accept a later statement and commit after a rejection (#198) |
+| 245 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.publication_timestamp_permanent` | Every permitted update preserves the first publication time and the receipt freeze (#199) |
+| 246 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.first_publication_requires_stamp` | The first publication and its timestamp must be recorded together (#199) |
+| 247 | `spec/LeanRein/SSOTIr.lean` | `LeanRein.SSOTIr.withdrawn_receipts_follow_history` | After withdrawal the publication timestamp distinguishes published releases from abandoned drafts (#199) |
+| 248 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.release_receipts_guard` | The extracted Go receipt guard satisfies its generated contract (#199) |
+| 249 | `spec/LeanRein/Bridge/Policy.lean` | `LeanRein.Bridge.releaseReceiptsFrozen_refines` | Go and Lean agree on receipt protection for all stage strings and timestamp flags (#199) |
+| 250 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.lease_single_winner` | Strict lease expiry and exclusion at acquisition |
+| 251 | `spec/LeanRein/StatefulConformance.lean` | `LeanRein.StatefulConformance.recover_retry_idempotent` | Recovery fences a second retry on the same effect key |

@@ -499,6 +499,18 @@ def main (args : List String) : IO UInt32 := do
       IO.println (String.intercalate "|" ([h.member,h.writer,h.ordered,c.writes,c.bounded,c.bound,
         ProtocolComposition.guard h c].map toString ++ [toString (ProtocolComposition.encode h c)]))
     return 0
+  | ["derivation-batch"] =>
+    let stdin ← IO.getStdin
+    for line in (← stdin.readToEnd).splitOn "\n" do
+      if line.isEmpty then continue
+      let .ok j := Lean.Json.parse line | return 2
+      let .ok (root, edges, proof) := Lean.fromJson? (α := Nat × RelationalSqlSpec.Derivation.Edges × RelationalSqlSpec.Derivation.Edges) j | return 2
+      IO.println (RelationalSqlSpec.Derivation.verify edges [root] proof)
+    return 0
+  | ["pending-lease"] =>
+    for a in [false, true] do
+      for b in [false, true] do IO.println (StatefulConformance.pendingLease a b)
+    return 0
   | ["recovery-batch"] =>
     let stdin ← IO.getStdin
     for line in (← stdin.readToEnd).splitOn "\n" do

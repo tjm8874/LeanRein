@@ -458,6 +458,85 @@ def check_100_relational_sql_trees() -> None:
     )
 
 
+def check_folding(con: sqlite3.Connection) -> None:
+    # Replace only values evaluated on this snapshot. Preserve SQL NULL as NULL.
+    for table, key, predicate in [
+        ("external_effects", "effect_id",
+         "external_receipt_id LIKE 'res:%' AND status IN ('confirmed','reconcile_required')"),
+        ("usage_ledger", "reservation_id",
+         "chain_id = 'ch-tlp' AND reserved_micro_usd >= 100"),
+        ("usage_ledger", "reservation_id",
+         "state = 'reserved' AND settled_micro_usd = 0"),
+    ]:
+        rows = con.execute(f"SELECT {key}, ({predicate}) FROM {table} ORDER BY {key}").fetchall()
+        assert rows
+        folded = f"CASE {key} " + "WHEN ? THEN ? " * len(rows) + "END"
+        params = [cell for row in rows for cell in row]
+        for pattern in [
+            f"SELECT {key} FROM {table} WHERE ({{}}) ORDER BY {key}",
+            f"SELECT {key}, COUNT(*) FROM {table} GROUP BY {key} HAVING ({{}}) ORDER BY {key}",
+            f"SELECT SUM(CASE WHEN ({{}}) THEN 1 ELSE 0 END) FROM {table}",
+            f"SELECT {key}, ({{}}) FROM {table} ORDER BY {key}",
+        ]:
+            actual = con.execute(pattern.format(predicate)).fetchall()
+            assert con.execute(pattern.format(folded), params).fetchall() == actual
+        wrong = params.copy()
+        wrong[1] = 0 if wrong[1] else 1
+        assert con.execute(pattern.format(folded), wrong).fetchall() != rows
+    print("[Gate 3] 12 per-row constant folds, 3 altered controls")
+
+
+def check_derivations() -> None:
+    # Edge IDs are natural numbers. NULL and text are not graph vertices.
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE edges(a ANY NOT NULL CHECK(typeof(a)='integer' AND a>=0),"
+                "b ANY NOT NULL CHECK(typeof(b)='integer' AND b>=0)) STRICT")
+    for bad in (None, "", -1):
+        try:
+            con.execute("INSERT INTO edges VALUES(?,0)", (bad,))
+        except sqlite3.IntegrityError:
+            continue
+        raise AssertionError("invalid vertex")
+    query = """
+        WITH RECURSIVE reachable(n) AS (
+          VALUES(0) UNION SELECT e.b FROM edges e JOIN reachable r ON e.a=r.n
+        )
+        SELECT n, NOT EXISTS (SELECT 1 FROM edges WHERE a=n),
+               COALESCE((SELECT MAX(b) FROM edges WHERE a=n),-1)
+          FROM reachable ORDER BY n"""
+    inputs, expected = [], []
+    rng = random.Random(248)
+    graphs = [[], [(0,1),(0,2),(1,3),(2,3),(3,0),(5,6)], [(0,0),(2,3),(3,2)]]
+    graphs.extend([(rng.randrange(10), rng.randrange(10)) for _ in range(20)] for _ in range(30))
+    for edges in graphs:
+        con.execute("DELETE FROM edges")
+        con.executemany("INSERT INTO edges VALUES(?,?)", edges)
+        rows = con.execute(query).fetchall()
+        nodes = {n for n, _, _ in rows}
+        assert 0 in nodes
+        for n, leaf, maximum in rows:
+            children = [b for a,b in edges if a == n]
+            assert (leaf, maximum) == (not children, max(children, default=-1))
+        # Give each observed node one earlier parent. Lean checks both
+        # groundedness and closure against the original input, not a query plan.
+        seen, proof = {0}, []
+        while nodes - seen:
+            edge = next(((a,b) for a,b in edges if a in seen and b in nodes - seen), None)
+            assert edge is not None, rows
+            seen.add(edge[1])
+            proof.append(edge)
+        cases = [(proof, "true"), (proof + [(0,99)], "false")]
+        if proof:
+            cases += [(proof[:-1], "false"), (proof + proof[:1], "false")]
+        for candidate, want in cases:
+            inputs.append(json.dumps([0,[edges,candidate]]))
+            expected.append(want)
+    con.close()
+    actual, _ = _run_oracle_batch("derivation-batch", inputs)
+    assert actual == expected
+    print(f"[Gate 3] {len(graphs)} SQLite graphs, {len(inputs)} Lean derivation checks")
+
+
 def check_sqlite_tlp_and_partial_index_equivalence() -> None:
     """Gate 3 (#145, clean-room SQLancer TLP + NOT INDEXED equivalence):
     1. Verifies partial index `idx_external_effects_receipt_joint_guard` is used by EXPLAIN QUERY PLAN
@@ -505,6 +584,7 @@ def check_sqlite_tlp_and_partial_index_equivalence() -> None:
             (eid, eid, tc),
         )
 
+    check_folding(con)
     # 1. EXPLAIN QUERY PLAN partial-index check + NOT INDEXED exact result equivalence
     for probe_res in ("r1", "r2", "r3", "r4", "r5", "missing"):
         params = (f"res:{probe_res}", f"settled_unknown:{probe_res}", f"reconciled:{probe_res}")
@@ -578,7 +658,7 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
          "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
@@ -589,6 +669,10 @@ def check_composition_mutants() -> None:
     if "time.Now(" in (ROOT / "internal/api/egress_outbox.go").read_text():
         raise RuntimeError("outbox bypasses store clock")
     cases = [
+        ("store", "ledger.go", "lease_owner = NULL, lease_expires_at = NULL", "lease_owner = NULL",
+         "Unleased240", "UNCLAIMED_LEASE"),
+        ("api", "composition_test.go", "ON l.run_id=f.run_id", "ON l.run_id=COALESCE(f.run_id,f.run_id_audit)",
+         "Replay239", "AUDIT_ALIAS"),
         ("api", "egress_outbox.go", "lease_expires_at < ?", "lease_expires_at <= ?",
          "Lease240", "LEASE_BOUNDARY"),
         ("mcp", "broker.go", "conflict = existingSHA != paramsSHA",
@@ -615,9 +699,12 @@ def check_composition_mutants() -> None:
             mutant.write_text(source.replace(before, after))
             overlay = pathlib.Path(tmp) / "overlay.json"
             overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
-            suite = "api" if test == "Composition232" else package
+            suite = "api" if test in {"Composition232", "Unleased240"} else package
+            selector = f"^Test{test}$"
+            if test == "Replay239":
+                selector += "/^schedule,delete,reuse,"
             out = subprocess.run(["go", "test", "-count=1", "-overlay", str(overlay), "-run",
-                                  f"^Test{test}$", f"./internal/{suite}"], cwd=ROOT, capture_output=True,
+                                  selector, f"./internal/{suite}"], cwd=ROOT, capture_output=True,
                                  text=True, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"))
             if not out.returncode or marker not in out.stdout:
                 raise RuntimeError(f"invalid or surviving mutant: {test}: {out.stdout} {out.stderr}")
@@ -665,6 +752,7 @@ def main() -> int:
     from sql_history import check_levels
     check_levels(lambda rows: _run_oracle_batch(
         "isolation-level-batch", [json.dumps(h) for h in rows])[0])
+    check_derivations()
     check_isolation()
     check_wire_boundaries()
     check_composition_mutants()

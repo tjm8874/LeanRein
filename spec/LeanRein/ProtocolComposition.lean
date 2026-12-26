@@ -174,18 +174,49 @@ def fingerprint (s : State) : Nat :=
 
 -- Direct SQL is a test intervention outside the protocol's monotonicity theorem.
 -- ON DELETE SET NULL detaches the immutable fire from its live run.
+-- Prompt A/B and caller-supplied taint, before session escalation.
+structure RestRequest where
+  second : Bool
+  taint : Nat
+
+def restRequest : String → Option RestRequest
+  | "create" | "reuse" => some ⟨false,0⟩
+  | "pinned" => some ⟨false,1⟩
+  | "external" => some ⟨false,2⟩
+  | "otherPrompt" => some ⟨true,0⟩
+  | "otherPinned" => some ⟨true,1⟩
+  | "otherExternal" => some ⟨true,2⟩
+  | _ => none
+
+def dedup (legacy : Bool) (first next : RestRequest) : Bool :=
+  first.second == next.second && (legacy || first.taint == next.taint)
+
+theorem rest_replay (v1 : Bool) (a b : RestRequest) :
+    dedup v1 a b = true ↔ a.second = b.second ∧ (v1 = true ∨ a.taint = b.taint) := by
+  simp [dedup]
+
 structure Persisted where
   live : State := {}
   detached : Option Bool := none
+  rest : Option RestRequest := none
+  legacy : Bool := false
 
 private def intervention (token : String) : Bool :=
   ["delete", "keep", "rollback"].contains token
 
 def advance (s : Persisted) (token : String) : Option (Bool × Persisted) := do
+  if token == "legacy" then
+    if s.rest.isNone then return (false, s)
+    return (true, {s with legacy := true})
+  if let some req := restRequest token then
+    if let some first := s.rest then return (dedup s.legacy first req, s)
+    let (ok, live) := step s.live (.protocol .create)
+    if ok then return (true, {s with live, rest := some req})
+    return (false, s)
   if intervention token then
     let .mcp first := s.live.key | return (false, s)
     if token == "delete" then
-      return (true, ⟨{s.live with key := .free}, some first⟩)
+      return (true, {s with live := {s.live with key := .free}, detached := some first})
     return (true, s)
   let a ← parse token
   if let some first := s.detached then
@@ -195,8 +226,8 @@ def advance (s : Persisted) (token : String) : Option (Bool × Persisted) := do
   return (ok, {s with live})
 
 theorem detached_replay (live : State) (first : Bool) :
-    advance ⟨live, some first⟩ "schedule" = some (live.member && !first, ⟨live, some first⟩) ∧
-    advance ⟨live, some first⟩ "changed" = some (live.member && first, ⟨live, some first⟩) := by
+    advance {live, detached := some first} "schedule" = some (live.member && !first, {live, detached := some first}) ∧
+    advance {live, detached := some first} "changed" = some (live.member && first, {live, detached := some first}) := by
   cases first <;> constructor <;> rfl
 
 private def observation (ok : Bool) (next : Persisted) : String :=
@@ -221,7 +252,7 @@ def auditTrace (line : String) : Option String := do
   let [plan, rows] := line.splitOn "|" | none
   let actions := plan.splitOn ","
   let mut actual := rows.splitOn ","
-  let missing := actions.filter (fun a => !intervention a && (parse a).isNone)
+  let missing := actions.filter (fun a => !intervention a && a != "legacy" && (restRequest a).isNone && (parse a).isNone)
   if !missing.isEmpty then return s!"uncontracted:{missing.length}"
   let mut s : Persisted := {}
   let mut index := 0
