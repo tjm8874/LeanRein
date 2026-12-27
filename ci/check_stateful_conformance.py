@@ -458,9 +458,41 @@ def check_100_relational_sql_trees() -> None:
     )
 
 
+def check_approval_boundaries(con: sqlite3.Connection) -> None:
+    # No device or challenge is presented. A session token may authorize only
+    # low-risk interactive requests outside the protected scopes.
+    cases = [("tool_call", 0), ("tool_call", 7499), ("tool_call", 7500),
+             ("scm_merge", 7500), ("scm_release", 9999), ("trust_core_override", 9500)]
+    inputs = [f"interactive|approved|interactive|{scope}|session_token|"
+              f"{str(risk >= 7500).lower()}|true|false|false|false|false" for scope, risk in cases]
+    expected, _ = _run_oracle_batch("approval-batch", inputs)
+    assert len(expected) == len(cases) and set(expected) == {"true", "false"}
+    for i, (scope, risk) in enumerate(cases):
+        key = f"approval-{i}"
+        con.execute("""INSERT INTO approvals(approval_id,project_id,run_id_audit,requested_by_principal,
+                    action_scope,tool_name,side_effect_class,target_resource,canonical_args_hash,
+                    command_preview,summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status)
+                    VALUES (?,'p1','manual','human:owner',?,'test','write_external','resource','hash',
+                    'preview','summary',?,10,20,'pending')""", (key, scope, risk))
+        try:
+            con.execute("""UPDATE approvals SET status='approved',auth_assurance='session_token',
+                        decided_by_principal='human:owner',decided_at=5 WHERE approval_id=?""", (key,))
+        except sqlite3.IntegrityError as exc:
+            if "interactive approval violates" not in str(exc):
+                raise
+            assert expected[i] == "false", (key, exc)
+        else:
+            assert expected[i] == "true", key
+        row = con.execute("SELECT status,auth_assurance FROM approvals WHERE approval_id=?", (key,)).fetchone()
+        assert row == (("approved", "session_token") if expected[i] == "true" else ("pending", None)), key
+    print(f"[Gate 3] {len(cases)} interactive decisions matched Lean and persisted state")
+
+
 def check_folding(con: sqlite3.Connection) -> None:
     # Replace only values evaluated on this snapshot. Preserve SQL NULL as NULL.
     for table, key, predicate in [
+        ("approvals", "approval_id", "auth_assurance = 'session_token'"),
+        ("approvals", "approval_id", "risk_score_bps >= 7500 AND consumed_by_effect_id IS NULL"),
         ("external_effects", "effect_id",
          "external_receipt_id LIKE 'res:%' AND status IN ('confirmed','reconcile_required')"),
         ("usage_ledger", "reservation_id",
@@ -483,7 +515,7 @@ def check_folding(con: sqlite3.Connection) -> None:
         wrong = params.copy()
         wrong[1] = 0 if wrong[1] else 1
         assert con.execute(pattern.format(folded), wrong).fetchall() != rows
-    print("[Gate 3] 12 per-row constant folds, 3 altered controls")
+    print("[Gate 3] 20 per-row constant folds, 5 altered controls")
 
 
 def check_derivations() -> None:
@@ -584,6 +616,7 @@ def check_sqlite_tlp_and_partial_index_equivalence() -> None:
             (eid, eid, tc),
         )
 
+    check_approval_boundaries(con)
     check_folding(con)
     # 1. EXPLAIN QUERY PLAN partial-index check + NOT INDEXED exact result equivalence
     for probe_res in ("r1", "r2", "r3", "r4", "r5", "missing"):
@@ -658,7 +691,7 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Migration247|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
          "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )

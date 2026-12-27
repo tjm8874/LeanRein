@@ -65,11 +65,11 @@ func retireLegacyClaims(ctx context.Context, tx *sql.Tx) error {
 }
 
 type canonicalSchemaObjects struct {
-	tables        map[string]string
-	indexes       map[string]string
-	triggers      map[string]string
-	indexesByTbl  map[string][]string
-	triggersByTbl map[string][]string
+	tables       map[string]string
+	indexes      map[string]string
+	triggers     map[string]string
+	indexesByTbl map[string][]string
+	triggerOrder []string
 }
 
 // loadCanonicalSchemaObjects executes embedded db/schema.sql in an isolated in-memory
@@ -84,11 +84,10 @@ func loadCanonicalSchemaObjects(ctx context.Context) (*canonicalSchemaObjects, e
 		return nil, fmt.Errorf("init in-memory canonical schema: %w", err)
 	}
 	out := &canonicalSchemaObjects{
-		tables:        map[string]string{},
-		indexes:       map[string]string{},
-		triggers:      map[string]string{},
-		indexesByTbl:  map[string][]string{},
-		triggersByTbl: map[string][]string{},
+		tables:       map[string]string{},
+		indexes:      map[string]string{},
+		triggers:     map[string]string{},
+		indexesByTbl: map[string][]string{},
 	}
 	rows, err := mem.QueryContext(ctx,
 		`SELECT type, name, tbl_name, COALESCE(sql, '')
@@ -96,7 +95,7 @@ func loadCanonicalSchemaObjects(ctx context.Context) (*canonicalSchemaObjects, e
 		  WHERE type IN ('table', 'index', 'trigger')
 		    AND name NOT LIKE 'sqlite_%'
 		    AND COALESCE(sql, '') != ''
-		  ORDER BY type ASC, name ASC`)
+		  ORDER BY rowid`)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +113,7 @@ func loadCanonicalSchemaObjects(ctx context.Context) (*canonicalSchemaObjects, e
 			out.indexesByTbl[tbl] = append(out.indexesByTbl[tbl], sqlText)
 		case "trigger":
 			out.triggers[name] = sqlText
-			out.triggersByTbl[tbl] = append(out.triggersByTbl[tbl], sqlText)
+			out.triggerOrder = append(out.triggerOrder, name)
 		}
 	}
 	return out, rows.Err()
@@ -328,11 +327,16 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 				return err
 			}
 		}
-		for name, ddl := range canon.triggers {
-			if _, exists := existingTrgs[name]; !exists {
-				if _, err := tx.ExecContext(ctx, ddl); err != nil {
-					return fmt.Errorf("create canonical trigger %s: %w", name, err)
+		// Match a fresh database when several guards reject the same write (#247).
+		// Replaying only missing triggers changes their order relative to retained ones.
+		for _, name := range canon.triggerOrder {
+			if _, exists := existingTrgs[name]; exists {
+				if _, err := tx.ExecContext(ctx, "DROP TRIGGER "+name); err != nil {
+					return fmt.Errorf("drop verified trigger %s: %w", name, err)
 				}
+			}
+			if _, err := tx.ExecContext(ctx, canon.triggers[name]); err != nil {
+				return fmt.Errorf("create canonical trigger %s: %w", name, err)
 			}
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (1121, ?)", time.Now().Unix()); err != nil {
@@ -366,7 +370,7 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 		return err
 	}
 
-	// Drop all 48 verified legacy triggers before 12-step table rebuilds, then recreate all 50 canonical triggers.
+	// Drop verified legacy triggers before rebuilding tables, then replay in schema order.
 	for name := range existingTrgs {
 		if _, err := tx.ExecContext(ctx, "DROP TRIGGER "+name); err != nil {
 			return fmt.Errorf("drop legacy trigger %s: %w", name, err)
@@ -436,8 +440,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 	if err := retireLegacyClaims(ctx, tx); err != nil {
 		return err
 	}
-	for name, ddl := range canon.triggers {
-		if _, err := tx.ExecContext(ctx, ddl); err != nil {
+	for _, name := range canon.triggerOrder {
+		if _, err := tx.ExecContext(ctx, canon.triggers[name]); err != nil {
 			return fmt.Errorf("create canonical trigger %s: %w", name, err)
 		}
 	}
