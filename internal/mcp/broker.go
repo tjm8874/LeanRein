@@ -302,7 +302,10 @@ func (b *Broker) handleListModelsAndQuota(ctx context.Context, req *sdkmcp.CallT
 	if denied := b.admit(ctx, req, "list_models_and_quota", in); denied != nil {
 		return denied, nil, nil
 	}
-	usage, _ := b.Store.GetUsageReport(ctx, b.ProjectID)
+	usage, err := b.Store.GetUsageReport(ctx, b.ProjectID)
+	if err != nil {
+		return errorResult("usage report unavailable"), nil, nil
+	}
 	var infEg, chEg string
 	_ = b.Store.DB().QueryRowContext(ctx,
 		"SELECT inference_egress, channel_connector_egress FROM projects WHERE id = ?", b.ProjectID,

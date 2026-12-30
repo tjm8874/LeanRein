@@ -224,8 +224,7 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 		var curState string
 		var chainID sql.NullString
 		err := tx.QueryRowContext(ctx,
-			"SELECT reserved_micro_usd, state, chain_id FROM usage_ledger WHERE reservation_id = ?",
-			reservationID,
+			settlementLookup, reservationID, "",
 		).Scan(&reserved, &curState, &chainID)
 		if err != nil {
 			return fmt.Errorf("lookup reservation %s: %w", reservationID, err)
@@ -235,7 +234,7 @@ func (s *Store) SettleReservation(ctx context.Context, reservationID string, act
 			state = "refunded"
 		}
 		settled := int64(policy.BoundedSettlement(state, int(reserved), int(actualMicroUSD)))
-		if !policy.CanTransitionUsageState(curState, state) {
+		if !policy.CanTransitionUsageState(curState, state) || !policy.CanSettleUsage(reserved, settled, state) {
 			return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", reservationID, curState, state)
 		}
 		if err := releaseChainReservationTx(ctx, tx, chainID, reserved, settled, now); err != nil {
@@ -413,8 +412,8 @@ func boundedSettlementMicroUSD(ledgerState string, reserved, reported int64) (se
 // in a single SQLite write transaction (#36, #73). Unknown/ambiguous post-send outcomes NEVER
 // refund reserved micro-USD, and confirmed settlements are bounded by reserved_micro_usd.
 func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID, outcome, receiptID string, settledMicroUSD, inTok, outTok int64) error {
-	now := s.nowUnix()
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		now := s.nowUnix()
 		var effStatus, ledgerState string
 		switch outcome {
 		case "confirmed":
@@ -427,7 +426,9 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 		}
 		var curEffStatus, binding string
 		if effectID != "" {
-			if err := tx.QueryRowContext(ctx, "SELECT status,COALESCE(external_receipt_id,'') FROM external_effects WHERE effect_id = ?", effectID).Scan(&curEffStatus, &binding); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT status,COALESCE(external_receipt_id,'') FROM external_effects
+                WHERE effect_id = ? AND (? = 'dispatched_unknown' OR lease_expires_at IS NULL
+                    OR lease_expires_at >= ? OR COALESCE(external_receipt_id,'') NOT GLOB 'res:*')`, effectID, effStatus, now).Scan(&curEffStatus, &binding); err != nil {
 				return err
 			}
 			// A bound dispatch can only settle its own reservation. Legacy unbound effects remain valid.
@@ -452,15 +453,15 @@ func (s *Store) FinalizePeerDispatchAtomic(ctx context.Context, effectID, resID,
 			var reserved int64
 			var curLedgerState string
 			var chainID sql.NullString
-			if err := tx.QueryRowContext(ctx, "SELECT reserved_micro_usd, state, chain_id FROM usage_ledger WHERE reservation_id = ?", resID).Scan(&reserved, &curLedgerState, &chainID); err != nil {
+			if err := tx.QueryRowContext(ctx, settlementLookup, resID, effectID).Scan(&reserved, &curLedgerState, &chainID); err != nil {
 				return err
 			}
 			// (#134) Route usage_ledger.state transition through Lean-generated policy.CanTransitionUsageState.
-			if !policy.CanTransitionUsageState(curLedgerState, ledgerState) {
-				return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", resID, curLedgerState, ledgerState)
-			}
 			var finalSettled int64
 			finalSettled, overage = boundedSettlementMicroUSD(ledgerState, reserved, settledMicroUSD)
+			if !policy.CanTransitionUsageState(curLedgerState, ledgerState) || !policy.CanSettleUsage(reserved, finalSettled, ledgerState) {
+				return fmt.Errorf("usage_ledger reservation %s illegal FSM transition %s -> %s", resID, curLedgerState, ledgerState)
+			}
 			res, err := tx.ExecContext(ctx,
 				`UPDATE usage_ledger
 				    SET state = ?, settled_micro_usd = ?, input_units = ?, output_units = ?

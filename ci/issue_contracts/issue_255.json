@@ -1,0 +1,18 @@
+{
+  "issue": 255,
+  "base_commit": "a85c94dccdcc1388534be5f65a2565775e764f62",
+  "test_pkg": "./internal/api",
+  "test_file": "internal/api/budget255_test.go",
+  "repro_test": "TestBudget255",
+  "required_production_callsites": [
+    {
+      "file": "internal/store/ledger.go",
+      "pattern": "policy\\.CanSettleUsage\\("
+    },
+    {
+      "file": "db/schema.sql",
+      "pattern": "NEW\\.reserved_micro_usd != OLD\\.reserved_micro_usd"
+    }
+  ],
+  "expected_failure": "both amounts reduced"
+}

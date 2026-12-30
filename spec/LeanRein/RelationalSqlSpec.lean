@@ -119,6 +119,31 @@ theorem amount_exact (r : UsageRow) :
   rcases r with ⟨id, state, cap, paid⟩
   cases state <;> simp [validAmount, amountRule, stateName, usageRowWellFormed] <;> omega
 
+theorem update_preserves_authorization (old new : UsageRow)
+    (h : validAmountUpdate (stateName old.state) old.reservedMicro old.settledMicro
+      (stateName new.state) new.reservedMicro new.settledMicro = true) :
+    new.reservedMicro = old.reservedMicro ∧ usageRowWellFormed new := by
+  simp only [validAmountUpdate, Bool.and_eq_true, beq_iff_eq, amount_exact] at h
+  exact ⟨h.1.1.symm, h.2⟩
+
+theorem unknown_charges_original (old new : UsageRow)
+    (h : validAmountUpdate (stateName old.state) old.reservedMicro old.settledMicro
+      (stateName new.state) new.reservedMicro new.settledMicro = true)
+    (hs : new.state = .settledUncancelableUnknown) :
+    new.settledMicro = old.reservedMicro := by
+  obtain ⟨hc, hw⟩ := update_preserves_authorization old new h
+  simp [usageRowWellFormed, hs, hc] at hw
+  exact hw
+
+def sqlPaid (r : UsageRow) : Nat :=
+  match r.state with
+  | .settled | .settledUncancelableUnknown => r.settledMicro
+  | _ => 0
+
+theorem paid_contribution (r : UsageRow) (hw : usageRowWellFormed r) :
+    (sqlPaid r) = r.settledMicro := by
+  cases hs : r.state <;> simp [sqlPaid, usageRowWellFormed, hs] at hw ⊢ <;> omega
+
 -- Operation, table, trigger input and validation obligation for Gate 2.
 structure Profile where
   name : String

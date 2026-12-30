@@ -180,6 +180,9 @@ theorem budget_quota_evacuate_cliff : LeanRein.Policy.ShouldEvacuateQuota.spec :
 theorem fsm_usage_ledger_reserved_only : LeanRein.Policy.CanTransitionUsageState.spec :=
   LeanRein.Policy.CanTransitionUsageState.correct
 
+theorem settlement_amount_sound : LeanRein.Policy.CanSettleUsage.spec :=
+  LeanRein.Policy.CanSettleUsage.correct
+
 theorem peer_joint_refund_guard_sound : LeanRein.Policy.CanRefundLedgerForEffect.spec :=
   LeanRein.Policy.CanRefundLedgerForEffect.correct
 

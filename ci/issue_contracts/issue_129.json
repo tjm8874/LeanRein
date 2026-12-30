@@ -7,7 +7,7 @@
   "required_production_callsites": [
     {
       "file": "internal/store/ledger_usage.go",
-      "pattern": "external_receipt_id LIKE 'res:%'"
+      "pattern": "u\\.reservation_id <> '' AND e\\.external_receipt_id = 'res:' \\|\\| u\\.reservation_id"
     }
   ],
   "expected_failure": "#129 expected 1 expired dispatched_unknown effect recovered, got 0"

@@ -11,6 +11,8 @@ import LeanRein.SSOTIr
 import LeanRein.Isolation
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
+import LeanRein.HoldLifecycleSpec
+import LeanRein.CheckpointResumeContract
 
 /-!
 # LeanRein Executable Oracle CLI (Gate 1G Layer 4 / #91)
@@ -488,6 +490,18 @@ def main (args : List String) : IO UInt32 := do
     for p in RelationalSqlSpec.profiles do
       IO.println (String.intercalate "|" [p.name, p.relation, String.intercalate "," p.operations,
         String.intercalate "," p.columns, p.validation])
+    return 0
+  | ["hold-updates"] =>
+    for line in HoldLifecycleSpec.updateVectors do IO.println line
+    return 0
+  | ["hold-leases"] =>
+    for line in HoldLifecycleSpec.leaseVectors do IO.println line
+    return 0
+  | ["resume-vectors"] =>
+    for line in CheckpointResumeContract.traces do IO.println line
+    return 0
+  | ["bag-vectors"] =>
+    for line in CheckpointResumeContract.bagVectors do IO.println line
     return 0
   | ["usage-vectors"] =>
     for line in RelationalSqlSpec.usageVectors do IO.println line

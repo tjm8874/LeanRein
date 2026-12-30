@@ -143,6 +143,12 @@ theorem CanTransitionUsageState.correct : CanTransitionUsageState.spec := by
   go_verify [CanTransitionUsageState]
 go_spec CanTransitionUsageState.correct
 
+theorem CanSettleUsage.correct : CanSettleUsage.spec := by
+  intro reserved paid state
+  go_verify [CanSettleUsage]
+  all_goals grind
+go_spec CanSettleUsage.correct
+
 theorem CanRefundLedgerForEffect.correct : CanRefundLedgerForEffect.spec := by
   intro effectStatus
   go_verify [CanRefundLedgerForEffect]

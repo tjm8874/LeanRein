@@ -1,0 +1,18 @@
+{
+  "issue": 253,
+  "base_commit": "a85c94dccdcc1388534be5f65a2565775e764f62",
+  "test_pkg": "./internal/mcp",
+  "test_file": "internal/mcp/quota253_test.go",
+  "repro_test": "TestQuota253",
+  "required_production_callsites": [
+    {
+      "file": "internal/mcp/broker.go",
+      "pattern": "usage report unavailable"
+    },
+    {
+      "file": "internal/store/ledger_usage.go",
+      "pattern": "u\\.reservation_id <> '' AND e\\.external_receipt_id = 'res:' \\|\\| u\\.reservation_id"
+    }
+  ],
+  "expected_failure": "expected quota failure=true"
+}

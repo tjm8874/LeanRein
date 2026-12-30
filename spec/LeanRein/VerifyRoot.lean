@@ -25,6 +25,8 @@ import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
+import LeanRein.HoldLifecycleSpec
+import LeanRein.CheckpointResumeContract
 import LeanRein.StatementAbort
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy

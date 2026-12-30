@@ -173,10 +173,10 @@ def _replay_trace_sqlite(cap: int, events: list[str], inject_split_tx_mutant: bo
             con.execute("BEGIN")
             con.execute("UPDATE external_effects SET status='reconcile_required', updated_at=? WHERE status='prepared' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?", (now, now))
             pairs = con.execute(
-                "SELECT e.effect_id, SUBSTR(e.external_receipt_id, 5) FROM external_effects e "
+                "SELECT e.effect_id, u.reservation_id FROM external_effects e "
                 "JOIN usage_ledger u ON u.reservation_id = SUBSTR(e.external_receipt_id, 5) "
                 "WHERE e.status='dispatched_unknown' AND e.lease_expires_at IS NOT NULL AND e.lease_expires_at < ? "
-                "AND e.external_receipt_id LIKE 'res:%' AND u.state='reserved'",
+                "AND u.reservation_id <> '' AND e.external_receipt_id = 'res:' || u.reservation_id AND u.state='reserved'",
                 (now,),
             ).fetchall()
             for ef, rid in pairs:
@@ -691,7 +691,7 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Migration247|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Migration247|SettlementPlan247|Binding247|Quota253|Recovery253|Schedule253|RecoveryRollback253|UsageBag254|Resume254|IndependentResume254|Budget255|BudgetHTTP258|Holds258|Migration258|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
          "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
@@ -702,6 +702,24 @@ def check_composition_mutants() -> None:
     if "time.Now(" in (ROOT / "internal/api/egress_outbox.go").read_text():
         raise RuntimeError("outbox bypasses store clock")
     cases = [
+        ("store", "ledger.go", "lease_expires_at >= ?", "lease_expires_at > ?",
+         "Schedule253", "lease settlement"),
+        ("store", "ledger_dispatch.go", "AND effect_id IS NOT NULLIF(?, '')", "AND ? IS NULL",
+         "Binding247", "accepted settlement without matching effect"),
+        ("store", "ledger_usage.go", "e.external_receipt_id = 'res:' || u.reservation_id",
+         "e.external_receipt_id LIKE 'res:%'", "Recovery253", "recovery count"),
+        ("store", "ledger_usage.go", "e.lease_expires_at < ?", "e.lease_expires_at <= ?",
+         "Holds258", "lease boundary"),
+        ("api", "v120_routes.go", "obs.ResumeApprovalID == st.PendingApprovalID", "true",
+         "Resume254", "status=200 want=409"),
+        ("api", "v120_routes.go", "return err\n\t})\n\treturn next, err",
+         """if err == nil && obs.ResumeApprovalID != "" {
+            _, err = tx.ExecContext(ctx, "INSERT INTO run_spans(span_id,run_id,run_id_audit,kind,status,started_at,ended_at) VALUES (?,?,?,'step',?,?,?)", spanID+"-duplicate", runID, runID, string(next.Stop), now, now)
+        }
+        return err
+    })
+    return next, err""",
+         "Resume254", "wrong number of commits"),
         ("store", "ledger.go", "lease_owner = NULL, lease_expires_at = NULL", "lease_owner = NULL",
          "Unleased240", "UNCLAIMED_LEASE"),
         ("api", "composition_test.go", "ON l.run_id=f.run_id", "ON l.run_id=COALESCE(f.run_id,f.run_id_audit)",
@@ -732,7 +750,7 @@ def check_composition_mutants() -> None:
             mutant.write_text(source.replace(before, after))
             overlay = pathlib.Path(tmp) / "overlay.json"
             overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
-            suite = "api" if test in {"Composition232", "Unleased240"} else package
+            suite = "api" if test in {"Composition232", "Unleased240", "Binding247", "Recovery253", "Schedule253"} else package
             selector = f"^Test{test}$"
             if test == "Replay239":
                 selector += "/^schedule,delete,reuse,"
