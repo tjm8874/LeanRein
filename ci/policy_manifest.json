@@ -52,6 +52,7 @@
     { "go_func": "NextChainReserved", "bridge_theorem": "LeanRein.Bridge.budget_chain_reserved_nonneg", "obligation": "LeanRein.Policy.NextChainReserved.spec" },
     { "go_func": "ShouldEvacuateQuota", "bridge_theorem": "LeanRein.Bridge.budget_quota_evacuate_cliff", "obligation": "LeanRein.Policy.ShouldEvacuateQuota.spec" },
     { "go_func": "CanTransitionUsageState", "bridge_theorem": "LeanRein.Bridge.fsm_usage_ledger_reserved_only", "obligation": "LeanRein.Policy.CanTransitionUsageState.spec" },
+    { "go_func": "CanSettleUsage", "bridge_theorem": "LeanRein.Bridge.settlement_amount_sound", "obligation": "LeanRein.Policy.CanSettleUsage.spec" },
     { "go_func": "CanRefundLedgerForEffect", "bridge_theorem": "LeanRein.Bridge.peer_joint_refund_guard_sound", "obligation": "LeanRein.Policy.CanRefundLedgerForEffect.spec" },
     { "go_func": "CanAutoReconcileChainBalance", "bridge_theorem": "LeanRein.Bridge.reconcile_chain_balance_safe", "obligation": "LeanRein.Policy.CanAutoReconcileChainBalance.spec" },
     { "go_func": "CanUseFinalizedTotal", "bridge_theorem": "LeanRein.Bridge.finalized_total_guard", "obligation": "LeanRein.Policy.CanUseFinalizedTotal.spec" },

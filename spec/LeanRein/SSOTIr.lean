@@ -1304,6 +1304,12 @@ def validAmount (state : String) (reserved settled : Nat) : Bool :=
   | .full => settled == reserved
   | .upToCap => true
 
+-- #255: changing the authorized amount is never a settlement. #258: a
+-- completed payment cannot be revised by a same-state UPDATE either.
+def validAmountUpdate (oldState : String) (oldCap oldPaid : Nat)
+    (state : String) (cap paid : Nat) : Bool :=
+  oldCap == cap && (oldState != "settled" || oldPaid == paid) && validAmount state cap paid
+
 def amountViolation (p : String) : String :=
   let paid := p ++ "settled_micro_usd"
   let cap := p ++ "reserved_micro_usd"
@@ -1325,6 +1331,9 @@ def storeBindings : String :=
 def renderUsageLedgerJointInvariantTrigger (insert : Bool) : String :=
   "CREATE TRIGGER usage_ledger_joint_invariant_guard" ++ (if insert then "_ins\nBEFORE INSERT" else "\nBEFORE UPDATE") ++ " ON usage_ledger\n" ++
   "WHEN " ++ amountViolation "NEW." ++ "\n" ++
+  (if insert then "" else
+    "  OR NEW.reserved_micro_usd != OLD.reserved_micro_usd\n" ++
+    "  OR (OLD.state = 'settled' AND NEW.settled_micro_usd != OLD.settled_micro_usd)\n") ++
   "  OR EXISTS (SELECT 1 FROM external_effects e WHERE " ++ jointConflict "e" "NEW" ++ ")\n" ++
   "BEGIN\n  SELECT RAISE(ABORT, 'usage_ledger joint invariant violation');\nEND;"
 
@@ -1557,6 +1566,17 @@ def renderGoMachines : String :=
      "//\n" ++
      "//lean:ensures result == (from == \"reserved\" && (to == \"settled\" || to == \"settled_uncancelable_unknown\" || to == \"refunded\"))\n")
     usageLedgerFSM ++ "\n" ++
+  "// CanSettleUsage checks the original authorization and the final charge (#255).\n" ++
+  "//\n" ++
+  "//lean:ensures result == (paid >= 0 && paid <= reserved && (((state == \"reserved\" || state == \"refunded\") && paid == 0) || state == \"settled\" || (state == \"settled_uncancelable_unknown\" && paid == reserved)))\n" ++
+  "func CanSettleUsage(reserved, paid int64, state string) bool {\n" ++
+  "\treturn paid >= 0 && paid <= reserved && (" ++
+  String.intercalate " || " (usageLedgerFSM.states.map fun st =>
+    let test := "state == \"" ++ st ++ "\""
+    match amountRule st with
+    | .zero => "(" ++ test ++ " && paid == 0)"
+    | .full => "(" ++ test ++ " && paid == reserved)"
+    | .upToCap => test) ++ ")\n}\n\n" ++
   "// CanRefundLedgerForEffect enforces the Lean SSOTIr PeerDispatchJointState invariant (#134):\n" ++
   "// a usage_ledger reservation linked to a confirmed or reconcile_required external_effect must never be refunded.\n" ++
   "//\n" ++
@@ -1890,6 +1910,15 @@ def astMethodWiringRules : List AstWiringRule :=
   , { file := "internal/store/ledger.go", method := "CompleteEffect"
       requiredCall := "policy.CanFinalizeEffect"
       reason := "CompleteEffect must guard external_effects.status via policy.CanFinalizeEffect" }
+  , { file := "internal/store/ledger.go", method := "FinalizePeerDispatchAtomic"
+      requiredCall := "policy.CanSettleUsage"
+      reason := "#255 Preserve authorization and validate settlement against the original reservation" }
+  , { file := "internal/store/ledger.go", method := "SettleReservation"
+      requiredCall := "policy.CanSettleUsage"
+      reason := "#255 Preserve authorization and validate settlement against the original reservation" }
+  , { file := "internal/store/ledger_usage.go", method := "RecoverStaleRunsAndLeases"
+      requiredCall := "policy.CanSettleUsage"
+      reason := "#255 Preserve authorization and validate settlement against the original reservation" }
   , { file := "internal/store/ledger.go", method := "FinalizePeerDispatchAtomic"
       requiredCall := "policy.CanFinalizeEffect"
       reason := "FinalizePeerDispatchAtomic must guard external_effects.status via policy.CanFinalizeEffect" }

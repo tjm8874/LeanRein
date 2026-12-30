@@ -134,7 +134,10 @@ LEAN_DEF_RE = re.compile(
 )
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 QUALIFIED_IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)+")
-THEOREM_CANDIDATE_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_.]{3,}\b")
+THEOREM_CANDIDATE_RE = re.compile(
+    r"(?<![\w.])(?:[A-Za-z_]\w*\.)+[A-Za-z_]\w*'?|"
+    r"(?<=\btheorem )[A-Za-z_]\w*'?|(?<=\blemma )[A-Za-z_]\w*'?"
+)
 NUMERIC_LIT_RE = re.compile(r"\b(?:0x[0-9a-fA-F_]+|\d+(?:_\d+)*(?:\.\d+)?[uif]?(?:8|16|32|64|size)?)\b")
 STRING_LIT_RE = re.compile(r'"(?:\\.|[^"\\]){1,64}"|\'(?:\\.|[^\'\\]){1,64}\'')
 
@@ -436,11 +439,6 @@ def find_verified_theorems_in_doc(doc: str, lean_index: LeanSpecIndex) -> list[s
         if cand in lean_index.theorems and cand not in seen:
             seen.add(cand)
             hits.append(cand)
-        elif "." in cand:
-            tail = cand.split(".")[-1]
-            if len(tail) >= 6 and tail in lean_index.short_theorems and tail not in seen:
-                seen.add(tail)
-                hits.append(tail)
     return hits
 
 

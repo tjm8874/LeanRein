@@ -65,3 +65,6 @@ var usageBefore236 = map[string]string{
 	"usage_ledger_joint_invariant_guard":     "0e87b3f8d9f0e36b9565b1f5e9f7dd80f71e59dbe836ac6c792c2da13cf279c2",
 	"usage_ledger_joint_invariant_guard_ins": "693d850b3934a989ff51ce4f161fe88638df088597098edda56d2e4683862887",
 }
+
+// Last UPDATE guard before reservation amounts became immutable (#255).
+const usageUpdateBefore255 = "1bbdbbe24cc12d97780c6df5509241b424f4f9729f9ac8d32fd0016def7aefbe"

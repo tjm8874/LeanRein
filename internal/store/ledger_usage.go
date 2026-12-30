@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"math"
-	"strings"
-	"time"
 
 	"github.com/tjm8874/LeanRein/internal/policy"
 )
@@ -47,13 +45,13 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 			resID    string
 		}
 		rows, err := tx.QueryContext(ctx,
-			`SELECT e.effect_id, e.external_receipt_id
+			`SELECT e.effect_id, u.reservation_id
 			   FROM external_effects e
 			   JOIN usage_ledger u ON u.reservation_id = SUBSTR(e.external_receipt_id, 5)
 			  WHERE e.status = 'dispatched_unknown'
 			    AND e.lease_expires_at IS NOT NULL
 			    AND e.lease_expires_at < ?
-			    AND e.external_receipt_id LIKE 'res:%'
+			    AND u.reservation_id <> '' AND e.external_receipt_id = 'res:' || u.reservation_id
 			    AND u.state = 'reserved'`,
 			now,
 		)
@@ -62,12 +60,12 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 		}
 		var pairs []stalePair
 		for policy.CanContinueBoundedScan(len(pairs), policy.MaxScanRows) && rows.Next() {
-			var effID, receipt string
-			if err := rows.Scan(&effID, &receipt); err != nil {
+			var pair stalePair
+			if err := rows.Scan(&pair.effectID, &pair.resID); err != nil {
 				rows.Close()
 				return err
 			}
-			pairs = append(pairs, stalePair{effectID: effID, resID: strings.TrimPrefix(receipt, "res:")})
+			pairs = append(pairs, pair)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -84,6 +82,9 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 				return err
 			}
 			settled := int64(policy.BoundedSettlement("settled_uncancelable_unknown", int(reserved), 0))
+			if !policy.CanSettleUsage(reserved, settled, "settled_uncancelable_unknown") {
+				return errors.New("invalid recovery settlement")
+			}
 			if err := releaseChainReservationTx(ctx, tx, chainID, reserved, settled, now); err != nil {
 				return err
 			}
@@ -114,7 +115,10 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 		}
 		return nil
 	})
-	return staleRuns, staleEff, err
+	if err != nil {
+		return 0, 0, err
+	}
+	return staleRuns, staleEff, nil
 }
 
 // releaseChainReservationTx atomically releases reserved_micro_usd and adds settled_micro_usd
@@ -293,11 +297,7 @@ type UsageReport struct {
 }
 
 func (s *Store) GetUsageReport(ctx context.Context, projectID string) (UsageReport, error) {
-	now := time.Now().UTC()
-	if s.NowFunc != nil {
-		now = s.NowFunc().UTC()
-	}
-	day := now.Format("2006-01-02")
+	day := s.Now().UTC().Format("2006-01-02")
 	rep := UsageReport{DayUTC: day}
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(CASE WHEN state IN ('settled','settled_uncancelable_unknown') THEN settled_micro_usd ELSE 0 END), 0),

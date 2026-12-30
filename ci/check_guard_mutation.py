@@ -323,15 +323,21 @@ def _probe_tainted_webhook_blocked(con: sqlite3.Connection) -> bool:
 
 def _probe_usage_ledger_illegal_refund_blocked(con: sqlite3.Connection) -> bool:
     _seed_base(con)
-    con.execute(
-        "INSERT INTO usage_ledger(reservation_id, run_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
-        "VALUES ('res-m03', 'r1', 'r1', 'p1', 'human:owner', '2026-12-10', '0.9.5', 'local', 'qwen', 1000, 500, 'settled', 1)"
-    )
-    try:
-        con.execute("UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE reservation_id = 'res-m03'")
-        return False
-    except sqlite3.DatabaseError:
-        return True
+    # A zero-cost settlement isolates the FSM even with the immutable charge guard (#255).
+    for charge in (500, 0):
+        rid = f"res-m03-{charge}"
+        con.execute(
+            "INSERT INTO usage_ledger(reservation_id, run_id, run_id_audit, project_id, principal_id, accounting_day_utc, pricing_version, endpoint_id, model, reserved_micro_usd, settled_micro_usd, state, created_at) "
+            "VALUES (?, 'r1', 'r1', 'p1', 'human:owner', '2026-12-10', '0.9.5', 'local', 'qwen', 1000, ?, 'settled', 1)",
+            (rid, charge),
+        )
+        try:
+            con.execute("UPDATE usage_ledger SET state = 'refunded', settled_micro_usd = 0 WHERE reservation_id = ?", (rid,))
+            return False
+        except sqlite3.IntegrityError as err:
+            if charge == 0 and "illegal FSM transition" not in str(err):
+                raise
+    return True
 
 
 def _joint_matrix(con):
@@ -1220,6 +1226,8 @@ def main() -> int:
     check_trust_core_paths_exist()
     check_go_refinement_lockstep()
     check_sql_trigger_lockstep_and_mutations()
+    from check_sql_sibling_profiles import SCHEMA, check_holds
+    check_holds(SCHEMA, mutate=True)
     check_go_sql_prepare()
     check_sql_schema_ssot_contract()
     check_l4_leanrein_oracle_diff()

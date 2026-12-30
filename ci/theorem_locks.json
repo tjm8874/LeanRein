@@ -335,6 +335,10 @@
     "closure_sha256": "3d691b6e5bea189f8374878e96ebff3237c8333030aa36a4427c53b4bc79ddf5",
     "statement_sha256": "39ea046474cc95e7b5cb9e0625fc1f70cebb355b5c9d9a997d6096ba92eaa310"
   },
+  "LeanRein.Bridge.settlement_amount_sound": {
+    "closure_sha256": "6bdee1476fe6bbc193fefd96c1f232426351c74d11be12ececb206f56dbcf62f",
+    "statement_sha256": "4eb765dc6cec487a9f8ff2dc740b34448a22455ae56b188fddcf88967a582632"
+  },
   "LeanRein.Bridge.shouldYankRelease_refines": {
     "closure_sha256": "d8bb98d7f085a6aad0a822a586a2feb91e6c7dae75ca646a3af2e1c005a18296",
     "statement_sha256": "7b3863d19b55158a2363b45da7003674bb92037ec7d3fc2606a7ca3bf6564fd8"
@@ -394,6 +398,14 @@
   "LeanRein.CapabilityRouter.transport_zone_sound": {
     "closure_sha256": "6548aedd021e09eb119c1f644d1f7dcdfbba93302c99be666fe8cd9f2b3fa62a",
     "statement_sha256": "6d6763597fe8ac2e5f050a661eb2b228c3bc3a7e58c5f8dd940e8a1f510796b1"
+  },
+  "LeanRein.CheckpointResumeContract.once": {
+    "closure_sha256": "e2536fd4cb32df339badf4b50c12951d5c1cf389ef3c353f1421226cb7d6f0cc",
+    "statement_sha256": "44b2e1000e04fa0d979f2b4747b2272e866bdeef194fb48ab16aa5da04dc5124"
+  },
+  "LeanRein.CheckpointResumeContract.stale": {
+    "closure_sha256": "02998e93d596e2809719deb6a1dd3f47ceccdaf25995851f99b81a194c3b7acc",
+    "statement_sha256": "e0d30d6c492c87a89489de976e5a3e04c55df5bc54f8cd9326fb4ffcaaa9bb7e"
   },
   "LeanRein.ClientSurface.approval_bound": {
     "closure_sha256": "6edc6e87a587e5f782119faf4c3285f67f0a72454213a9ba4c072d86ec13c964",
@@ -466,6 +478,18 @@
   "LeanRein.HashEdit.rewind_restores_exact_tree": {
     "closure_sha256": "cc64517afb56873a3253662e2ad9c31720950bd556de31e51ce7b7d5e9122f84",
     "statement_sha256": "9b25797c05704e573b1106931d7e605ae512d7f6a534d0bdc4c45fa9ffd7d45d"
+  },
+  "LeanRein.HoldLifecycleSpec.idempotent_retry_preserves_state": {
+    "closure_sha256": "1b111fafc468d266f596d7d9c6ec365792bf6bd694c2819d3506436706d32e0d",
+    "statement_sha256": "ae43cc1f7b674c15aaed4d39d44ff029f32698671edd71c5346f26c446ba915f"
+  },
+  "LeanRein.HoldLifecycleSpec.no_over_capture": {
+    "closure_sha256": "019434b6c86b7d9a998f26416397184a93426a187c35ba1da732700a870b34c0",
+    "statement_sha256": "1b83e8898b09803c2e7734213b76894855ea88f05ae810549cf4a02572c32096"
+  },
+  "LeanRein.HoldLifecycleSpec.terminal_hold_irreversible": {
+    "closure_sha256": "d7cae45762fa6a2412913485b6b2c5e10e5b30f4d52afc159cb34ddd7662efd2",
+    "statement_sha256": "cba26024a852a2272747fa2ba62466cb1cdaf4c82b062e2dbfce75bcc31f1de7"
   },
   "LeanRein.Isolation.checker_exact": {
     "closure_sha256": "9d9a173f76c099ae1f3136bfe5e09abfbd8888a17fe2764f426e9585e6c3f0b5",
@@ -707,6 +731,10 @@
     "closure_sha256": "a0dfdf90594bf1da82c71c6064a0e1d2b06c456574c5c66d92a2da74bd6ff899",
     "statement_sha256": "db39de8d6623fa27fff464d7b27bdad8f46e7b26322535141b54336b6a82c957"
   },
+  "LeanRein.RelationalSqlSpec.paid_contribution": {
+    "closure_sha256": "fe605ac416a66a0fd6f3540ecdebe3d289df012bc1491331bf3822ca6a487f13",
+    "statement_sha256": "578fb10c9aaceb7e5662b1b8141f6b2e8bc687cf9f6d1939edde1b07aeb9bcaf"
+  },
   "LeanRein.RelationalSqlSpec.relational_fork_cte_monotone": {
     "closure_sha256": "57b55a9770d164b4171302c212ef1646834947c1b12521da6c26f54a9fc55aae",
     "statement_sha256": "f9f92e9e4d3c4c2ac6abadbf289b29f9781c1818aae37ca93f4ee53731ec58f3"
@@ -718,6 +746,14 @@
   "LeanRein.RelationalSqlSpec.relational_usage_summary_conserves": {
     "closure_sha256": "bf89878609ee855c24bc435c3e6bd80b551a9199aff0734c39d53d7eb1034878",
     "statement_sha256": "c7707e913753e27e6255e40550f0e322580df48e12ef43e66fe0e80ce9bfce4a"
+  },
+  "LeanRein.RelationalSqlSpec.unknown_charges_original": {
+    "closure_sha256": "08964162d035f78645c3e1258603744ddfae08384a0657b6b3025c8b658fb45e",
+    "statement_sha256": "785a24d9280756c60920ffc40d39fb3960b6a6c59ef82fb8a385499aae34e55f"
+  },
+  "LeanRein.RelationalSqlSpec.update_preserves_authorization": {
+    "closure_sha256": "01d511452bcbe0e48a71f9cb4038b244d60d2513836f951ddc72d42033a8b80c",
+    "statement_sha256": "92807c039f721a72ee43f63ab5d8ef6e754875ab61928de74a76f223cf6a8156"
   },
   "LeanRein.ReplayAudit.replay_compare_requires_fingerprint_match": {
     "closure_sha256": "8c7ffb1222623e2edba97541e0b934111394d787b143cb5a6fe2155e545700e0",
@@ -772,7 +808,7 @@
     "statement_sha256": "9ae7bde1269ccbb4369189ea4b422c3dba1a4b4fb65855ebb3574a2e71533642"
   },
   "LeanRein.SSOTIr.ast_wiring_covers_all_fsms": {
-    "closure_sha256": "3cfba4e260df7120fbd403f9aca22e1d900a4cb3437563a64318d46ac9a44178",
+    "closure_sha256": "dd6caede9db775d2aa7cfb0ddb401284819e4018d493c31425cfc3fb8d90df26",
     "statement_sha256": "11ed2b5ec662585694aa1b41818636de25588adae9e27ae3c26c81cbc1b48d91"
   },
   "LeanRein.SSOTIr.collab_chain_terminals_absorbing": {

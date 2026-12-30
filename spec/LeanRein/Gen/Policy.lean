@@ -217,7 +217,16 @@ abbrev CanTransitionUsageState.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionUsageState «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [114, 101, 115, 101, 114, 118, 101, 100])) ∧ (((to = (GoString.ofList [115, 101, 116, 116, 108, 101, 100])) ∨ (to = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110]))) ∨ (to = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100])))) ⦄
 
-/-- `func CanRefundLedgerForEffect(effectStatus string) bool` (machines_gen.go:148) -/
+/-- `func CanSettleUsage(reserved int64, paid int64, state string) bool` (machines_gen.go:147) -/
+def CanSettleUsage (reserved : Int64) (paid : Int64) (state : GoString) : GoM Bool := do
+  return decide (((paid ≥ 0) ∧ (paid ≤ reserved)) ∧ (((((state = (GoString.ofList [114, 101, 115, 101, 114, 118, 101, 100])) ∧ (paid = 0)) ∨ (state = (GoString.ofList [115, 101, 116, 116, 108, 101, 100]))) ∨ ((state = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110])) ∧ (paid = reserved))) ∨ ((state = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100])) ∧ (paid = 0))))
+
+/-- The contract of `CanSettleUsage`. -/
+abbrev CanSettleUsage.spec : Prop :=
+  ∀ (reserved : Int64) (paid : Int64) (state : GoString),
+    ⦃ True ⦄ CanSettleUsage reserved paid state ⦃ fun result => (result = true) ↔ (((paid.toInt ≥ 0) ∧ (paid.toInt ≤ reserved.toInt)) ∧ (((((state = (GoString.ofList [114, 101, 115, 101, 114, 118, 101, 100])) ∨ (state = (GoString.ofList [114, 101, 102, 117, 110, 100, 101, 100]))) ∧ (paid.toInt = 0)) ∨ (state = (GoString.ofList [115, 101, 116, 116, 108, 101, 100]))) ∨ ((state = (GoString.ofList [115, 101, 116, 116, 108, 101, 100, 95, 117, 110, 99, 97, 110, 99, 101, 108, 97, 98, 108, 101, 95, 117, 110, 107, 110, 111, 119, 110])) ∧ (paid.toInt = reserved.toInt)))) ⦄
+
+/-- `func CanRefundLedgerForEffect(effectStatus string) bool` (machines_gen.go:155) -/
 def CanRefundLedgerForEffect (effectStatus : GoString) : GoM Bool := do
   return decide ((effectStatus ≠ (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∧ (effectStatus ≠ (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100])))
 
@@ -226,7 +235,7 @@ abbrev CanRefundLedgerForEffect.spec : Prop :=
   ∀ (effectStatus : GoString),
     ⦃ True ⦄ CanRefundLedgerForEffect effectStatus ⦃ fun result => ((effectStatus = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])) ∨ (effectStatus = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) → (¬ (result = true)) ⦄
 
-/-- `func IsTerminalReleaseStage(stage string) bool` (machines_gen.go:155) -/
+/-- `func IsTerminalReleaseStage(stage string) bool` (machines_gen.go:162) -/
 def IsTerminalReleaseStage (stage : GoString) : GoM Bool := do
   return decide (stage = (GoString.ofList [121, 97, 110, 107, 101, 100]))
 
@@ -235,7 +244,7 @@ abbrev IsTerminalReleaseStage.spec : Prop :=
   ∀ (stage : GoString),
     ⦃ True ⦄ IsTerminalReleaseStage stage ⦃ fun result => (result = true) ↔ (stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ⦄
 
-/-- `func CanTransitionReleaseStage(from string, to string) bool` (machines_gen.go:163) -/
+/-- `func CanTransitionReleaseStage(from string, to string) bool` (machines_gen.go:170) -/
 def CanTransitionReleaseStage («from» : GoString) (to : GoString) : GoM Bool := do
   if «from» = (GoString.ofList [109, 101, 114, 103, 101, 100]) then
     if to = (GoString.ofList [116, 97, 103, 103, 101, 100]) then
@@ -284,7 +293,7 @@ abbrev CanTransitionReleaseStage.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionReleaseStage «from» to ⦃ fun result => ((«from» = (GoString.ofList [121, 97, 110, 107, 101, 100])) → (¬ (result = true))) ∧ (((«from» = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∧ (to ≠ (GoString.ofList [121, 97, 110, 107, 101, 100]))) → (¬ (result = true))) ⦄
 
-/-- `func IsTerminalMergeQueueStatus(status string) bool` (machines_gen.go:230) -/
+/-- `func IsTerminalMergeQueueStatus(status string) bool` (machines_gen.go:237) -/
 def IsTerminalMergeQueueStatus (status : GoString) : GoM Bool := do
   return decide ((status = (GoString.ofList [109, 101, 114, 103, 101, 100])) ∨ (status = (GoString.ofList [97, 98, 111, 114, 116, 101, 100])))
 
@@ -293,7 +302,7 @@ abbrev IsTerminalMergeQueueStatus.spec : Prop :=
   ∀ (status : GoString),
     ⦃ True ⦄ IsTerminalMergeQueueStatus status ⦃ fun result => (result = true) ↔ ((status = (GoString.ofList [109, 101, 114, 103, 101, 100])) ∨ (status = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) ⦄
 
-/-- `func CanTransitionMergeQueueStatus(from string, to string) bool` (machines_gen.go:237) -/
+/-- `func CanTransitionMergeQueueStatus(from string, to string) bool` (machines_gen.go:244) -/
 def CanTransitionMergeQueueStatus («from» : GoString) (to : GoString) : GoM Bool := do
   if «from» = (GoString.ofList [113, 117, 101, 117, 101, 100]) then
     if to = (GoString.ofList [118, 101, 114, 105, 102, 121, 105, 110, 103]) then
@@ -316,7 +325,7 @@ abbrev CanTransitionMergeQueueStatus.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionMergeQueueStatus «from» to ⦃ fun result => ((«from» = (GoString.ofList [109, 101, 114, 103, 101, 100])) ∨ («from» = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) → (¬ (result = true)) ⦄
 
-/-- `func IsTerminalCollabChainStage(stage string) bool` (machines_gen.go:265) -/
+/-- `func IsTerminalCollabChainStage(stage string) bool` (machines_gen.go:272) -/
 def IsTerminalCollabChainStage (stage : GoString) : GoM Bool := do
   return decide ((stage = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (stage = (GoString.ofList [97, 98, 111, 114, 116, 101, 100])))
 
@@ -325,7 +334,7 @@ abbrev IsTerminalCollabChainStage.spec : Prop :=
   ∀ (stage : GoString),
     ⦃ True ⦄ IsTerminalCollabChainStage stage ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (stage = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) ⦄
 
-/-- `func CanTransitionCollabChainStage(from string, to string) bool` (machines_gen.go:272) -/
+/-- `func CanTransitionCollabChainStage(from string, to string) bool` (machines_gen.go:279) -/
 def CanTransitionCollabChainStage («from» : GoString) (to : GoString) : GoM Bool := do
   if (((((«from» = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103])) ∨ («from» = (GoString.ofList [100, 114, 97, 102, 116, 105, 110, 103]))) ∨ («from» = (GoString.ofList [112, 97, 114, 97, 108, 108, 101, 108, 95, 114, 101, 118, 105, 101, 119]))) ∨ («from» = (GoString.ofList [115, 121, 110, 116, 104, 101, 115, 105, 122, 105, 110, 103]))) ∨ («from» = (GoString.ofList [103, 97, 116, 101, 95, 118, 101, 114, 105, 102, 121, 105, 110, 103]))) ∨ («from» = (GoString.ofList [119, 97, 105, 116, 105, 110, 103, 95, 104, 117, 109, 97, 110, 95, 99, 104, 101, 99, 107, 112, 111, 105, 110, 116])) then
     if to = (GoString.ofList [115, 99, 111, 117, 116, 105, 110, 103]) then
@@ -352,7 +361,7 @@ abbrev CanTransitionCollabChainStage.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionCollabChainStage «from» to ⦃ fun result => ((«from» = (GoString.ofList [99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ («from» = (GoString.ofList [97, 98, 111, 114, 116, 101, 100]))) → (¬ (result = true)) ⦄
 
-/-- `func IsPairedDeviceActive(status string) bool` (machines_gen.go:306) -/
+/-- `func IsPairedDeviceActive(status string) bool` (machines_gen.go:313) -/
 def IsPairedDeviceActive (status : GoString) : GoM Bool := do
   return decide (status = (GoString.ofList [97, 99, 116, 105, 118, 101]))
 
@@ -361,7 +370,7 @@ abbrev IsPairedDeviceActive.spec : Prop :=
   ∀ (status : GoString),
     ⦃ True ⦄ IsPairedDeviceActive status ⦃ fun result => (result = true) ↔ (status = (GoString.ofList [97, 99, 116, 105, 118, 101])) ⦄
 
-/-- `func IsTerminalPairedDeviceStatus(status string) bool` (machines_gen.go:313) -/
+/-- `func IsTerminalPairedDeviceStatus(status string) bool` (machines_gen.go:320) -/
 def IsTerminalPairedDeviceStatus (status : GoString) : GoM Bool := do
   return decide (status = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))
 
@@ -370,7 +379,7 @@ abbrev IsTerminalPairedDeviceStatus.spec : Prop :=
   ∀ (status : GoString),
     ⦃ True ⦄ IsTerminalPairedDeviceStatus status ⦃ fun result => (result = true) ↔ (status = (GoString.ofList [114, 101, 118, 111, 107, 101, 100])) ⦄
 
-/-- `func CanTransitionPairedDeviceStatus(from string, to string) bool` (machines_gen.go:320) -/
+/-- `func CanTransitionPairedDeviceStatus(from string, to string) bool` (machines_gen.go:327) -/
 def CanTransitionPairedDeviceStatus («from» : GoString) (to : GoString) : GoM Bool := do
   if «from» = (GoString.ofList [97, 99, 116, 105, 118, 101]) then
     if to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]) then
@@ -383,7 +392,7 @@ abbrev CanTransitionPairedDeviceStatus.spec : Prop :=
   ∀ («from» : GoString) (to : GoString),
     ⦃ True ⦄ CanTransitionPairedDeviceStatus «from» to ⦃ fun result => (result = true) ↔ ((«from» = (GoString.ofList [97, 99, 116, 105, 118, 101])) ∧ (to = (GoString.ofList [114, 101, 118, 111, 107, 101, 100]))) ⦄
 
-/-- `func CanResumeParkedRun(waiting bool, agentControl bool, supplied bool, sameRequest bool, approved bool) bool` (machines_gen.go:331) -/
+/-- `func CanResumeParkedRun(waiting bool, agentControl bool, supplied bool, sameRequest bool, approved bool) bool` (machines_gen.go:338) -/
 def CanResumeParkedRun (waiting : Bool) (agentControl : Bool) (supplied : Bool) (sameRequest : Bool) (approved : Bool) : GoM Bool := do
   if !waiting then
     return false
@@ -402,7 +411,7 @@ abbrev CanResumeParkedRun.spec : Prop :=
   ∀ (waiting : Bool) (agentControl : Bool) (supplied : Bool) (sameRequest : Bool) (approved : Bool),
     ⦃ True ⦄ CanResumeParkedRun waiting agentControl supplied sameRequest approved ⦃ fun result => (result = true) ↔ (((((waiting = true) ∧ (agentControl = true)) ∧ (supplied = true)) ∧ (sameRequest = true)) ∧ (approved = true)) ⦄
 
-/-- `func CanRecordCanary(admin bool, nonnegative bool, withinScale bool) bool` (machines_gen.go:351) -/
+/-- `func CanRecordCanary(admin bool, nonnegative bool, withinScale bool) bool` (machines_gen.go:358) -/
 def CanRecordCanary (admin : Bool) (nonnegative : Bool) (withinScale : Bool) : GoM Bool := do
   if !admin then
     return false
@@ -417,7 +426,7 @@ abbrev CanRecordCanary.spec : Prop :=
   ∀ (admin : Bool) (nonnegative : Bool) (withinScale : Bool),
     ⦃ True ⦄ CanRecordCanary admin nonnegative withinScale ⦃ fun result => (result = true) ↔ (((admin = true) ∧ (nonnegative = true)) ∧ (withinScale = true)) ⦄
 
-/-- `func CanReturnToolArtifact(readOK bool, sizeOK bool, digestOK bool) bool` (machines_gen.go:365) -/
+/-- `func CanReturnToolArtifact(readOK bool, sizeOK bool, digestOK bool) bool` (machines_gen.go:372) -/
 def CanReturnToolArtifact (readOK : Bool) (sizeOK : Bool) (digestOK : Bool) : GoM Bool := do
   if !readOK then
     return false
@@ -432,7 +441,7 @@ abbrev CanReturnToolArtifact.spec : Prop :=
   ∀ (readOK : Bool) (sizeOK : Bool) (digestOK : Bool),
     ⦃ True ⦄ CanReturnToolArtifact readOK sizeOK digestOK ⦃ fun result => (result = true) ↔ (((readOK = true) ∧ (sizeOK = true)) ∧ (digestOK = true)) ⦄
 
-/-- `func IsValidPeerConnectorSpec(transport string, zone string, auth string, owner string) bool` (machines_gen.go:381) -/
+/-- `func IsValidPeerConnectorSpec(transport string, zone string, auth string, owner string) bool` (machines_gen.go:388) -/
 def IsValidPeerConnectorSpec (transport : GoString) (zone : GoString) (auth : GoString) (owner : GoString) : GoM Bool := do
   if ((((((auth = (GoString.ofList [97, 112, 105, 95, 107, 101, 121])) ∨ (auth = (GoString.ofList [111, 97, 117, 116, 104, 50]))) ∨ (auth = (GoString.ofList [109, 116, 108, 115]))) ∨ (auth = (GoString.ofList [104, 109, 97, 99]))) ∨ (auth = (GoString.ofList [118, 101, 110, 100, 111, 114, 95, 99, 108, 105, 95, 108, 111, 103, 105, 110]))) ∨ (auth = (GoString.ofList [110, 111, 110, 101, 95, 108, 111, 111, 112, 98, 97, 99, 107]))) ∧ (((((transport = (GoString.ofList [118, 101, 110, 100, 111, 114, 95, 97, 112, 105])) ∨ (transport = (GoString.ofList [97, 50, 97]))) ∧ (zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ ((zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ ((¬ (owner = (default : GoString))) ∧ (auth = (GoString.ofList [118, 101, 110, 100, 111, 114, 95, 99, 108, 105, 95, 108, 111, 103, 105, 110])))))) ∨ (((transport = (GoString.ofList [115, 105, 103, 110, 101, 100, 95, 103, 97, 116, 101, 119, 97, 121])) ∧ ((zone = (GoString.ofList [116, 114, 117, 115, 116, 101, 100, 95, 108, 97, 110])) ∨ (zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])))) ∨ ((transport = (GoString.ofList [108, 111, 99, 97, 108])) ∧ ((zone = (GoString.ofList [116, 114, 117, 115, 116, 101, 100, 95, 108, 97, 110])) ∨ ((zone = (GoString.ofList [108, 111, 111, 112, 98, 97, 99, 107])) ∧ (auth = (GoString.ofList [110, 111, 110, 101, 95, 108, 111, 111, 112, 98, 97, 99, 107]))))))) then
     return true
@@ -443,7 +452,7 @@ abbrev IsValidPeerConnectorSpec.spec : Prop :=
   ∀ (transport : GoString) (zone : GoString) (auth : GoString) (owner : GoString),
     ⦃ True ⦄ IsValidPeerConnectorSpec transport zone auth owner ⦃ fun result => (result = true) ↔ (((((((auth = (GoString.ofList [97, 112, 105, 95, 107, 101, 121])) ∨ (auth = (GoString.ofList [111, 97, 117, 116, 104, 50]))) ∨ (auth = (GoString.ofList [109, 116, 108, 115]))) ∨ (auth = (GoString.ofList [104, 109, 97, 99]))) ∨ (auth = (GoString.ofList [118, 101, 110, 100, 111, 114, 95, 99, 108, 105, 95, 108, 111, 103, 105, 110]))) ∨ (auth = (GoString.ofList [110, 111, 110, 101, 95, 108, 111, 111, 112, 98, 97, 99, 107]))) ∧ (((((transport = (GoString.ofList [118, 101, 110, 100, 111, 114, 95, 97, 112, 105])) ∨ (transport = (GoString.ofList [97, 50, 97]))) ∧ (zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ ((zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ ((¬ (owner = (default : GoString))) ∧ (auth = (GoString.ofList [118, 101, 110, 100, 111, 114, 95, 99, 108, 105, 95, 108, 111, 103, 105, 110])))))) ∨ (((transport = (GoString.ofList [115, 105, 103, 110, 101, 100, 95, 103, 97, 116, 101, 119, 97, 121])) ∧ ((zone = (GoString.ofList [116, 114, 117, 115, 116, 101, 100, 95, 108, 97, 110])) ∨ (zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])))) ∨ ((transport = (GoString.ofList [108, 111, 99, 97, 108])) ∧ ((zone = (GoString.ofList [116, 114, 117, 115, 116, 101, 100, 95, 108, 97, 110])) ∨ ((zone = (GoString.ofList [108, 111, 111, 112, 98, 97, 99, 107])) ∧ (auth = (GoString.ofList [110, 111, 110, 101, 95, 108, 111, 111, 112, 98, 97, 99, 107])))))))) ⦄
 
-/-- `func CanPreparePeerDispatchEgress(enabled bool, transport string, zone string, inference string, channel string, runID string, requester string, owner string) bool` (machines_gen.go:389) -/
+/-- `func CanPreparePeerDispatchEgress(enabled bool, transport string, zone string, inference string, channel string, runID string, requester string, owner string) bool` (machines_gen.go:396) -/
 def CanPreparePeerDispatchEgress (enabled : Bool) (transport : GoString) (zone : GoString) (inference : GoString) (channel : GoString) (runID : GoString) (requester : GoString) (owner : GoString) : GoM Bool := do
   if enabled && (decide (((¬ (zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inference = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ ((channel = (GoString.ofList [97, 108, 108, 111, 119, 108, 105, 115, 116, 101, 100])) ∨ (channel = (GoString.ofList [115, 116, 97, 110, 100, 97, 114, 100]))))) ∧ ((¬ (transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112]))) ∨ ((¬ (runID = (default : GoString))) ∧ ((¬ (owner = (default : GoString))) ∧ (requester = owner)))))) then
     return true
@@ -454,7 +463,7 @@ abbrev CanPreparePeerDispatchEgress.spec : Prop :=
   ∀ (enabled : Bool) (transport : GoString) (zone : GoString) (inference : GoString) (channel : GoString) (runID : GoString) (requester : GoString) (owner : GoString),
     ⦃ True ⦄ CanPreparePeerDispatchEgress enabled transport zone inference channel runID requester owner ⦃ fun result => (result = true) ↔ ((enabled = true) ∧ (((¬ (zone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inference = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ ((channel = (GoString.ofList [97, 108, 108, 111, 119, 108, 105, 115, 116, 101, 100])) ∨ (channel = (GoString.ofList [115, 116, 97, 110, 100, 97, 114, 100]))))) ∧ ((¬ (transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112]))) ∨ ((¬ (runID = (default : GoString))) ∧ ((¬ (owner = (default : GoString))) ∧ (requester = owner)))))) ⦄
 
-/-- `func CanUpdatePeerDispatchEgress(prev string, next string, unchanged bool, eligible bool) bool` (machines_gen.go:397) -/
+/-- `func CanUpdatePeerDispatchEgress(prev string, next string, unchanged bool, eligible bool) bool` (machines_gen.go:404) -/
 def CanUpdatePeerDispatchEgress (prev : GoString) (next : GoString) (unchanged : Bool) (eligible : Bool) : GoM Bool := do
   if unchanged && ((decide ((next = (GoString.ofList [102, 97, 105, 108, 101, 100])) ∨ (next = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104])))) || ((decide (((prev = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110])) ∨ (prev = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∧ (((next = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110])) ∨ (next = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∨ (next = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100]))))) || eligible)) then
     return true
@@ -465,7 +474,7 @@ abbrev CanUpdatePeerDispatchEgress.spec : Prop :=
   ∀ (prev : GoString) (next : GoString) (unchanged : Bool) (eligible : Bool),
     ⦃ True ⦄ CanUpdatePeerDispatchEgress prev next unchanged eligible ⦃ fun result => (result = true) ↔ ((unchanged = true) ∧ (((next = (GoString.ofList [102, 97, 105, 108, 101, 100])) ∨ (next = (GoString.ofList [99, 97, 110, 99, 101, 108, 101, 100, 95, 98, 101, 102, 111, 114, 101, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ ((((prev = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110])) ∨ (prev = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∧ (((next = (GoString.ofList [100, 105, 115, 112, 97, 116, 99, 104, 101, 100, 95, 117, 110, 107, 110, 111, 119, 110])) ∨ (next = (GoString.ofList [114, 101, 99, 111, 110, 99, 105, 108, 101, 95, 114, 101, 113, 117, 105, 114, 101, 100]))) ∨ (next = (GoString.ofList [99, 111, 110, 102, 105, 114, 109, 101, 100])))) ∨ (eligible = true)))) ⦄
 
-/-- `func CanDecideApprovalRole(principalKind string, memberRole string, requiredRole string, actionScope string) bool` (machines_gen.go:405) -/
+/-- `func CanDecideApprovalRole(principalKind string, memberRole string, requiredRole string, actionScope string) bool` (machines_gen.go:412) -/
 def CanDecideApprovalRole (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString) : GoM Bool := do
   if (principalKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))) ∧ (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) ∨ ((¬ ((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))) ∧ (((requiredRole = (GoString.ofList [97, 100, 109, 105, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110])))) ∨ ((requiredRole = (GoString.ofList [109, 101, 109, 98, 101, 114])) ∧ (((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110]))) ∨ (memberRole = (GoString.ofList [109, 101, 109, 98, 101, 114]))))))) then
     return true
@@ -476,7 +485,7 @@ abbrev CanDecideApprovalRole.spec : Prop :=
   ∀ (principalKind : GoString) (memberRole : GoString) (requiredRole : GoString) (actionScope : GoString),
     ⦃ True ⦄ CanDecideApprovalRole principalKind memberRole requiredRole actionScope ⦃ fun result => (result = true) ↔ ((principalKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))) ∧ (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) ∨ ((¬ ((requiredRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))) ∧ (((requiredRole = (GoString.ofList [97, 100, 109, 105, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110])))) ∨ ((requiredRole = (GoString.ofList [109, 101, 109, 98, 101, 114])) ∧ (((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∨ (memberRole = (GoString.ofList [97, 100, 109, 105, 110]))) ∨ (memberRole = (GoString.ofList [109, 101, 109, 98, 101, 114])))))))) ⦄
 
-/-- `func CanAuthorizeApprovalInteractive(status string, decisionMode string, actionScope string, authAssurance string, riskBps int, deviceOwned bool, bioCap bool, visCap bool, proofLen int, challengeValid bool) bool` (machines_gen.go:413) -/
+/-- `func CanAuthorizeApprovalInteractive(status string, decisionMode string, actionScope string, authAssurance string, riskBps int, deviceOwned bool, bioCap bool, visCap bool, proofLen int, challengeValid bool) bool` (machines_gen.go:420) -/
 def CanAuthorizeApprovalInteractive (status : GoString) (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (riskBps : Int64) (deviceOwned : Bool) (bioCap : Bool) (visCap : Bool) (proofLen : Int64) (challengeValid : Bool) : GoM Bool := do
   if deviceOwned && (((decide (¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ ((decisionMode = (GoString.ofList [105, 110, 116, 101, 114, 97, 99, 116, 105, 118, 101])) ∧ ((riskBps ≥ 7500) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))))))) || ((decide ((authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99])) ∨ (authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102])))) && (bioCap && ((decide (proofLen ≥ 16)) && challengeValid)))) && ((decide (¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))) || ((decide (authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102]))) && visCap))) then
     return true
@@ -487,7 +496,7 @@ abbrev CanAuthorizeApprovalInteractive.spec : Prop :=
   ∀ (status : GoString) (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (riskBps : Int64) (deviceOwned : Bool) (bioCap : Bool) (visCap : Bool) (proofLen : Int64) (challengeValid : Bool),
     ⦃ True ⦄ CanAuthorizeApprovalInteractive status decisionMode actionScope authAssurance riskBps deviceOwned bioCap visCap proofLen challengeValid ⦃ fun result => (result = true) ↔ ((deviceOwned = true) ∧ (((¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ ((decisionMode = (GoString.ofList [105, 110, 116, 101, 114, 97, 99, 116, 105, 118, 101])) ∧ ((riskBps.toInt ≥ 7500) ∨ (((actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101]))))))) ∨ (((authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99])) ∨ (authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102]))) ∧ ((bioCap = true) ∧ ((proofLen.toInt ≥ 16) ∧ (challengeValid = true))))) ∧ ((¬ ((status = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100])) ∧ (actionScope = (GoString.ofList [116, 114, 117, 115, 116, 95, 99, 111, 114, 101, 95, 111, 118, 101, 114, 114, 105, 100, 101])))) ∨ ((authAssurance = (GoString.ofList [104, 97, 114, 100, 119, 97, 114, 101, 95, 98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 118, 105, 115, 117, 97, 108, 95, 100, 105, 102, 102])) ∧ (visCap = true))))) ⦄
 
-/-- `func CanAuthorizeApprovalDelegated(decisionMode string, actionScope string, authAssurance string, allowedActions string, runTaint string, policyActive bool, hasRun bool) bool` (machines_gen.go:421) -/
+/-- `func CanAuthorizeApprovalDelegated(decisionMode string, actionScope string, authAssurance string, allowedActions string, runTaint string, policyActive bool, hasRun bool) bool` (machines_gen.go:428) -/
 def CanAuthorizeApprovalDelegated (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (allowedActions : GoString) (runTaint : GoString) (policyActive : Bool) (hasRun : Bool) : GoM Bool := do
   if (decide (¬ (decisionMode = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121])))) || ((decide (authAssurance = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121]))) && ((decide ((((actionScope = (GoString.ofList [115, 99, 109, 95, 105, 115, 115, 117, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 112, 114]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101])))) && (policyActive && ((decide (¬ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101])))) || ((decide (allowedActions = (GoString.ofList [109, 101, 114, 103, 101, 95, 97, 110, 100, 95, 114, 101, 108, 101, 97, 115, 101]))) && (hasRun && (decide (¬ (runTaint = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108])))))))))) then
     return true
@@ -498,7 +507,7 @@ abbrev CanAuthorizeApprovalDelegated.spec : Prop :=
   ∀ (decisionMode : GoString) (actionScope : GoString) (authAssurance : GoString) (allowedActions : GoString) (runTaint : GoString) (policyActive : Bool) (hasRun : Bool),
     ⦃ True ⦄ CanAuthorizeApprovalDelegated decisionMode actionScope authAssurance allowedActions runTaint policyActive hasRun ⦃ fun result => (result = true) ↔ ((¬ (decisionMode = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121]))) ∨ ((authAssurance = (GoString.ofList [100, 101, 108, 101, 103, 97, 116, 101, 100, 95, 112, 111, 108, 105, 99, 121])) ∧ (((((actionScope = (GoString.ofList [115, 99, 109, 95, 105, 115, 115, 117, 101])) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 112, 114]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 109, 101, 114, 103, 101]))) ∨ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∧ ((policyActive = true) ∧ ((¬ (actionScope = (GoString.ofList [115, 99, 109, 95, 114, 101, 108, 101, 97, 115, 101]))) ∨ ((allowedActions = (GoString.ofList [109, 101, 114, 103, 101, 95, 97, 110, 100, 95, 114, 101, 108, 101, 97, 115, 101])) ∧ ((hasRun = true) ∧ (¬ (runTaint = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108])))))))))) ⦄
 
-/-- `func CanContinueBoundedScan(visited int, limit int) bool` (machines_gen.go:431) -/
+/-- `func CanContinueBoundedScan(visited int, limit int) bool` (machines_gen.go:438) -/
 def CanContinueBoundedScan (visited : Int64) (limit : Int64) : GoM Bool := do
   return decide (((visited ≥ 0) ∧ (limit ≥ 0)) ∧ (visited < limit))
 
@@ -507,7 +516,7 @@ abbrev CanContinueBoundedScan.spec : Prop :=
   ∀ (visited : Int64) (limit : Int64),
     ⦃ True ⦄ CanContinueBoundedScan visited limit ⦃ fun result => (result = true) ↔ (((visited.toInt ≥ 0) ∧ (limit.toInt ≥ 0)) ∧ (visited.toInt < limit.toInt)) ⦄
 
-/-- `func CanContinueProgressScan(visited int, limit int, overflowed bool) bool` (machines_gen.go:438) -/
+/-- `func CanContinueProgressScan(visited int, limit int, overflowed bool) bool` (machines_gen.go:445) -/
 def CanContinueProgressScan (visited : Int64) (limit : Int64) (overflowed : Bool) : GoM Bool := do
   return (((!overflowed) && (decide (visited ≥ 0))) && (decide (limit ≥ 0))) && (decide (visited < limit))
 
@@ -516,7 +525,7 @@ abbrev CanContinueProgressScan.spec : Prop :=
   ∀ (visited : Int64) (limit : Int64) (overflowed : Bool),
     ⦃ True ⦄ CanContinueProgressScan visited limit overflowed ⦃ fun result => (result = true) ↔ ((((¬ (overflowed = true)) ∧ (visited.toInt ≥ 0)) ∧ (limit.toInt ≥ 0)) ∧ (visited.toInt < limit.toInt)) ⦄
 
-/-- `func CanRetryStep(attempt int, maxAttempts int, retryable bool) bool` (machines_gen.go:445) -/
+/-- `func CanRetryStep(attempt int, maxAttempts int, retryable bool) bool` (machines_gen.go:452) -/
 def CanRetryStep (attempt : Int64) (maxAttempts : Int64) (retryable : Bool) : GoM Bool := do
   return ((retryable && (decide (attempt ≥ 0))) && (decide (maxAttempts ≥ 0))) && (decide (attempt < maxAttempts))
 
@@ -525,7 +534,7 @@ abbrev CanRetryStep.spec : Prop :=
   ∀ (attempt : Int64) (maxAttempts : Int64) (retryable : Bool),
     ⦃ True ⦄ CanRetryStep attempt maxAttempts retryable ⦃ fun result => (result = true) ↔ ((((retryable = true) ∧ (attempt.toInt ≥ 0)) ∧ (maxAttempts.toInt ≥ 0)) ∧ (attempt.toInt < maxAttempts.toInt)) ⦄
 
-/-- `func CanCompareReplayRuns(fpA string, fpB string) bool` (machines_gen.go:452) -/
+/-- `func CanCompareReplayRuns(fpA string, fpB string) bool` (machines_gen.go:459) -/
 def CanCompareReplayRuns (fpA : GoString) (fpB : GoString) : GoM Bool := do
   return decide ((fpA ≠ (default : GoString)) ∧ (fpA = fpB))
 
@@ -534,7 +543,7 @@ abbrev CanCompareReplayRuns.spec : Prop :=
   ∀ (fpA : GoString) (fpB : GoString),
     ⦃ True ⦄ CanCompareReplayRuns fpA fpB ⦃ fun result => (result = true) ↔ ((fpA ≠ (default : GoString)) ∧ (fpA = fpB)) ⦄
 
-/-- `func ClassifyReplayDecision(status string, stopReason string, denyDomain string) string` (machines_gen.go:459) -/
+/-- `func ClassifyReplayDecision(status string, stopReason string, denyDomain string) string` (machines_gen.go:466) -/
 def ClassifyReplayDecision (status : GoString) (stopReason : GoString) (denyDomain : GoString) : GoM GoString := do
   if status = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]) then
     return GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]
@@ -557,7 +566,7 @@ abbrev ClassifyReplayDecision.spec : Prop :=
   ∀ (status : GoString) (stopReason : GoString) (denyDomain : GoString),
     ⦃ True ⦄ ClassifyReplayDecision status stopReason denyDomain ⦃ fun result => (((((((result = (GoString.ofList [97, 112, 112, 114, 111, 118, 101, 100, 95, 99, 111, 109, 112, 108, 101, 116, 101, 100])) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 97, 112, 112, 114, 111, 118, 97, 108]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 98, 117, 100, 103, 101, 116]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 101, 103, 114, 101, 115, 115]))) ∨ (result = (GoString.ofList [100, 101, 110, 105, 101, 100, 95, 112, 101, 101, 114, 95, 100, 105, 115, 112, 97, 116, 99, 104]))) ∨ (result = (GoString.ofList [104, 97, 108, 116, 101, 100, 95, 108, 111, 111, 112]))) ∨ (result = (GoString.ofList [99, 97, 110, 99, 101, 108, 108, 101, 100]))) ∨ (result = (GoString.ofList [102, 97, 105, 108, 101, 100, 95, 111, 116, 104, 101, 114])) ⦄
 
-/-- `func CanPairDevice(actorKind string, deviceKind string, visualDiffCapable bool) bool` (machines_gen.go:485) -/
+/-- `func CanPairDevice(actorKind string, deviceKind string, visualDiffCapable bool) bool` (machines_gen.go:492) -/
 def CanPairDevice (actorKind : GoString) (deviceKind : GoString) (visualDiffCapable : Bool) : GoM Bool := do
   if (decide (actorKind = (GoString.ofList [104, 117, 109, 97, 110]))) && (!((decide (deviceKind = (GoString.ofList [98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 119, 101, 97, 114, 97, 98, 108, 101]))) && visualDiffCapable)) then
     return true
@@ -568,7 +577,7 @@ abbrev CanPairDevice.spec : Prop :=
   ∀ (actorKind : GoString) (deviceKind : GoString) (visualDiffCapable : Bool),
     ⦃ True ⦄ CanPairDevice actorKind deviceKind visualDiffCapable ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ (¬ ((deviceKind = (GoString.ofList [98, 105, 111, 109, 101, 116, 114, 105, 99, 95, 119, 101, 97, 114, 97, 98, 108, 101])) ∧ (visualDiffCapable = true)))) ⦄
 
-/-- `func CanConfigureOwnerPlaybook(actorKind string, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool` (machines_gen.go:493) -/
+/-- `func CanConfigureOwnerPlaybook(actorKind string, memberRole string, requireBiometric bool, maxRiskScoreBps int) bool` (machines_gen.go:500) -/
 def CanConfigureOwnerPlaybook (actorKind : GoString) (memberRole : GoString) (requireBiometric : Bool) (maxRiskScoreBps : Int64) : GoM Bool := do
   if (decide (actorKind = (GoString.ofList [104, 117, 109, 97, 110]))) && ((decide (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) && ((decide (maxRiskScoreBps ≥ 0)) && ((decide (maxRiskScoreBps ≤ 8999)) && (requireBiometric || (decide (maxRiskScoreBps < 2500)))))) then
     return true
@@ -579,7 +588,7 @@ abbrev CanConfigureOwnerPlaybook.spec : Prop :=
   ∀ (actorKind : GoString) (memberRole : GoString) (requireBiometric : Bool) (maxRiskScoreBps : Int64),
     ⦃ True ⦄ CanConfigureOwnerPlaybook actorKind memberRole requireBiometric maxRiskScoreBps ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∧ ((maxRiskScoreBps.toInt ≥ 0) ∧ ((maxRiskScoreBps.toInt ≤ 8999) ∧ ((requireBiometric = true) ∨ (maxRiskScoreBps.toInt < 2500)))))) ⦄
 
-/-- `func CanConfigureMergePolicy(actorKind string, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt int64, expiresAt int64) bool` (machines_gen.go:501) -/
+/-- `func CanConfigureMergePolicy(actorKind string, memberRole string, touchesTrustCore bool, maxDiffLines int, createdAt int64, expiresAt int64) bool` (machines_gen.go:508) -/
 def CanConfigureMergePolicy (actorKind : GoString) (memberRole : GoString) (touchesTrustCore : Bool) (maxDiffLines : Int64) (createdAt : Int64) (expiresAt : Int64) : GoM Bool := do
   if (decide (actorKind = (GoString.ofList [104, 117, 109, 97, 110]))) && ((decide (memberRole = (GoString.ofList [111, 119, 110, 101, 114]))) && ((!touchesTrustCore) && (decide ((maxDiffLines > 0) ∧ (((createdAt ≥ 0) ∧ (expiresAt > createdAt)) ∧ ((expiresAt - createdAt) ≤ 2592000)))))) then
     return true
@@ -590,7 +599,7 @@ abbrev CanConfigureMergePolicy.spec : Prop :=
   ∀ (actorKind : GoString) (memberRole : GoString) (touchesTrustCore : Bool) (maxDiffLines : Int64) (createdAt : Int64) (expiresAt : Int64),
     ⦃ True ⦄ CanConfigureMergePolicy actorKind memberRole touchesTrustCore maxDiffLines createdAt expiresAt ⦃ fun result => (result = true) ↔ ((actorKind = (GoString.ofList [104, 117, 109, 97, 110])) ∧ ((memberRole = (GoString.ofList [111, 119, 110, 101, 114])) ∧ ((¬ (touchesTrustCore = true)) ∧ ((maxDiffLines.toInt > 0) ∧ (((createdAt.toInt ≥ 0) ∧ (expiresAt.toInt > createdAt.toInt)) ∧ ((expiresAt.toInt - createdAt.toInt) ≤ 2592000)))))) ⦄
 
-/-- `func CanAllowExternalSpaceEgress(inferenceEgress string, channelEgress string) bool` (machines_gen.go:509) -/
+/-- `func CanAllowExternalSpaceEgress(inferenceEgress string, channelEgress string) bool` (machines_gen.go:516) -/
 def CanAllowExternalSpaceEgress (inferenceEgress : GoString) (channelEgress : GoString) : GoM Bool := do
   if (inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))) then
     return true
@@ -601,7 +610,7 @@ abbrev CanAllowExternalSpaceEgress.spec : Prop :=
   ∀ (inferenceEgress : GoString) (channelEgress : GoString),
     ⦃ True ⦄ CanAllowExternalSpaceEgress inferenceEgress channelEgress ⦃ fun result => (result = true) ↔ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101])))) ⦄
 
-/-- `func CanJoinSpaceMember(memberActive bool, trustZone string, transport string, inferenceEgress string, channelEgress string, editorMode string) bool` (machines_gen.go:517) -/
+/-- `func CanJoinSpaceMember(memberActive bool, trustZone string, transport string, inferenceEgress string, channelEgress string, editorMode string) bool` (machines_gen.go:524) -/
 def CanJoinSpaceMember (memberActive : Bool) (trustZone : GoString) (transport : GoString) (inferenceEgress : GoString) (channelEgress : GoString) (editorMode : GoString) : GoM Bool := do
   if memberActive && (decide (((¬ (trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))))) ∧ ((¬ ((trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101])))) ∧ (¬ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101]))))))) then
     return true
@@ -612,7 +621,7 @@ abbrev CanJoinSpaceMember.spec : Prop :=
   ∀ (memberActive : Bool) (trustZone : GoString) (transport : GoString) (inferenceEgress : GoString) (channelEgress : GoString) (editorMode : GoString),
     ⦃ True ⦄ CanJoinSpaceMember memberActive trustZone transport inferenceEgress channelEgress editorMode ⦃ fun result => (result = true) ↔ ((memberActive = true) ∧ (((¬ (trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100]))) ∨ ((inferenceEgress = (GoString.ofList [99, 108, 111, 117, 100, 95, 97, 108, 108, 111, 119, 101, 100])) ∧ (¬ (channelEgress = (GoString.ofList [110, 111, 110, 101]))))) ∧ ((¬ ((trustZone = (GoString.ofList [101, 120, 116, 101, 114, 110, 97, 108, 95, 99, 108, 111, 117, 100])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101])))) ∧ (¬ ((transport = (GoString.ofList [111, 102, 102, 105, 99, 105, 97, 108, 95, 104, 97, 114, 110, 101, 115, 115, 95, 97, 99, 112])) ∧ (editorMode = (GoString.ofList [119, 111, 114, 107, 115, 112, 97, 99, 101, 95, 119, 111, 114, 107, 116, 114, 101, 101]))))))) ⦄
 
-/-- `func CanSetChainEditor(update bool, had bool, assigned bool, bound bool, oldID string, newID string, role string, model string, family string, prev int64, next int64) bool` (machines_gen.go:525) -/
+/-- `func CanSetChainEditor(update bool, had bool, assigned bool, bound bool, oldID string, newID string, role string, model string, family string, prev int64, next int64) bool` (machines_gen.go:532) -/
 def CanSetChainEditor (update : Bool) (had : Bool) (assigned : Bool) (bound : Bool) (oldID : GoString) (newID : GoString) (role : GoString) (model : GoString) (family : GoString) (prev : Int64) (next : Int64) : GoM Bool := do
   if !(((assigned && (decide (role ≠ (GoString.ofList [108, 101, 97, 100, 95, 101, 100, 105, 116, 111, 114])))) || (assigned && (bound && (decide (family ≠ model))))) || (update && ((decide (next < prev)) || (((decide (had ≠ assigned)) || (assigned && (decide (oldID ≠ newID)))) && (decide (next ≤ prev)))))) then
     return true
@@ -623,7 +632,7 @@ abbrev CanSetChainEditor.spec : Prop :=
   ∀ (update : Bool) (had : Bool) (assigned : Bool) (bound : Bool) (oldID : GoString) (newID : GoString) (role : GoString) (model : GoString) (family : GoString) (prev : Int64) (next : Int64),
     ⦃ True ⦄ CanSetChainEditor update had assigned bound oldID newID role model family prev next ⦃ fun result => (result = true) ↔ (¬ ((((assigned = true) ∧ (role ≠ (GoString.ofList [108, 101, 97, 100, 95, 101, 100, 105, 116, 111, 114]))) ∨ ((assigned = true) ∧ ((bound = true) ∧ (family ≠ model)))) ∨ ((update = true) ∧ ((next.toInt < prev.toInt) ∨ (((¬ ((had = true) ↔ (assigned = true))) ∨ ((assigned = true) ∧ (oldID ≠ newID))) ∧ (next.toInt ≤ prev.toInt)))))) ⦄
 
-/-- `func CanSubmitReviewVerdict(reviewer bool, selfReview bool, familyMatch bool, approve bool, p0 bool, p1 bool) bool` (machines_gen.go:533) -/
+/-- `func CanSubmitReviewVerdict(reviewer bool, selfReview bool, familyMatch bool, approve bool, p0 bool, p1 bool) bool` (machines_gen.go:540) -/
 def CanSubmitReviewVerdict (reviewer : Bool) (selfReview : Bool) (familyMatch : Bool) (approve : Bool) (p0 : Bool) (p1 : Bool) : GoM Bool := do
   if (reviewer && (!selfReview)) && (familyMatch && (!(approve && (p0 || p1)))) then
     return true
@@ -634,7 +643,7 @@ abbrev CanSubmitReviewVerdict.spec : Prop :=
   ∀ (reviewer : Bool) (selfReview : Bool) (familyMatch : Bool) (approve : Bool) (p0 : Bool) (p1 : Bool),
     ⦃ True ⦄ CanSubmitReviewVerdict reviewer selfReview familyMatch approve p0 p1 ⦃ fun result => (result = true) ↔ (((reviewer = true) ∧ (¬ (selfReview = true))) ∧ ((familyMatch = true) ∧ (¬ ((approve = true) ∧ ((p0 = true) ∨ (p1 = true)))))) ⦄
 
-/-- `func CanWriteCollabRound(update bool, assigned bool, bound bool, recorded bool, lead string, chainLead string, family string, chainFamily string, model string, prior string) bool` (machines_gen.go:541) -/
+/-- `func CanWriteCollabRound(update bool, assigned bool, bound bool, recorded bool, lead string, chainLead string, family string, chainFamily string, model string, prior string) bool` (machines_gen.go:548) -/
 def CanWriteCollabRound (update : Bool) (assigned : Bool) (bound : Bool) (recorded : Bool) (lead : GoString) (chainLead : GoString) (family : GoString) (chainFamily : GoString) (model : GoString) (prior : GoString) : GoM Bool := do
   if !(update || (((!assigned) || (decide (lead ≠ chainLead))) || ((decide (family ≠ chainFamily)) || ((bound && (decide (family ≠ model))) || ((!bound) && (recorded && (decide (family ≠ prior)))))))) then
     return true
@@ -645,7 +654,7 @@ abbrev CanWriteCollabRound.spec : Prop :=
   ∀ (update : Bool) (assigned : Bool) (bound : Bool) (recorded : Bool) (lead : GoString) (chainLead : GoString) (family : GoString) (chainFamily : GoString) (model : GoString) (prior : GoString),
     ⦃ True ⦄ CanWriteCollabRound update assigned bound recorded lead chainLead family chainFamily model prior ⦃ fun result => (result = true) ↔ (¬ ((update = true) ∨ (((¬ (assigned = true)) ∨ (lead ≠ chainLead)) ∨ ((family ≠ chainFamily) ∨ (((bound = true) ∧ (family ≠ model)) ∨ ((¬ (bound = true)) ∧ ((recorded = true) ∧ (family ≠ prior)))))))) ⦄
 
-/-- `func CanBindAIPeerConnector(ai bool, bound bool, enabled bool, sameZone bool) bool` (machines_gen.go:549) -/
+/-- `func CanBindAIPeerConnector(ai bool, bound bool, enabled bool, sameZone bool) bool` (machines_gen.go:556) -/
 def CanBindAIPeerConnector (ai : Bool) (bound : Bool) (enabled : Bool) (sameZone : Bool) : GoM Bool := do
   if (!ai) || (bound && (enabled && sameZone)) then
     return true
@@ -656,7 +665,7 @@ abbrev CanBindAIPeerConnector.spec : Prop :=
   ∀ (ai : Bool) (bound : Bool) (enabled : Bool) (sameZone : Bool),
     ⦃ True ⦄ CanBindAIPeerConnector ai bound enabled sameZone ⦃ fun result => (result = true) ↔ ((¬ (ai = true)) ∨ ((bound = true) ∧ ((enabled = true) ∧ (sameZone = true)))) ⦄
 
-/-- `func CanBindACPOwner(acp bool, human bool) bool` (machines_gen.go:557) -/
+/-- `func CanBindACPOwner(acp bool, human bool) bool` (machines_gen.go:564) -/
 def CanBindACPOwner (acp : Bool) (human : Bool) : GoM Bool := do
   if (!acp) || human then
     return true
@@ -667,7 +676,7 @@ abbrev CanBindACPOwner.spec : Prop :=
   ∀ (acp : Bool) (human : Bool),
     ⦃ True ⦄ CanBindACPOwner acp human ⦃ fun result => (result = true) ↔ ((¬ (acp = true)) ∨ (human = true)) ⦄
 
-/-- `func CanAssignProjectRole(owner bool, admin bool, human bool) bool` (machines_gen.go:565) -/
+/-- `func CanAssignProjectRole(owner bool, admin bool, human bool) bool` (machines_gen.go:572) -/
 def CanAssignProjectRole (owner : Bool) (admin : Bool) (human : Bool) : GoM Bool := do
   if (!(owner || admin)) || human then
     return true
@@ -678,7 +687,7 @@ abbrev CanAssignProjectRole.spec : Prop :=
   ∀ (owner : Bool) (admin : Bool) (human : Bool),
     ⦃ True ⦄ CanAssignProjectRole owner admin human ⦃ fun result => (result = true) ↔ ((¬ ((owner = true) ∨ (admin = true))) ∨ (human = true)) ⦄
 
-/-- `func CanMutateProjectOwner(owner bool, remains bool, sameProject bool, other bool) bool` (machines_gen.go:573) -/
+/-- `func CanMutateProjectOwner(owner bool, remains bool, sameProject bool, other bool) bool` (machines_gen.go:580) -/
 def CanMutateProjectOwner (owner : Bool) (remains : Bool) (sameProject : Bool) (other : Bool) : GoM Bool := do
   if (!owner) || ((remains && sameProject) || other) then
     return true
@@ -689,7 +698,7 @@ abbrev CanMutateProjectOwner.spec : Prop :=
   ∀ (owner : Bool) (remains : Bool) (sameProject : Bool) (other : Bool),
     ⦃ True ⦄ CanMutateProjectOwner owner remains sameProject other ⦃ fun result => (result = true) ↔ ((¬ (owner = true)) ∨ (((remains = true) ∧ (sameProject = true)) ∨ (other = true))) ⦄
 
-/-- `func ShouldYankRelease(stage string, status string) bool` (machines_gen.go:581) -/
+/-- `func ShouldYankRelease(stage string, status string) bool` (machines_gen.go:588) -/
 def ShouldYankRelease (stage : GoString) (status : GoString) : GoM Bool := do
   if (stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∧ ((status = (GoString.ofList [104, 97, 115, 104, 95, 109, 105, 115, 109, 97, 116, 99, 104])) ∨ (status = (GoString.ofList [100, 111, 119, 110, 108, 111, 97, 100, 95, 102, 97, 105, 108, 101, 100]))) then
     return true
@@ -700,7 +709,7 @@ abbrev ShouldYankRelease.spec : Prop :=
   ∀ (stage : GoString) (status : GoString),
     ⦃ True ⦄ ShouldYankRelease stage status ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∧ ((status = (GoString.ofList [104, 97, 115, 104, 95, 109, 105, 115, 109, 97, 116, 99, 104])) ∨ (status = (GoString.ofList [100, 111, 119, 110, 108, 111, 97, 100, 95, 102, 97, 105, 108, 101, 100])))) ⦄
 
-/-- `func MatchesReleaseRecheck(yank bool, prevStage string, prevSmoke string, stage string, smoke string) bool` (machines_gen.go:589) -/
+/-- `func MatchesReleaseRecheck(yank bool, prevStage string, prevSmoke string, stage string, smoke string) bool` (machines_gen.go:596) -/
 def MatchesReleaseRecheck (yank : Bool) (prevStage : GoString) (prevSmoke : GoString) (stage : GoString) (smoke : GoString) : GoM Bool := do
   if (yank && (decide ((stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ∧ (smoke = (GoString.ofList [121, 97, 110, 107, 101, 100]))))) || ((!yank) && (decide ((stage = prevStage) ∧ (smoke = prevSmoke)))) then
     return true
@@ -711,7 +720,7 @@ abbrev MatchesReleaseRecheck.spec : Prop :=
   ∀ (yank : Bool) (prevStage : GoString) (prevSmoke : GoString) (stage : GoString) (smoke : GoString),
     ⦃ True ⦄ MatchesReleaseRecheck yank prevStage prevSmoke stage smoke ⦃ fun result => (result = true) ↔ (((yank = true) ∧ ((stage = (GoString.ofList [121, 97, 110, 107, 101, 100])) ∧ (smoke = (GoString.ofList [121, 97, 110, 107, 101, 100])))) ∨ ((¬ (yank = true)) ∧ ((stage = prevStage) ∧ (smoke = prevSmoke)))) ⦄
 
-/-- `func ReleaseReceiptsFrozen(stage string, stamped bool) bool` (machines_gen.go:597) -/
+/-- `func ReleaseReceiptsFrozen(stage string, stamped bool) bool` (machines_gen.go:604) -/
 def ReleaseReceiptsFrozen (stage : GoString) (stamped : Bool) : GoM Bool := do
   if (decide (stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100]))) || stamped then
     return true
@@ -722,7 +731,7 @@ abbrev ReleaseReceiptsFrozen.spec : Prop :=
   ∀ (stage : GoString) (stamped : Bool),
     ⦃ True ⦄ ReleaseReceiptsFrozen stage stamped ⦃ fun result => (result = true) ↔ ((stage = (GoString.ofList [112, 117, 98, 108, 105, 115, 104, 101, 100])) ∨ (stamped = true)) ⦄
 
-/-- `func ValidSnapshotEvent(found bool, sameProject bool, source bool, within bool) bool` (machines_gen.go:616) -/
+/-- `func ValidSnapshotEvent(found bool, sameProject bool, source bool, within bool) bool` (machines_gen.go:623) -/
 def ValidSnapshotEvent (found : Bool) (sameProject : Bool) (source : Bool) (within : Bool) : GoM Bool := do
   if found && (sameProject && (source && within)) then
     return true
@@ -733,7 +742,7 @@ abbrev ValidSnapshotEvent.spec : Prop :=
   ∀ (found : Bool) (sameProject : Bool) (source : Bool) (within : Bool),
     ⦃ True ⦄ ValidSnapshotEvent found sameProject source within ⦃ fun result => (result = true) ↔ ((found = true) ∧ ((sameProject = true) ∧ ((source = true) ∧ (within = true)))) ⦄
 
-/-- `func CanConsultMCP(peer bool, model bool, run bool, tokens bool) bool` (machines_gen.go:624) -/
+/-- `func CanConsultMCP(peer bool, model bool, run bool, tokens bool) bool` (machines_gen.go:631) -/
 def CanConsultMCP (peer : Bool) (model : Bool) (run : Bool) (tokens : Bool) : GoM Bool := do
   if peer && (model && (run && tokens)) then
     return true
@@ -744,7 +753,7 @@ abbrev CanConsultMCP.spec : Prop :=
   ∀ (peer : Bool) (model : Bool) (run : Bool) (tokens : Bool),
     ⦃ True ⦄ CanConsultMCP peer model run tokens ⦃ fun result => (result = true) ↔ ((peer = true) ∧ ((model = true) ∧ ((run = true) ∧ (tokens = true)))) ⦄
 
-/-- `func CanScheduleMCP(automation bool, slot bool, encoded bool, bounded bool) bool` (machines_gen.go:632) -/
+/-- `func CanScheduleMCP(automation bool, slot bool, encoded bool, bounded bool) bool` (machines_gen.go:639) -/
 def CanScheduleMCP (automation : Bool) (slot : Bool) (encoded : Bool) (bounded : Bool) : GoM Bool := do
   if automation && (slot && (encoded && bounded)) then
     return true
@@ -755,7 +764,7 @@ abbrev CanScheduleMCP.spec : Prop :=
   ∀ (automation : Bool) (slot : Bool) (encoded : Bool) (bounded : Bool),
     ⦃ True ⦄ CanScheduleMCP automation slot encoded bounded ⦃ fun result => (result = true) ↔ ((automation = true) ∧ ((slot = true) ∧ ((encoded = true) ∧ (bounded = true)))) ⦄
 
-/-- `func CanCollectMCP(valid bool, caller bool, project bool, active bool) bool` (machines_gen.go:640) -/
+/-- `func CanCollectMCP(valid bool, caller bool, project bool, active bool) bool` (machines_gen.go:647) -/
 def CanCollectMCP (valid : Bool) (caller : Bool) (project : Bool) (active : Bool) : GoM Bool := do
   if valid && (caller && (project && active)) then
     return true
@@ -766,7 +775,7 @@ abbrev CanCollectMCP.spec : Prop :=
   ∀ (valid : Bool) (caller : Bool) (project : Bool) (active : Bool),
     ⦃ True ⦄ CanCollectMCP valid caller project active ⦃ fun result => (result = true) ↔ ((valid = true) ∧ ((caller = true) ∧ ((project = true) ∧ (active = true)))) ⦄
 
-/-- `func ResolveStreamResumeCursor(queryOK bool, headerOK bool, consistent bool) bool` (machines_gen.go:648) -/
+/-- `func ResolveStreamResumeCursor(queryOK bool, headerOK bool, consistent bool) bool` (machines_gen.go:655) -/
 def ResolveStreamResumeCursor (queryOK : Bool) (headerOK : Bool) (consistent : Bool) : GoM Bool := do
   if queryOK && (headerOK && consistent) then
     return true

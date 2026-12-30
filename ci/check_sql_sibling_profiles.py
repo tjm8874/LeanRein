@@ -102,10 +102,10 @@ def rollback_probe(con):
     # RAISE(FAIL) leaves the first row changed, RAISE(ROLLBACK) loses the marker.
     con.execute("SAVEPOINT multi")
     con.execute("INSERT INTO snapshot_locks VALUES ('before',1)")
-    con.execute(INSERT, ("settled", 2, 0))
-    con.execute(INSERT.replace("'r'", "'second'"), ("reserved", 2, 0))
+    con.execute(INSERT, ("reserved", 2, 0))
+    con.execute(INSERT.replace("'r'", "'second'"), ("reserved", 0, 0))
     try:
-        con.execute("UPDATE usage_ledger SET settled_micro_usd=1")
+        con.execute("UPDATE usage_ledger SET state='settled',settled_micro_usd=1")
     except sqlite3.IntegrityError as err:
         if "usage_ledger joint invariant" not in str(err):
             raise
@@ -126,7 +126,10 @@ def matrix(con, rows):
             con.execute("INSERT INTO snapshot_locks VALUES ('before',1)")
             if route != "INSERT":
                 seed = state if route == "amount" else "reserved"
-                con.execute(INSERT, (seed, cap, cap if seed == "settled_uncancelable_unknown" else 0))
+                # Seed a valid terminal charge for the same-state no-op. A change to
+                # an already paid amount is exercised separately below.
+                initial = cap if seed == "settled_uncancelable_unknown" else min(paid, cap) if seed == "settled" else 0
+                con.execute(INSERT, (seed, cap, initial))
             before = con.execute("SELECT state,reserved_micro_usd,settled_micro_usd FROM usage_ledger").fetchall()
             try:
                 if route == "INSERT":
@@ -218,6 +221,55 @@ def run(schema, cte, rows, *, check_abort=True):
         return result
 
 
+def hold_updates(schema, vectors):
+    """#255: run both UPDATE shapes and the conflict arm against a real existing hold."""
+    mismatches = []
+    with contextlib.closing(sqlite3.connect(":memory:", isolation_level=None)) as con:
+        con.executescript(schema)
+        for mode, amount, expected in vectors:
+            con.execute("SAVEPOINT hold")
+            seed = ("reserved", 2, 0) if mode == "reserved" else ("settled_uncancelable_unknown", 2, 2)
+            con.execute(INSERT, seed)
+            change = "reserved_micro_usd=?, settled_micro_usd=?"
+            prefix = "UPDATE usage_ledger SET "
+            if mode == "reserved":
+                change += ", state='settled_uncancelable_unknown'"
+            elif mode == "upsert":
+                prefix = INSERT.replace("?,?,?", "'reserved',2,0") + " ON CONFLICT(reservation_id) DO UPDATE SET "
+            try:
+                con.execute(prefix + change, (amount, amount))
+                ok = True
+            except sqlite3.IntegrityError as exc:
+                if "usage_ledger joint invariant" not in str(exc):
+                    raise
+                ok = False
+            after = con.execute("SELECT state,reserved_micro_usd,settled_micro_usd FROM usage_ledger").fetchall()
+            assert after == ([("settled_uncancelable_unknown", amount, amount)] if ok else [seed])
+            if ok != expected:
+                mismatches.append((mode, amount))
+            con.execute("ROLLBACK TO hold")
+            con.execute("RELEASE hold")
+    return mismatches
+
+
+def check_holds(schema, mutate=False):
+    vectors = [(mode, int(amount), ok == "true") for mode, amount, ok in
+               (line.split("|") for line in oracle("hold-updates"))]
+    assert len(set(vectors)) == 12 and sum(v[2] for v in vectors) == 3
+    assert not hold_updates(schema, vectors)
+    if mutate:
+        clause = "NEW.reserved_micro_usd != OLD.reserved_micro_usd"
+        assert schema.count(clause) == 1
+        for condition, modes in [
+            ("0", {"reserved", "settled_uncancelable_unknown", "upsert"}),
+            ("OLD.state != 'reserved'", {"reserved"}),
+            ("OLD.state = 'reserved'", {"settled_uncancelable_unknown", "upsert"}),
+        ]:
+            weakened = schema.replace(clause, f"({condition} AND {clause})")
+            assert set(hold_updates(weakened, vectors)) == {(m, a) for m in modes for a in (0, 1, 3)}
+        print("[Gate 3] #255 reservation guard mutants killed: 9/3/6 divergences")
+
+
 def self_test(cte, rows, expected):
     for state in ("reserved", "settled_uncancelable_unknown"):
         clause = next(line for line in SCHEMA.splitlines() if line.startswith(f"  OR (NEW.state = '{state}' AND NEW.settled_micro_usd !="))
@@ -256,6 +308,7 @@ def main():
     rows = [(s, int(c), int(p), ok == "true") for s, c, p, ok in (r.split("|") for r in oracle("usage-vectors"))]
     expected = [r[3] for r in rows]
     assert len({r[:3] for r in rows}) == 48 and sum(expected) == 15
+    check_holds(SCHEMA)
     compiled = compiled_guards(SCHEMA, sources, groups)
     actual = run(SCHEMA, cte, rows)
     for name, table, op, columns, validation in groups:

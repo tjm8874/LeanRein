@@ -1,8 +1,10 @@
 """Gate 2G — detect changes even when file counts and percentages stay flat."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from check_audit import SQL_GEN_BEGIN, SQL_GEN_END, count_human_sql_lines
 from measure_lean_coverage import (
+    LeanSpecIndex, find_verified_theorems_in_doc, measure_repository,
     _classify_candidate_file as classify, _sql_generated_line_set, compute_scope_drift, parse_sql_file,
 )
 
@@ -62,3 +64,35 @@ def sql_boundaries():
 
 
 sql_boundaries()
+
+# #252: ordinary prose and unknown namespaces are not theorem citations.
+index = LeanSpecIndex(None, theorems={"bounded", "McpBoundary.bounded", "LeanRein.McpBoundary.bounded"},
+                      short_theorems={"bounded"})
+for word in ("bounded", "capped", "Unknown.bounded", "wrong.LeanRein.McpBoundary.bounded"):
+    assert not find_verified_theorems_in_doc(f"settlements are {word} by reserved_micro_usd", index)
+for citation in ("theorem bounded", "lemma bounded", "McpBoundary.bounded", "LeanRein.McpBoundary.bounded"):
+    assert find_verified_theorems_in_doc(citation + ".", index) == [citation.split()[-1]]
+
+# Exercise the Go AST and the report, including ranking and literal counts.
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    store = root / "internal/store"
+    store.mkdir(parents=True)
+    (store / "other.go").write_text("package store\nfunc Other(n int) bool { if n > 75 { return true }; return false }\n")
+    reports = []
+    for word in ("bounded", "capped"):
+        (store / "ledger.go").write_text(f"""package store
+// Settlements are {word} by reserved_micro_usd.
+func Finish(n int) int {{
+    if n > 123 {{ return 123 }}
+    if n < 42 {{ return 42 }}
+    return n
+}}
+""")
+        reports.append(measure_repository(root, spec_dir=Path(__file__).resolve().parents[1] / "spec",
+                                          critical_globs=["internal/store/**"], require_go_ast=True,
+                                          top_hotspots=100))
+    decisions = reports[0]["critical_domain"]["decisions"]
+    assert decisions["branches"]["unverified"] == 3 and decisions["unverified_magic_literals"] > 0, decisions
+    assert len(reports[0]["top_unverified_hotspots"]) == 2
+    assert reports[0] == reports[1], "prose changed branch coverage, literals or hotspot ranking"

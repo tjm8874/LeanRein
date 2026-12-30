@@ -235,6 +235,8 @@ func (s *Store) migrateLegacyIfKnownUnlocked(ctx context.Context) error {
 			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sqlText)))
 			if trg == policy.CanonicalTriggers && (snapshot225SHA[name] == digest || name == "topic_share_item_bounds_upd" && digest == snapshotUpdate220SHA) {
 				recent++ // #220 and #225 used the same INSERT guard.
+			} else if trg == policy.CanonicalTriggers && name == "usage_ledger_joint_invariant_guard" && digest == usageUpdateBefore255 {
+				// Only this one guard changed since #236. The INSERT guard must still match.
 			} else if trg == policy.CanonicalTriggers && usageBefore236[name] == digest {
 				usage++
 			} else if previousSnapshotSHA[name] == digest {

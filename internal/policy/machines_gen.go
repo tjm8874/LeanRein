@@ -141,6 +141,13 @@ func CanTransitionUsageState(from, to string) bool {
 	return false
 }
 
+// CanSettleUsage checks the original authorization and the final charge (#255).
+//
+//lean:ensures result == (paid >= 0 && paid <= reserved && (((state == "reserved" || state == "refunded") && paid == 0) || state == "settled" || (state == "settled_uncancelable_unknown" && paid == reserved)))
+func CanSettleUsage(reserved, paid int64, state string) bool {
+	return paid >= 0 && paid <= reserved && ((state == "reserved" && paid == 0) || state == "settled" || (state == "settled_uncancelable_unknown" && paid == reserved) || (state == "refunded" && paid == 0))
+}
+
 // CanRefundLedgerForEffect enforces the Lean SSOTIr PeerDispatchJointState invariant (#134):
 // a usage_ledger reservation linked to a confirmed or reconcile_required external_effect must never be refunded.
 //

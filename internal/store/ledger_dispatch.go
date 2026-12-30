@@ -131,3 +131,10 @@ func (s *Store) checkPeerUpdateTx(ctx context.Context, tx *sql.Tx, id, next stri
 	}
 	return nil
 }
+
+// An unbound reservation can still settle on its own. A pending dispatch
+// must settle in the same transaction as its own effect (#247).
+const settlementLookup = `SELECT reserved_micro_usd, state, chain_id FROM usage_ledger
+ WHERE reservation_id = ? AND NOT EXISTS (
+ SELECT 1 FROM external_effects WHERE external_receipt_id GLOB 'res:*' AND external_receipt_id = 'res:' || usage_ledger.reservation_id
+ AND effect_id IS NOT NULLIF(?, ''))`

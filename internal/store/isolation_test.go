@@ -18,8 +18,9 @@ const splitRead = false
 const historyEffect = "INSERT INTO external_effects(effect_id,project_id,run_id,run_id_audit,session_id_audit,target_kind,target_ref,effect_idempotency_key,canonical_req_sha256,approval_id,status,updated_at) VALUES (?,'default',?,?,'sess-default','scm_issue','ref',?,'hash',?,?,1)"
 const historyApproval = "INSERT INTO approvals(approval_id,project_id,run_id,run_id_audit,requested_by_principal,tool_name,side_effect_class,target_resource,canonical_args_hash,command_preview,summary_sha256,risk_score_bps,idle_expires_at,hard_expires_at,status) VALUES (?,'default',?,?,'human:owner','t','write_external','ref','hash','cmd','sha',100,9999999998,9999999999,?)"
 
+// Use the unit counter for repeated increments. A terminal charge is immutable (#258).
 var versionQuery = []string{
-	"SELECT settled_micro_usd FROM usage_ledger WHERE reservation_id='r'",
+	"SELECT input_units FROM usage_ledger WHERE reservation_id='r'",
 	"SELECT coalesce(lease_expires_at,0) FROM external_effects WHERE effect_id='lease'",
 	"SELECT count(*) FROM approvals WHERE consumed_by_effect_id IS NOT NULL",
 }
@@ -77,7 +78,7 @@ func historyClient(ctx context.Context, c *sql.Conn, id int, clock *atomic.Int64
 	var err error
 	switch k {
 	case 0:
-		_, err = c.ExecContext(ctx, "UPDATE usage_ledger SET state='settled', settled_micro_usd=? WHERE reservation_id='r'", old+1)
+		_, err = c.ExecContext(ctx, "UPDATE usage_ledger SET input_units=? WHERE reservation_id='r'", old+1)
 	case 1:
 		_, err = c.ExecContext(ctx, "UPDATE external_effects SET lease_expires_at=? WHERE effect_id='lease'", old+1)
 	case 2:

@@ -20,6 +20,8 @@ import LeanRein.GoRefinement
 import LeanRein.SQLTriggerSpec
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
+import LeanRein.HoldLifecycleSpec
+import LeanRein.CheckpointResumeContract
 import LeanRein.StatementAbort
 import LeanRein.Gen.Policy
 import LeanRein.Proofs.Policy
@@ -128,6 +130,30 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/ProtocolComposition.lean"
       declName := "LeanRein.ProtocolComposition.mask_roundtrip"
       summary := "ProtocolComposition mask roundtrip" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.update_preserves_authorization"
+      summary := "Updates preserve the originally authorized amount" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.unknown_charges_original"
+      summary := "Unknown outcomes consume the original reservation" }
+  , { file := "spec/LeanRein/RelationalSqlSpec.lean"
+      declName := "LeanRein.RelationalSqlSpec.paid_contribution"
+      summary := "Only settled rows contribute a nonzero charge" }
+  , { file := "spec/LeanRein/HoldLifecycleSpec.lean"
+      declName := "LeanRein.HoldLifecycleSpec.no_over_capture"
+      summary := "A capture cannot exceed its hold" }
+  , { file := "spec/LeanRein/HoldLifecycleSpec.lean"
+      declName := "LeanRein.HoldLifecycleSpec.terminal_hold_irreversible"
+      summary := "Terminal holds cannot be charged or recovered again" }
+  , { file := "spec/LeanRein/HoldLifecycleSpec.lean"
+      declName := "LeanRein.HoldLifecycleSpec.idempotent_retry_preserves_state"
+      summary := "Repeated capture and lease recovery preserve balances" }
+  , { file := "spec/LeanRein/CheckpointResumeContract.lean"
+      declName := "LeanRein.CheckpointResumeContract.once"
+      summary := "A parked request can resume only once" }
+  , { file := "spec/LeanRein/CheckpointResumeContract.lean"
+      declName := "LeanRein.CheckpointResumeContract.stale"
+      summary := "A different approval cannot resume the parked request" }
   , { file := "spec/LeanRein/RelationalSqlSpec.lean"
       declName := "LeanRein.RelationalSqlSpec.Derivation.exact_closure"
       summary := "Derivation.exact closure" }
@@ -434,6 +460,9 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.fsm_usage_ledger_reserved_only"
       summary := "Machine-extracted go2lean CanTransitionUsageState refines usage_ledger.state reserved-only FSM (#134)" }
+  , { file := "spec/LeanRein/Bridge/Policy.lean"
+      declName := "LeanRein.Bridge.settlement_amount_sound"
+      summary := "Extracted Go settlement amounts obey the reservation and state constraints" }
   , { file := "spec/LeanRein/Bridge/Policy.lean"
       declName := "LeanRein.Bridge.peer_joint_refund_guard_sound"
       summary := "Machine-extracted go2lean CanRefundLedgerForEffect refines PeerDispatchJointState no-refund guard (#134)" }

@@ -492,6 +492,7 @@ CREATE TABLE external_effects (
   status                  TEXT NOT NULL CHECK (status IN ('prepared','canceled_before_dispatch','dispatched_unknown','confirmed','failed','reconcile_required')),
   updated_at              INTEGER NOT NULL
 );
+CREATE INDEX idx_effect_reservation ON external_effects(external_receipt_id) WHERE external_receipt_id GLOB 'res:*';
 -- (#138) Partial index for usage_ledger_joint_invariant_guard: O(log E) lookup instead of O(E) full scan.
 CREATE INDEX idx_external_effects_receipt_joint_guard
   ON external_effects(external_receipt_id)
@@ -1273,6 +1274,8 @@ WHEN NEW.settled_micro_usd < 0
   OR (NEW.state = 'reserved' AND NEW.settled_micro_usd != 0)
   OR (NEW.state = 'refunded' AND NEW.settled_micro_usd != 0)
   OR (NEW.state = 'settled_uncancelable_unknown' AND NEW.settled_micro_usd != NEW.reserved_micro_usd)
+  OR NEW.reserved_micro_usd != OLD.reserved_micro_usd
+  OR (OLD.state = 'settled' AND NEW.settled_micro_usd != OLD.settled_micro_usd)
   OR EXISTS (SELECT 1 FROM external_effects e WHERE NEW.state = 'refunded' AND e.external_receipt_id IN ('res:' || NEW.reservation_id, 'settled_unknown:' || NEW.reservation_id, 'reconciled:' || NEW.reservation_id)
            AND e.status IN ('confirmed', 'reconcile_required'))
 BEGIN
