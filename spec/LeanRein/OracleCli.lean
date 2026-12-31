@@ -12,6 +12,7 @@ import LeanRein.Isolation
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
 import LeanRein.HoldLifecycleSpec
+import LeanRein.ViewSerializabilitySpec
 import LeanRein.CheckpointResumeContract
 
 /-!
@@ -493,6 +494,12 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | ["hold-updates"] =>
     for line in HoldLifecycleSpec.updateVectors do IO.println line
+    return 0
+  | ["hold-confirm"] =>
+    for line in HoldLifecycleSpec.confirmVectors do IO.println line
+    return 0
+  | ["views"] =>
+    for line in ViewSerializabilitySpec.vectors do IO.println line
     return 0
   | ["hold-leases"] =>
     for line in HoldLifecycleSpec.leaseVectors do IO.println line

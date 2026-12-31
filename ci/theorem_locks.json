@@ -479,6 +479,10 @@
     "closure_sha256": "cc64517afb56873a3253662e2ad9c31720950bd556de31e51ce7b7d5e9122f84",
     "statement_sha256": "9b25797c05704e573b1106931d7e605ae512d7f6a534d0bdc4c45fa9ffd7d45d"
   },
+  "LeanRein.HoldLifecycleSpec.expired_confirmation": {
+    "closure_sha256": "9dca83bc8d1288c7d67ee65d44be0b49d0e6789fec3d09d95db37d1d2aac517e",
+    "statement_sha256": "3ab84f0d458112848f9e1f0229027e9c9f1b51083b9cdf6c763c292e7598e1e7"
+  },
   "LeanRein.HoldLifecycleSpec.idempotent_retry_preserves_state": {
     "closure_sha256": "1b111fafc468d266f596d7d9c6ec365792bf6bd694c2819d3506436706d32e0d",
     "statement_sha256": "ae43cc1f7b674c15aaed4d39d44ff029f32698671edd71c5346f26c446ba915f"
@@ -490,6 +494,10 @@
   "LeanRein.HoldLifecycleSpec.terminal_hold_irreversible": {
     "closure_sha256": "d7cae45762fa6a2412913485b6b2c5e10e5b30f4d52afc159cb34ddd7662efd2",
     "statement_sha256": "cba26024a852a2272747fa2ba62466cb1cdaf4c82b062e2dbfce75bcc31f1de7"
+  },
+  "LeanRein.HoldLifecycleSpec.timely_confirmation": {
+    "closure_sha256": "b7ce6f2b27915e03e47937cde4bde6dcaf69a8553d8d5b21f366ace814018959",
+    "statement_sha256": "3ad536d7de1d76c2caa37b8ce38fbd765d7c761f99510515edb3f39b39819d32"
   },
   "LeanRein.Isolation.checker_exact": {
     "closure_sha256": "9d9a173f76c099ae1f3136bfe5e09abfbd8888a17fe2764f426e9585e6c3f0b5",
@@ -1026,6 +1034,14 @@
   "LeanRein.StreamReplayLts.empty_sync": {
     "closure_sha256": "8ab21c658e69812e6d6b3d465cdaa1d1dde27d65f30cf01e9a1f4674876d11b4",
     "statement_sha256": "3a93b3d336805b5eb6476c3f6bc0d42755b6868d14a25d9c3a9002cbec72f9a0"
+  },
+  "LeanRein.ViewSerializabilitySpec.exact_view": {
+    "closure_sha256": "799d4a70ba32273724b3b2552a305884836d715e3e0950ddf437825e58018a5c",
+    "statement_sha256": "7d85680a9424683dd0226d11c78059a0d150a1999a196f63ed63383278164d5a"
+  },
+  "LeanRein.ViewSerializabilitySpec.split_read": {
+    "closure_sha256": "3df8efd90ac191e54bf126831c622aba5d9e8a86539a7ed09c5421e016134823",
+    "statement_sha256": "d9c709ec707ecff16e94f48b7e432f223bba82c18daa051f826a78937e0115c7"
   },
   "LeanRein.WebPilot.login_active": {
     "closure_sha256": "557fb952984c39f821db0798ecde97728dda93c881af3c2ba5e79585d9370021",

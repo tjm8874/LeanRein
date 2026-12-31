@@ -173,16 +173,16 @@ def _replay_trace_sqlite(cap: int, events: list[str], inject_split_tx_mutant: bo
             con.execute("BEGIN")
             con.execute("UPDATE external_effects SET status='reconcile_required', updated_at=? WHERE status='prepared' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?", (now, now))
             pairs = con.execute(
-                "SELECT e.effect_id, u.reservation_id FROM external_effects e "
+                "SELECT DISTINCT u.reservation_id FROM external_effects e "
                 "JOIN usage_ledger u ON u.reservation_id = SUBSTR(e.external_receipt_id, 5) "
                 "WHERE e.status='dispatched_unknown' AND e.lease_expires_at IS NOT NULL AND e.lease_expires_at < ? "
                 "AND u.reservation_id <> '' AND e.external_receipt_id = 'res:' || u.reservation_id AND u.state='reserved'",
                 (now,),
             ).fetchall()
-            for ef, rid in pairs:
+            for (rid,) in pairs:
                 res_amt = con.execute("SELECT reserved_micro_usd FROM usage_ledger WHERE reservation_id=?", (rid,)).fetchone()[0]
                 con.execute("UPDATE usage_ledger SET state='settled_uncancelable_unknown', settled_micro_usd=? WHERE reservation_id=? AND state='reserved'", (res_amt, rid))
-                con.execute("UPDATE external_effects SET status='reconcile_required', external_receipt_id=?, updated_at=? WHERE effect_id=?", ("reconciled:" + rid, now, ef))
+                con.execute("UPDATE external_effects SET status='reconcile_required', external_receipt_id=?, updated_at=? WHERE status='dispatched_unknown' AND external_receipt_id=?", ("reconciled:" + rid, now, "res:" + rid))
             con.execute("COMMIT")
             if pairs:
                 active_eff = None
@@ -691,7 +691,7 @@ def check_wire_boundaries() -> None:
         raise RuntimeError("build leanrein-oracle before running boundary traces")
     subprocess.run(
         ["go", "test", "-count=1", "-v", "-run",
-         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Migration247|SettlementPlan247|Binding247|Quota253|Recovery253|Schedule253|RecoveryRollback253|UsageBag254|Resume254|IndependentResume254|Budget255|BudgetHTTP258|Holds258|Migration258|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
+         "^Test(Snapshot220|MCPOracle221|MCPBoundaries221|AuthenticatedMCP221|StreamReplay223|SOP234|Usage236|SiblingPairs237|SOP228|SOPRoutes228|Composition232|Replay239|Unleased240|Migration247|SettlementPlan247|Binding247|Arguments260|Views260|MaterializedUsage260|Confirm258|Duplicate253|Quota253|Recovery253|Schedule253|RecoveryRollback253|UsageBag254|Resume254|IndependentResume254|Budget255|BudgetHTTP258|Holds258|Migration258|Dispatch247|Pin249|Response245|Lease240|LeaseRecovery241|Recovery240|ForkParentIdentity231)$",
          "./internal/store", "./internal/session", "./internal/mcp", "./internal/api"],
         cwd=ROOT, env=dict(os.environ, LEANREIN_REQUIRE_ORACLE="1"), check=True,
     )
@@ -702,12 +702,16 @@ def check_composition_mutants() -> None:
     if "time.Now(" in (ROOT / "internal/api/egress_outbox.go").read_text():
         raise RuntimeError("outbox bypasses store clock")
     cases = [
+        ("store", "ledger_usage.go", "SELECT DISTINCT u.reservation_id", "SELECT u.reservation_id",
+         "Duplicate253", "duplicate recovery"),
+        ("store", "ledger_dispatch.go", "AND other.effect_id <> ?3", "AND other.effect_id <> ?3 AND 0",
+         "Duplicate253", "accepted duplicate dispatch"),
         ("store", "ledger.go", "lease_expires_at >= ?", "lease_expires_at > ?",
          "Schedule253", "lease settlement"),
         ("store", "ledger_dispatch.go", "AND effect_id IS NOT NULLIF(?, '')", "AND ? IS NULL",
          "Binding247", "accepted settlement without matching effect"),
         ("store", "ledger_usage.go", "e.external_receipt_id = 'res:' || u.reservation_id",
-         "e.external_receipt_id LIKE 'res:%'", "Recovery253", "recovery count"),
+         "e.external_receipt_id LIKE 'res:%'", "Recovery253", "recovery ledger mismatch"),
         ("store", "ledger_usage.go", "e.lease_expires_at < ?", "e.lease_expires_at <= ?",
          "Holds258", "lease boundary"),
         ("api", "v120_routes.go", "obs.ResumeApprovalID == st.PendingApprovalID", "true",
@@ -750,7 +754,7 @@ def check_composition_mutants() -> None:
             mutant.write_text(source.replace(before, after))
             overlay = pathlib.Path(tmp) / "overlay.json"
             overlay.write_text(json.dumps({"Replace": {str(src.relative_to(ROOT)): str(mutant)}}))
-            suite = "api" if test in {"Composition232", "Unleased240", "Binding247", "Recovery253", "Schedule253"} else package
+            suite = "api" if test in {"Composition232", "Unleased240", "Binding247", "Recovery253", "Schedule253", "Duplicate253"} else package
             selector = f"^Test{test}$"
             if test == "Replay239":
                 selector += "/^schedule,delete,reuse,"

@@ -42,6 +42,31 @@ theorem idempotent_retry_preserves_state (h : Hold) (n : Nat) :
   · unfold capture
     split <;> simp_all
 
+-- A confirmation reports usage, whereas capture takes an already-authorized amount.
+def confirm (h : Hold) (now reported : Nat) : Bool × Hold :=
+  if h.row.state == .reserved && now ≤ h.deadline then
+    (true, capture h (min reported h.row.reservedMicro))
+  else (false, h)
+
+theorem expired_confirmation (h : Hold) (now reported : Nat) (late : h.deadline < now) :
+    confirm h now reported = (false, h) := by
+  simp [confirm, Nat.not_le_of_gt late]
+
+theorem timely_confirmation (h : Hold) (now reported : Nat)
+    (active : h.row.state = .reserved) (timely : now ≤ h.deadline) :
+    (confirm h now reported).1 = true ∧
+    (confirm h now reported).2.row.state = .settled ∧
+    (confirm h now reported).2.row.settledMicro = min reported h.row.reservedMicro := by
+  simp [confirm, capture, active, timely, Nat.min_le_right]
+
+def confirmVectors := [1,2,3,4].flatMap fun cap =>
+  (List.range (cap+3)).flatMap fun reported =>
+    [119,120,121].map fun now =>
+      let h : Hold := ⟨⟨"r",.reserved,cap,0⟩,120⟩
+      let (ok, next) := confirm h now reported
+      let last := recover next now
+      s!"{cap}|{reported}|{now}|{ok}|{stateName next.row.state}|{next.row.settledMicro}|{stateName last.row.state}|{last.row.settledMicro}"
+
 def updateVectors := ["reserved", "settled_uncancelable_unknown", "upsert"].flatMap fun mode =>
   (List.range 4).map fun amount =>
     let pending := mode == "reserved"

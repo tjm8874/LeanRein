@@ -1,0 +1,11 @@
+{
+  "issue": 260,
+  "base_commit": "35dcd02c26889b112f402cd68959fea4e0811243",
+  "test_pkg": "./internal/mcp",
+  "test_file": "internal/mcp/clause_compliance_test.go",
+  "repro_test": "TestArguments260",
+  "required_production_callsites": [
+    {"file": "internal/mcp/broker.go", "pattern": "jsontext\\.Value\\(call.Params.Arguments\\)\\.IsValid\\(\\)"}
+  ],
+  "expected_failure": "expected argument rejection before handler"
+}
