@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net/http"
@@ -71,6 +72,15 @@ func (b *Broker) NewServer() *sdkmcp.Server {
 		Version: "1.19.0",
 	}, nil)
 
+	// Reject duplicate argument names before the SDK normalizes objects for schema validation.
+	srv.AddReceivingMiddleware(func(next sdkmcp.MethodHandler) sdkmcp.MethodHandler {
+		return func(ctx context.Context, method string, req sdkmcp.Request) (sdkmcp.Result, error) {
+			if call, ok := req.(*sdkmcp.CallToolRequest); ok && call.Params != nil && call.Params.Arguments != nil && !jsontext.Value(call.Params.Arguments).IsValid() {
+				return nil, errors.New("invalid or duplicate JSON tool arguments")
+			}
+			return next(ctx, method, req)
+		}
+	})
 	objOut := map[string]any{"type": "object"}
 
 	// Toolset A-1: consult_peer

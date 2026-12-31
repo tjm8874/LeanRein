@@ -40,12 +40,9 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 		staleEff, _ = res2.RowsAffected()
 
 		// (#129) Reconcile expired dispatched_unknown effects linked to unsettled ('reserved') usage_ledger rows.
-		type stalePair struct {
-			effectID string
-			resID    string
-		}
+		// Legacy duplicate receipts form one hold. Charge it once and flag all ambiguous sends.
 		rows, err := tx.QueryContext(ctx,
-			`SELECT e.effect_id, u.reservation_id
+			`SELECT DISTINCT u.reservation_id
 			   FROM external_effects e
 			   JOIN usage_ledger u ON u.reservation_id = SUBSTR(e.external_receipt_id, 5)
 			  WHERE e.status = 'dispatched_unknown'
@@ -58,10 +55,10 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 		if err != nil {
 			return err
 		}
-		var pairs []stalePair
+		var pairs []string
 		for policy.CanContinueBoundedScan(len(pairs), policy.MaxScanRows) && rows.Next() {
-			var pair stalePair
-			if err := rows.Scan(&pair.effectID, &pair.resID); err != nil {
+			var pair string
+			if err := rows.Scan(&pair); err != nil {
 				rows.Close()
 				return err
 			}
@@ -77,7 +74,7 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 			var chainID sql.NullString
 			if err := tx.QueryRowContext(ctx,
 				"SELECT reserved_micro_usd, chain_id FROM usage_ledger WHERE reservation_id = ? AND state = 'reserved'",
-				p.resID,
+				p,
 			).Scan(&reserved, &chainID); err != nil {
 				return err
 			}
@@ -93,7 +90,7 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 					`UPDATE usage_ledger
 					    SET state = 'settled_uncancelable_unknown', settled_micro_usd = ?
 					  WHERE reservation_id = ? AND state = 'reserved'`,
-					settled, p.resID,
+					settled, p,
 				); err != nil {
 					return err
 				}
@@ -102,8 +99,8 @@ func (s *Store) RecoverStaleRunsAndLeases(ctx context.Context, staleAfterSec int
 				res3, err := tx.ExecContext(ctx,
 					`UPDATE external_effects
 					    SET status = 'reconcile_required', external_receipt_id = ?, updated_at = ?
-					  WHERE effect_id = ? AND status = 'dispatched_unknown'`,
-					"reconciled:"+p.resID, now, p.effectID,
+					  WHERE external_receipt_id GLOB 'res:*' AND external_receipt_id = ? AND status = 'dispatched_unknown'`,
+					"reconciled:"+p, now, "res:"+p,
 				)
 				if err != nil {
 					return err

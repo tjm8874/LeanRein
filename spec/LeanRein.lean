@@ -21,6 +21,7 @@ import LeanRein.SQLTriggerSpec
 import LeanRein.StatefulConformance
 import LeanRein.RelationalSqlSpec
 import LeanRein.HoldLifecycleSpec
+import LeanRein.ViewSerializabilitySpec
 import LeanRein.CheckpointResumeContract
 import LeanRein.StatementAbort
 import LeanRein.Gen.Policy
@@ -139,6 +140,18 @@ def verifiedTheoremCatalog : List TheoremRef :=
   , { file := "spec/LeanRein/RelationalSqlSpec.lean"
       declName := "LeanRein.RelationalSqlSpec.paid_contribution"
       summary := "Only settled rows contribute a nonzero charge" }
+  , { file := "spec/LeanRein/ViewSerializabilitySpec.lean"
+      declName := "LeanRein.ViewSerializabilitySpec.exact_view"
+      summary := "Two read-write transactions match some serial order exactly" }
+  , { file := "spec/LeanRein/ViewSerializabilitySpec.lean"
+      declName := "LeanRein.ViewSerializabilitySpec.split_read"
+      summary := "Two initial reads cannot both precede the other transaction in a serial view" }
+  , { file := "spec/LeanRein/HoldLifecycleSpec.lean"
+      declName := "LeanRein.HoldLifecycleSpec.timely_confirmation"
+      summary := "Timely confirmations charge the lesser of reported usage and authorization" }
+  , { file := "spec/LeanRein/HoldLifecycleSpec.lean"
+      declName := "LeanRein.HoldLifecycleSpec.expired_confirmation"
+      summary := "Confirmations after expiry cannot change the hold" }
   , { file := "spec/LeanRein/HoldLifecycleSpec.lean"
       declName := "LeanRein.HoldLifecycleSpec.no_over_capture"
       summary := "A capture cannot exceed its hold" }

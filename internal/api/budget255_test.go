@@ -109,7 +109,7 @@ func TestRecovery253(t *testing.T) {
 		}
 		var n int
 		if err := s.DB().QueryRow("SELECT count(*) FROM usage_ledger WHERE (reservation_id='a' AND state='settled_uncancelable_unknown' AND settled_micro_usd=2) OR (reservation_id!='a' AND state='reserved')").Scan(&n); err != nil || n != 8 {
-			t.Fatal(n, err)
+			t.Fatal("recovery ledger mismatch", n, err)
 		}
 	}
 }

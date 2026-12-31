@@ -68,14 +68,7 @@ func (s *Store) PrepareReserveAndDispatchPeerAtomic(ctx context.Context, spec Pe
 		if !policy.CanFinalizeEffect("prepared", "dispatched_unknown") {
 			return fmt.Errorf("illegal prepared->dispatched_unknown FSM transition for %s", spec.EffectID)
 		}
-		var receipt any
-		if req.ReservationID != "" {
-			receipt = "res:" + req.ReservationID
-		}
-		res, err := tx.ExecContext(ctx,
-			"UPDATE external_effects SET status = 'dispatched_unknown', external_receipt_id = COALESCE(?, external_receipt_id), updated_at = ? WHERE effect_id = ? AND status = 'prepared'",
-			receipt, nowUnix, spec.EffectID,
-		)
+		res, err := tx.ExecContext(ctx, markDispatch, req.ReservationID, nowUnix, spec.EffectID)
 		if err != nil {
 			return err
 		}
@@ -138,3 +131,12 @@ const settlementLookup = `SELECT reserved_micro_usd, state, chain_id FROM usage_
  WHERE reservation_id = ? AND NOT EXISTS (
  SELECT 1 FROM external_effects WHERE external_receipt_id GLOB 'res:*' AND external_receipt_id = 'res:' || usage_ledger.reservation_id
  AND effect_id IS NOT NULLIF(?, ''))`
+
+// Never attach a second sender to an outstanding reservation, including on the legacy path.
+const markDispatch = `UPDATE external_effects SET status = 'dispatched_unknown',
+ external_receipt_id = COALESCE('res:' || NULLIF(?1,''),external_receipt_id), updated_at = ?2
+ WHERE effect_id = ?3 AND status = 'prepared'
+ AND (?1 = '' OR EXISTS (SELECT 1 FROM usage_ledger WHERE reservation_id = ?1 AND state = 'reserved'))
+ AND NOT EXISTS (SELECT 1 FROM external_effects other WHERE other.external_receipt_id GLOB 'res:*'
+ AND other.external_receipt_id = COALESCE('res:' || NULLIF(?1,''),external_effects.external_receipt_id)
+ AND other.effect_id <> ?3)`

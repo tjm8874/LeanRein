@@ -355,18 +355,11 @@ func (s *Store) preparePeerDispatchTx(ctx context.Context, tx *sql.Tx, spec Peer
 // the reservation_id (`res:<id>`) durably for crash recovery (#129).
 func (s *Store) MarkEffectDispatched(ctx context.Context, effectID, reservationID string) error {
 	now := s.nowUnix()
-	var receipt any
-	if reservationID != "" {
-		receipt = "res:" + reservationID
-	}
 	return s.WithWriteTx(ctx, func(tx *sql.Tx) error {
 		if err := s.checkPeerUpdateTx(ctx, tx, effectID, "dispatched_unknown"); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx,
-			"UPDATE external_effects SET status = 'dispatched_unknown', external_receipt_id = COALESCE(?, external_receipt_id), updated_at = ? WHERE effect_id = ? AND status = 'prepared'",
-			receipt, now, effectID,
-		)
+		res, err := tx.ExecContext(ctx, markDispatch, reservationID, now, effectID)
 		if err != nil {
 			return err
 		}

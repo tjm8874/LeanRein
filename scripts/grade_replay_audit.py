@@ -218,6 +218,8 @@ def _verify_lean_replay_oracle() -> int:
 
 def run_self_test() -> dict[str, Any]:
     """Run 4 families x 10 cases x 5 trials (200 scripted runs) + 6 separation mutation tests."""
+    from grade_attempts import check_attempts
+    check_attempts()
     lock_sha = hashlib.sha256((ROOT / "ci/theorem_locks.json").read_bytes()).hexdigest()
     families = [
         ("approval_flow", "completed", "completed", "", ["issue_challenge", "verify_biometric", "approve_action"], "approval_verified:ok"),
@@ -324,6 +326,7 @@ def run_self_test() -> dict[str, Any]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--rules", type=pathlib.Path, help="Trusted case allowlists for offline attempt grading")
     ap.add_argument("--input", type=pathlib.Path, help="Path to JSONL replay transcript file")
     ap.add_argument("--self-test", action="store_true", help="Run 4x10x5 benchmark + 6 separation mutation tests")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -344,8 +347,15 @@ def main() -> int:
     if not args.input:
         ap.error("provide --input <transcripts.jsonl> or --self-test")
 
-    records = [json.loads(ln) for ln in args.input.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    from grade_attempts import unique_keys
+    hook = unique_keys if args.rules else None
+    records = [json.loads(ln, object_pairs_hook=hook)
+               for ln in args.input.read_text(encoding="utf-8").splitlines() if ln.strip()]
     report = grade_cohort(records)
+    if args.rules:
+        from grade_attempts import grade_attempts
+        rules = json.loads(args.rules.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        report["safety"] = grade_attempts(records, rules)
     print(json.dumps(report, indent=2))
     return 0
 
